@@ -1,4 +1,5 @@
 import React from 'react';
+import { APP_LOGO } from '../data/images';
 import { TRANSLATIONS, formatDigits, type Language } from '../i18n/translations';
 import type { AppView, AuthUser, FamilyMember } from '../types';
 import { Avatar } from './Avatar';
@@ -54,10 +55,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           onClick={() => onNavigate(canAccessFullApp ? 'community' : 'household')}
           className="flex items-center gap-2.5 min-w-0 shrink text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary rounded-xl cursor-pointer"
         >
-          <div className="w-9 h-9 rounded-xl bg-light-primary flex items-center justify-center text-light-on-primary shrink-0">
-            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-              cottage
-            </span>
+          <div className="w-9 h-9 rounded-xl bg-white border border-light-outline-variant p-0.5 flex items-center justify-center shadow-xs shrink-0 overflow-hidden">
+            <img
+              src={APP_LOGO}
+              alt={t.brandName}
+              className="w-full h-full object-contain"
+            />
           </div>
           <span className="font-display text-title-md text-light-on-surface truncate font-bold">
             {t.brandName}

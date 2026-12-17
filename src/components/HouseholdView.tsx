@@ -15,6 +15,20 @@ import type {
   TaskPriority,
   TaskStatus,
 } from '../types';
+import {
+  WEEKDAYS,
+  WEEKDAY_FULL_LABELS,
+  WEEKDAY_SHORT_LABELS,
+  doesTaskMatchDay,
+  encodeTaskTimeAndSchedule,
+  formatMinutesAs24h,
+  formatTaskScheduleBadge,
+  parseTaskSchedule,
+  parseTimeToMinutes,
+  recommendMembersForTask,
+  type TaskScheduleType,
+  type WeekdayCode,
+} from '../utils/taskSchedule';
 import { Avatar } from './Avatar';
 import { TaskAssistantBubble } from './TaskAssistantBubble';
 
@@ -28,6 +42,22 @@ interface HouseholdViewProps {
   onSearchChange: (q: string) => void;
   onNavigate: (view: AppView) => void;
   onUpdateTaskStatus: (taskId: string, status: TaskStatus) => void;
+  onUpdateTask: (
+    taskId: string,
+    updates: Partial<
+      Pick<
+        HouseholdTask,
+        | 'title'
+        | 'category'
+        | 'priority'
+        | 'status'
+        | 'timeLabel'
+        | 'durationMinutes'
+        | 'assigneeId'
+        | 'dayOfWeek'
+      >
+    >
+  ) => void;
   onCreateTask: (task: Omit<HouseholdTask, 'id'>) => void;
   onDeleteTask: (taskId: string) => void;
   onToggleRestDay: (memberId: string, desiredRest?: boolean) => void;
@@ -44,30 +74,11 @@ const CATEGORIES: ('All' | TaskCategory)[] = [
   'Shopping',
 ];
 
-const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
-
-const DAY_LABELS: Record<(typeof DAYS)[number], { my: string; en: string }> = {
-  Mon: { my: 'တနင်္လာ', en: 'Mon' },
-  Tue: { my: 'အင်္ဂါ', en: 'Tue' },
-  Wed: { my: 'ဗုဒ္ဓဟူး', en: 'Wed' },
-  Thu: { my: 'ကြာသပတေး', en: 'Thu' },
-  Fri: { my: 'သောကြာ', en: 'Fri' },
-  Sat: { my: 'စနေ', en: 'Sat' },
-  Sun: { my: 'တနင်္ဂနွေ', en: 'Sun' },
-};
-
 const PRIORITY_LABELS: Record<TaskPriority, { my: string; en: string }> = {
   'High Priority': { my: 'အရေးကြီး', en: 'High' },
   Medium: { my: 'ပုံမှန်', en: 'Medium' },
   Low: { my: 'သာမန်', en: 'Low' },
 };
-
-const BAR_PALETTE = [
-  'bg-[#265C52]',
-  'bg-[#3F8A68]',
-  'bg-[#D96B83]',
-  'bg-[#E8B86B]',
-];
 
 export const HouseholdView: React.FC<HouseholdViewProps> = ({
   language,
@@ -79,6 +90,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
   onSearchChange,
   onNavigate,
   onUpdateTaskStatus,
+  onUpdateTask,
   onCreateTask,
   onDeleteTask,
   onToggleRestDay,
@@ -89,21 +101,25 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
   const [viewMode, setViewMode] = React.useState<TaskViewMode>('kanban');
   const [taskScope, setTaskScope] = React.useState<'all' | 'mine'>('all');
   const [selectedCategory, setSelectedCategory] = React.useState<'All' | TaskCategory>('All');
-  const [isAddModalOpen, setIsAddModalOpen] = React.useState(false);
+  const [isTaskModalOpen, setIsTaskModalOpen] = React.useState(false);
+  const [editingTask, setEditingTask] = React.useState<HouseholdTask | null>(null);
 
   const effectiveRole = authUser?.role ?? currentUser?.systemRole ?? 'member';
   const canManageAllMembers = effectiveRole === 'mother' || effectiveRole === 'admin';
   const isMemberOnly = !canManageAllMembers;
 
+  // Task Modal Form State
   const [newTitle, setNewTitle] = React.useState('');
   const [newCategory, setNewCategory] = React.useState<TaskCategory>('Cleaning');
   const [newPriority, setNewPriority] = React.useState<TaskPriority>('Medium');
   const [newAssigneeId, setNewAssigneeId] = React.useState(
     currentUser?.id ?? members[0]?.id ?? ''
   );
-  const [newTimeLabel, setNewTimeLabel] = React.useState(language === 'my' ? 'ညနေ ၆:၀၀' : '6:00 PM');
+  const [scheduleType, setScheduleType] = React.useState<TaskScheduleType>('weekly');
+  const [scheduleDays, setScheduleDays] = React.useState<WeekdayCode[]>(['Mon']);
+  const [customScheduleNote, setCustomScheduleNote] = React.useState('');
+  const [newTime, setNewTime] = React.useState('18:00');
   const [newDuration, setNewDuration] = React.useState(20);
-  const [newDay, setNewDay] = React.useState('Mon');
   const [formError, setFormError] = React.useState('');
 
   React.useEffect(() => {
@@ -130,6 +146,57 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
     [canManageAllMembers, isMyTask]
   );
 
+  const recommendations = React.useMemo(
+    () =>
+      recommendMembersForTask({
+        members,
+        tasks,
+        taskTime: newTime,
+        durationMinutes: newDuration,
+        scheduleDays: scheduleType === 'daily' ? [...WEEKDAYS] : scheduleDays,
+        editingTaskId: editingTask?.id ?? null,
+      }),
+    [members, tasks, newTime, newDuration, scheduleType, scheduleDays, editingTask]
+  );
+
+  const openAddTaskModal = () => {
+    setEditingTask(null);
+    setNewTitle('');
+    setNewCategory('Cleaning');
+    setNewPriority('Medium');
+    setScheduleType('weekly');
+    setScheduleDays(['Mon']);
+    setCustomScheduleNote('');
+    setNewTime('18:00');
+    setNewDuration(20);
+    setFormError('');
+    const initialRecs = recommendMembersForTask({
+      members,
+      tasks,
+      taskTime: '18:00',
+      durationMinutes: 20,
+      scheduleDays: ['Mon'],
+    });
+    setNewAssigneeId(initialRecs[0]?.member.id ?? members[0]?.id ?? '');
+    setIsTaskModalOpen(true);
+  };
+
+  const openEditTaskModal = (task: HouseholdTask) => {
+    const parsed = parseTaskSchedule(task.timeLabel, task.dayOfWeek);
+    setEditingTask(task);
+    setNewTitle(task.title);
+    setNewCategory(task.category);
+    setNewPriority(task.priority);
+    setNewAssigneeId(task.assigneeId);
+    setScheduleType(parsed.scheduleType);
+    setScheduleDays(parsed.scheduleDays);
+    setCustomScheduleNote(parsed.customNote);
+    setNewTime(formatMinutesAs24h(parseTimeToMinutes(parsed.timePart)));
+    setNewDuration(task.durationMinutes || 20);
+    setFormError('');
+    setIsTaskModalOpen(true);
+  };
+
   const filteredTasks = React.useMemo(() => {
     return tasks.filter((task) => {
       if (taskScope === 'mine' && !isMyTask(task)) return false;
@@ -141,6 +208,9 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
           task.title.toLowerCase().includes(q) ||
           task.category.toLowerCase().includes(q) ||
           TASK_CATEGORY_LABELS[task.category][language].toLowerCase().includes(q) ||
+          formatTaskScheduleBadge(task.timeLabel, task.dayOfWeek, language)
+            .toLowerCase()
+            .includes(q) ||
           (assignee?.name.toLowerCase().includes(q) ?? false)
         );
       }
@@ -185,31 +255,23 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
     ? getMember(restTargetId) ?? currentUser ?? members[0] ?? fallbackRestMember
     : currentUser ?? fallbackRestMember;
 
-  const workloadEntries = React.useMemo(() => {
-    return members.map((member) => {
-      const assignedMinutes = tasks
-        .filter((item) => item.assigneeId === member.id)
-        .reduce((sum, item) => sum + (Number(item.durationMinutes) || 0), 0);
-      const assignedHours = Number((assignedMinutes / 60).toFixed(1));
-      const hours = Math.max(Number(member.weeklyHours) || 0, assignedHours);
-      const taskCount = tasks.filter((item) => item.assigneeId === member.id).length;
-      return { member, hours, taskCount };
+  const handleToggleCustomDay = (day: WeekdayCode) => {
+    setScheduleDays((prev) => {
+      if (prev.includes(day)) {
+        return prev.length > 1 ? prev.filter((d) => d !== day) : prev;
+      }
+      return [...prev, day];
     });
-  }, [members, tasks]);
+  };
 
-  const maxWorkloadHours = Math.max(
-    1,
-    ...workloadEntries.map((entry) => entry.hours)
-  );
-
-  const handleAddTaskSubmit = (e: React.FormEvent) => {
+  const handleTaskModalSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const targetAssigneeId = canManageAllMembers ? newAssigneeId : currentUser?.id ?? '';
     if (!targetAssigneeId) {
       setFormError(
         language === 'my'
-          ? 'တာဝန်ပေးရန် မိသားစုဝင်တစ်ဦး အရင်ထည့်ပါ။'
-          : 'Please add a family member before assigning a task.'
+          ? 'တာဝန်ပေးရန် မိသားစုဝင်တစ်ဦး ရွေးချယ်ပါ။'
+          : 'Please select a family member before saving the task.'
       );
       return;
     }
@@ -219,24 +281,55 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
       );
       return;
     }
-    onCreateTask({
-      title: newTitle.trim(),
-      category: newCategory,
-      priority: newPriority,
-      status: 'pending',
-      timeLabel: newTimeLabel.trim() || (language === 'my' ? 'ဒီနေ့' : 'Today'),
-      durationMinutes: Number(newDuration) || 20,
-      assigneeId: targetAssigneeId,
-      dayOfWeek: newDay,
+
+    const effectiveDays: WeekdayCode[] =
+      scheduleType === 'daily'
+        ? [...WEEKDAYS]
+        : scheduleDays.length > 0
+        ? scheduleDays
+        : ['Mon'];
+
+    const encodedTime = encodeTaskTimeAndSchedule({
+      timePart: newTime || '18:00',
+      scheduleType,
+      scheduleDays: effectiveDays,
+      customNote: scheduleType === 'custom' ? customScheduleNote : '',
     });
+
+    const primaryDay = effectiveDays[0] ?? 'Mon';
+
+    if (editingTask) {
+      onUpdateTask(editingTask.id, {
+        title: newTitle.trim(),
+        category: newCategory,
+        priority: newPriority,
+        timeLabel: encodedTime,
+        durationMinutes: Math.max(5, Math.min(300, Number(newDuration) || 20)),
+        assigneeId: targetAssigneeId,
+        dayOfWeek: primaryDay,
+      });
+    } else {
+      onCreateTask({
+        title: newTitle.trim(),
+        category: newCategory,
+        priority: newPriority,
+        status: 'pending',
+        timeLabel: encodedTime,
+        durationMinutes: Math.max(5, Math.min(300, Number(newDuration) || 20)),
+        assigneeId: targetAssigneeId,
+        dayOfWeek: primaryDay,
+      });
+    }
+
     setNewTitle('');
     setFormError('');
-    setIsAddModalOpen(false);
+    setEditingTask(null);
+    setIsTaskModalOpen(false);
   };
 
   return (
     <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-8 py-6 flex flex-col gap-6 pb-24 md:pb-12">
-      {/* Header + Unified Task Board | Fair Share Switcher */}
+      {/* Header + Tasks / Family History Switcher */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="font-display text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
@@ -274,7 +367,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
           {!isMemberOnly && (
             <button
               type="button"
-              onClick={() => setIsAddModalOpen(true)}
+              onClick={openAddTaskModal}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron font-label text-label-md font-semibold transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -323,9 +416,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
           </span>
         </div>
         <div className="bg-gradient-to-br from-[#FAD7DF]/55 to-[#F5E5D3]/85 border border-light-outline-variant rounded-2xl p-4 shadow-card flex flex-col gap-1">
-          <span className="text-label-md text-[#6A2B3E]">
-            {t.kpiWeeklyRate}
-          </span>
+          <span className="text-label-md text-[#6A2B3E]">{t.kpiWeeklyRate}</span>
           <span className="font-display text-headline-md text-[#1E2A26] tabular-nums">
             {formatDigits(weeklyPct, language)}%
           </span>
@@ -455,6 +546,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                 const member = getMember(task.assigneeId);
                 const mine = isMyTask(task);
                 const allowDelete = canDeleteTask(task);
+                const schedBadge = formatTaskScheduleBadge(task.timeLabel, task.dayOfWeek, language);
                 return (
                   <article
                     key={task.id}
@@ -467,19 +559,30 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                         {TASK_CATEGORY_LABELS[task.category][language]} ·{' '}
                         <span
                           className={
-                            task.priority === 'High Priority'
-                              ? 'text-error font-semibold'
-                              : ''
+                            task.priority === 'High Priority' ? 'text-error font-semibold' : ''
                           }
                         >
                           {PRIORITY_LABELS[task.priority][language]}
                         </span>
                       </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         {mine && (
                           <span className="px-2 py-0.5 rounded-full tag-pill text-[11px] font-label font-semibold">
                             {t.yourTaskBadge}
                           </span>
+                        )}
+                        {canManageAllMembers && (
+                          <button
+                            type="button"
+                            onClick={() => openEditTaskModal(task)}
+                            aria-label={`Edit ${task.title}`}
+                            title={language === 'my' ? 'ပြင်ဆင် / ပြန်ခွဲမယ်' : 'Edit & Reassign'}
+                            className="p-1 rounded-lg text-light-on-surface-variant hover:text-[#265C52] cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
+                              edit
+                            </span>
+                          </button>
                         )}
                         {allowDelete && (
                           <button
@@ -496,10 +599,15 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                       </div>
                     </div>
                     <h3 className="font-title text-title-md text-light-on-surface">{task.title}</h3>
-                    <p className="text-label-md text-light-on-surface-variant tabular-nums">
-                      {localizeTimeLabel(task.timeLabel, language)} ·{' '}
-                      {formatDigits(task.durationMinutes, language)} {t.minutesUnit}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 text-label-sm text-light-on-surface-variant tabular-nums">
+                      <span className="px-2 py-0.5 rounded-lg bg-[#F2F5EC] border border-[#E4E8DA] text-[#1E2A26] font-label">
+                        {schedBadge}
+                      </span>
+                      <span>
+                        {localizeTimeLabel(task.timeLabel, language)} ·{' '}
+                        {formatDigits(task.durationMinutes, language)} {t.minutesUnit}
+                      </span>
+                    </div>
                     <div className="flex flex-wrap items-center justify-between pt-2.5 border-t border-light-outline-variant gap-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <Avatar
@@ -561,6 +669,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                 const member = getMember(task.assigneeId);
                 const mine = isMyTask(task);
                 const allowDelete = canDeleteTask(task);
+                const schedBadge = formatTaskScheduleBadge(task.timeLabel, task.dayOfWeek, language);
                 return (
                   <article
                     key={task.id}
@@ -573,11 +682,24 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                         {TASK_CATEGORY_LABELS[task.category][language]} ·{' '}
                         <span className="text-warning font-semibold">{t.kpiInProgress}</span>
                       </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         {mine && (
                           <span className="px-2 py-0.5 rounded-full tag-pill text-[11px] font-label font-semibold">
                             {t.yourTaskBadge}
                           </span>
+                        )}
+                        {canManageAllMembers && (
+                          <button
+                            type="button"
+                            onClick={() => openEditTaskModal(task)}
+                            aria-label={`Edit ${task.title}`}
+                            title={language === 'my' ? 'ပြင်ဆင် / ပြန်ခွဲမယ်' : 'Edit & Reassign'}
+                            className="p-1 rounded-lg text-light-on-surface-variant hover:text-[#265C52] cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
+                              edit
+                            </span>
+                          </button>
                         )}
                         {allowDelete && (
                           <button
@@ -594,10 +716,15 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                       </div>
                     </div>
                     <h3 className="font-title text-title-md text-light-on-surface">{task.title}</h3>
-                    <p className="text-label-md text-light-on-surface-variant tabular-nums">
-                      {localizeTimeLabel(task.timeLabel, language)} ·{' '}
-                      {formatDigits(task.durationMinutes, language)} {t.minutesUnit}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 text-label-sm text-light-on-surface-variant tabular-nums">
+                      <span className="px-2 py-0.5 rounded-lg bg-[#F2F5EC] border border-[#E4E8DA] text-[#1E2A26] font-label">
+                        {schedBadge}
+                      </span>
+                      <span>
+                        {localizeTimeLabel(task.timeLabel, language)} ·{' '}
+                        {formatDigits(task.durationMinutes, language)} {t.minutesUnit}
+                      </span>
+                    </div>
                     <div className="flex flex-wrap items-center justify-between pt-2.5 border-t border-light-outline-variant gap-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <Avatar
@@ -650,6 +777,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                 const member = getMember(task.assigneeId);
                 const mine = isMyTask(task);
                 const allowDelete = canDeleteTask(task);
+                const schedBadge = formatTaskScheduleBadge(task.timeLabel, task.dayOfWeek, language);
                 return (
                   <article
                     key={task.id}
@@ -664,11 +792,24 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                         </span>
                         {t.completedBadge}
                       </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         {mine && (
                           <span className="px-2 py-0.5 rounded-full tag-pill text-[11px] font-label font-semibold">
                             {t.yourTaskBadge}
                           </span>
+                        )}
+                        {canManageAllMembers && (
+                          <button
+                            type="button"
+                            onClick={() => openEditTaskModal(task)}
+                            aria-label={`Edit ${task.title}`}
+                            title={language === 'my' ? 'ပြင်ဆင် / ပြန်ခွဲမယ်' : 'Edit & Reassign'}
+                            className="p-1 rounded-lg text-light-on-surface-variant hover:text-[#265C52] cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
+                              edit
+                            </span>
+                          </button>
                         )}
                         {allowDelete && (
                           <button
@@ -689,7 +830,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                     </h3>
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <p className="text-label-md text-light-on-surface-variant">
-                        {member?.name ?? memberFallback} ·{' '}
+                        {member?.name ?? memberFallback} · {schedBadge} ·{' '}
                         {localizeTimeLabel(task.timeLabel, language)}
                       </p>
                       {mine ? (
@@ -733,6 +874,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                 const member = getMember(task.assigneeId);
                 const mine = isMyTask(task);
                 const allowDelete = canDeleteTask(task);
+                const schedBadge = formatTaskScheduleBadge(task.timeLabel, task.dayOfWeek, language);
                 const statusLabel =
                   task.status === 'completed'
                     ? t.colCompleted
@@ -764,6 +906,9 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                               {t.yourTaskBadge}
                             </span>
                           )}
+                          <span className="px-2 py-0.5 rounded-lg bg-[#F2F5EC] border border-[#E4E8DA] text-[11px] font-label text-[#1E2A26]">
+                            {schedBadge}
+                          </span>
                         </div>
                         <span className="text-label-md text-light-on-surface-variant">
                           {member?.name ?? memberFallback} ·{' '}
@@ -790,6 +935,18 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                           <span>·</span>
                           <span>{t.viewOnlyBadge}</span>
                         </span>
+                      )}
+                      {canManageAllMembers && (
+                        <button
+                          type="button"
+                          onClick={() => openEditTaskModal(task)}
+                          aria-label={`Edit ${task.title}`}
+                          className="p-1.5 rounded-xl text-light-on-surface-variant hover:text-[#265C52] cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                            edit
+                          </span>
+                        </button>
                       )}
                       {allowDelete && (
                         <button
@@ -821,8 +978,8 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-px bg-light-outline-variant">
-            {DAYS.map((day) => {
-              const dayTasks = filteredTasks.filter((task) => task.dayOfWeek === day);
+            {WEEKDAYS.map((day) => {
+              const dayTasks = filteredTasks.filter((task) => doesTaskMatchDay(task, day));
               return (
                 <div
                   key={day}
@@ -830,7 +987,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                 >
                   <div className="flex items-center justify-between pb-1.5 border-b border-light-outline-variant">
                     <span className="font-label text-label-md font-semibold text-light-on-surface">
-                      {DAY_LABELS[day][language]}
+                      {WEEKDAY_SHORT_LABELS[day][language]}
                     </span>
                     <span className="text-label-sm text-light-on-surface-variant tabular-nums">
                       {formatDigits(dayTasks.length, language)}
@@ -844,55 +1001,67 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                     dayTasks.map((task) => {
                       const member = getMember(task.assigneeId);
                       const mine = isMyTask(task);
-                      const cardBody = (
-                        <>
-                          <div className="flex items-center justify-between gap-1">
-                            <span
-                              className={`font-label text-label-sm font-semibold text-light-on-surface ${
-                                task.status === 'completed' ? 'line-through' : ''
-                              }`}
-                            >
-                              {task.title}
-                            </span>
-                            {!mine && (
-                              <span
-                                className="material-symbols-outlined text-[13px] text-[#62706A] shrink-0"
-                                title={t.viewOnlyBadge}
-                                aria-hidden="true"
-                              >
-                                visibility
-                              </span>
-                            )}
-                          </div>
-                          <span className="text-label-sm text-light-on-surface-variant">
-                            {member?.name ?? ''} · {localizeTimeLabel(task.timeLabel, language)}
-                          </span>
-                        </>
-                      );
                       const cardClass = `text-left p-2.5 rounded-xl border flex flex-col gap-1 ${
                         task.status === 'completed'
                           ? 'bg-success-container/50 border-success/30'
                           : mine
                           ? 'bg-light-surface-container-low border-[#265C52]/35 hover:border-light-primary'
-                          : 'bg-[#F7F6EF]/70 border-light-outline-variant opacity-85'
+                          : 'bg-[#F7F6EF]/70 border-light-outline-variant'
                       }`;
-                      return mine ? (
-                        <button
-                          key={task.id}
-                          type="button"
-                          onClick={() =>
-                            onUpdateTaskStatus(
-                              task.id,
-                              task.status === 'completed' ? 'pending' : 'completed'
-                            )
-                          }
-                          className={`${cardClass} cursor-pointer`}
-                        >
-                          {cardBody}
-                        </button>
-                      ) : (
-                        <div key={task.id} className={cardClass}>
-                          {cardBody}
+                      return (
+                        <div key={`${day}-${task.id}`} className={cardClass}>
+                          <div className="flex items-start justify-between gap-1">
+                            {mine ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onUpdateTaskStatus(
+                                    task.id,
+                                    task.status === 'completed' ? 'pending' : 'completed'
+                                  )
+                                }
+                                className={`text-left font-label text-label-sm font-semibold text-light-on-surface cursor-pointer ${
+                                  task.status === 'completed' ? 'line-through' : ''
+                                }`}
+                              >
+                                {task.title}
+                              </button>
+                            ) : (
+                              <span
+                                className={`font-label text-label-sm font-semibold text-light-on-surface ${
+                                  task.status === 'completed' ? 'line-through' : ''
+                                }`}
+                              >
+                                {task.title}
+                              </span>
+                            )}
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              {canManageAllMembers && (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditTaskModal(task)}
+                                  aria-label={`Edit ${task.title}`}
+                                  className="p-0.5 rounded text-[#62706A] hover:text-[#265C52] cursor-pointer"
+                                >
+                                  <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                                    edit
+                                  </span>
+                                </button>
+                              )}
+                              {!mine && (
+                                <span
+                                  className="material-symbols-outlined text-[13px] text-[#62706A]"
+                                  title={t.viewOnlyBadge}
+                                  aria-hidden="true"
+                                >
+                                  visibility
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <span className="text-label-sm text-light-on-surface-variant">
+                            {member?.name ?? ''} · {localizeTimeLabel(task.timeLabel, language)}
+                          </span>
                         </div>
                       );
                     })
@@ -904,93 +1073,9 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
         </section>
       )}
 
-      {/* Fair Workload Balance (Mother/Admin only) & Activate Rest Day Today */}
-      <section
-        aria-label={isMemberOnly ? (language === 'my' ? 'ယနေ့ အနားယူရက်' : 'Rest Day Today') : t.workloadTitle}
-        className={`grid grid-cols-1 ${isMemberOnly ? '' : 'lg:grid-cols-12'} gap-5 items-stretch`}
-      >
-        {/* Fair Workload Balance (Mother & Admin only) */}
-        {!isMemberOnly && (
-          <div className="lg:col-span-8 bg-white border border-light-outline-variant rounded-2xl p-5 shadow-card flex flex-col gap-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-light-outline-variant">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                    balance
-                  </span>
-                </div>
-                <div>
-                  <h2 className="font-display text-title-lg text-light-on-surface">
-                    {t.workloadTitle}
-                  </h2>
-                  <p className="text-label-sm text-light-on-surface-variant">{t.workloadDesc}</p>
-                </div>
-              </div>
-            </div>
-
-            {workloadEntries.length === 0 ? (
-              <p className="text-body-md text-light-on-surface-variant py-3">{t.workloadEmpty}</p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                {workloadEntries.map(({ member, hours, taskCount }, idx) => {
-                  const pct = Math.min(100, Math.round((hours / maxWorkloadHours) * 100));
-                  const barClass = BAR_PALETTE[idx % BAR_PALETTE.length];
-                  return (
-                    <div
-                      key={member.id}
-                      className="p-3.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-2.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <Avatar
-                            avatarKey={member.avatarKey}
-                            alt={member.name}
-                            className="w-8 h-8"
-                          />
-                          <div className="flex flex-col min-w-0">
-                            <span className="font-title text-title-md text-light-on-surface truncate">
-                              {member.name}
-                            </span>
-                            <span className="text-[11px] text-light-on-surface-variant tabular-nums">
-                              {formatDigits(taskCount, language)}{' '}
-                              {language === 'my' ? 'တာဝန်' : 'tasks'}
-                            </span>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {member.isRestDay && (
-                            <span className="px-2 py-0.5 rounded-lg bg-warning-container text-on-warning-container font-label text-[11px] font-semibold">
-                              {t.statusRest}
-                            </span>
-                          )}
-                          <span className="font-label text-label-sm font-semibold text-light-on-surface tabular-nums">
-                            {formatDigits(hours, language)} {t.hoursPerWeek}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="w-full h-2.5 rounded-full bg-white border border-light-outline-variant overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${
-                            member.isRestDay ? 'bg-sunlit-glow' : barClass
-                          }`}
-                          style={{ width: `${Math.max(hours > 0 ? 8 : 0, pct)}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Activate Rest Day Today */}
-        <div
-          className={`${
-            isMemberOnly ? 'w-full max-w-md' : 'lg:col-span-4'
-          } bg-white border border-light-outline-variant rounded-2xl p-5 shadow-card flex flex-col justify-between gap-4`}
-        >
+      {/* Activate Rest Day Today */}
+      <section aria-label={language === 'my' ? 'ယနေ့ အနားယူရက်' : 'Rest Day Today'}>
+        <div className="w-full max-w-md bg-white border border-light-outline-variant rounded-2xl p-5 shadow-card flex flex-col justify-between gap-4">
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0">
@@ -1048,6 +1133,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                   {restTargetMember.isRestDay ? t.statusRest : t.statusAvailable}
                 </span>
               </div>
+
               <div
                 role="group"
                 aria-label={language === 'my' ? 'အနားယူရက် အဖွင့်အပိတ်' : 'Rest Day On/Off'}
@@ -1097,25 +1183,32 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
         </div>
       </section>
 
-      {/* Add Task Modal (Mother & Admin only) */}
-      {!isMemberOnly && isAddModalOpen && (
+      {/* Add / Edit Task Modal (Mother & Admin only) */}
+      {!isMemberOnly && isTaskModalOpen && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-labelledby="add-task-title"
+          aria-labelledby="task-modal-title"
           className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
         >
           <form
-            onSubmit={handleAddTaskSubmit}
-            className="bg-white border border-light-outline-variant rounded-2xl max-w-lg w-full p-5 sm:p-6 flex flex-col gap-4 shadow-lg max-h-[90dvh] overflow-y-auto"
+            onSubmit={handleTaskModalSubmit}
+            className="bg-white border border-light-outline-variant rounded-2xl max-w-xl w-full p-5 sm:p-6 flex flex-col gap-4 shadow-lg max-h-[92dvh] overflow-y-auto"
           >
             <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
-              <h2 id="add-task-title" className="font-display text-headline-sm text-light-on-surface">
-                {t.addTaskModalTitle}
+              <h2 id="task-modal-title" className="font-display text-headline-sm text-light-on-surface">
+                {editingTask
+                  ? language === 'my'
+                    ? 'တာဝန်နှင့် အချိန်ဇယား ပြင်ဆင်မယ်'
+                    : 'Edit Task, Schedule & Assignee'
+                  : t.addTaskModalTitle}
               </h2>
               <button
                 type="button"
-                onClick={() => setIsAddModalOpen(false)}
+                onClick={() => {
+                  setIsTaskModalOpen(false);
+                  setEditingTask(null);
+                }}
                 aria-label="Close"
                 className="p-1.5 rounded-xl text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer"
               >
@@ -1131,7 +1224,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setIsAddModalOpen(false);
+                    setIsTaskModalOpen(false);
                     onOpenProfile();
                   }}
                   className="self-start px-4 py-2 rounded-xl bg-saffron text-on-saffron font-label text-label-md font-semibold cursor-pointer"
@@ -1141,7 +1234,8 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
               </div>
             ) : (
               <>
-                <div className="flex flex-col gap-3.5">
+                <div className="flex flex-col gap-4">
+                  {/* Task Name */}
                   <label className="flex flex-col gap-1">
                     <span className="font-label text-label-md text-light-on-surface">
                       {t.taskNameLabel}
@@ -1155,6 +1249,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                     />
                   </label>
 
+                  {/* Category + Priority */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <label className="flex flex-col gap-1">
                       <span className="font-label text-label-md text-light-on-surface">
@@ -1191,56 +1286,152 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                     </label>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <label className="flex flex-col gap-1">
-                      <span className="font-label text-label-md text-light-on-surface">
-                        {t.assigneeLabel}
-                      </span>
-                      <select
-                        value={canManageAllMembers ? newAssigneeId : currentUser?.id ?? ''}
-                        disabled={!canManageAllMembers}
-                        onChange={(e) => setNewAssigneeId(e.target.value)}
-                        className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md disabled:opacity-75"
-                      >
-                        {(canManageAllMembers
-                          ? members
-                          : members.filter((m) => m.id === currentUser?.id)
-                        ).map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                  {/* Schedule Frequency Selector */}
+                  <div className="flex flex-col gap-2 p-3.5 rounded-2xl bg-[#F2F5EC] border border-[#E4E8DA]">
+                    <span className="font-label text-label-md font-semibold text-light-on-surface">
+                      {language === 'my' ? 'တာဝန်အချိန်ဇယား ပုံစံ' : 'Schedule Repeat'}
+                    </span>
 
-                    <label className="flex flex-col gap-1">
-                      <span className="font-label text-label-md text-light-on-surface">
-                        {t.dayLabel}
-                      </span>
-                      <select
-                        value={newDay}
-                        onChange={(e) => setNewDay(e.target.value)}
-                        className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
-                      >
-                        {DAYS.map((d) => (
-                          <option key={d} value={d}>
-                            {DAY_LABELS[d][language]}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                      {(
+                        [
+                          {
+                            id: 'weekly' as const,
+                            label:
+                              language === 'my' ? 'အပတ်စဉ် (ဥပမာ တနင်္လာတိုင်း)' : 'Every Weekday',
+                          },
+                          {
+                            id: 'daily' as const,
+                            label: language === 'my' ? 'နေ့စဉ် (Daily)' : 'Daily',
+                          },
+                          {
+                            id: 'once' as const,
+                            label: language === 'my' ? '၁ ရက်သီးသန့်' : '1 Day Only',
+                          },
+                          {
+                            id: 'custom' as const,
+                            label: language === 'my' ? 'အခြား / ရက်စိတ်ကြိုက်' : 'Other / Custom',
+                          },
+                        ] as const
+                      ).map((opt) => {
+                        const active = scheduleType === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              setScheduleType(opt.id);
+                              if (opt.id === 'daily') {
+                                setScheduleDays([...WEEKDAYS]);
+                              } else if (opt.id === 'once' || opt.id === 'weekly') {
+                                setScheduleDays((prev) => [prev[0] ?? 'Mon']);
+                              }
+                            }}
+                            className={`px-2.5 py-2 rounded-xl font-label text-label-sm font-semibold border transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#265C52] text-white border-[#265C52]'
+                                : 'bg-white text-light-on-surface-variant border-[#E4E8DA] hover:text-light-on-surface'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {scheduleType === 'weekly' && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {WEEKDAYS.map((day) => {
+                          const active = scheduleDays[0] === day;
+                          return (
+                            <button
+                              key={day}
+                              type="button"
+                              onClick={() => setScheduleDays([day])}
+                              className={`px-2.5 py-1 rounded-lg font-label text-label-sm border cursor-pointer ${
+                                active
+                                  ? 'bg-active-nav-pill border-[#D96B83]/45 font-semibold'
+                                  : 'bg-white border-[#E4E8DA] text-light-on-surface-variant'
+                              }`}
+                            >
+                              {language === 'my'
+                                ? `${WEEKDAY_FULL_LABELS[day].my}တိုင်း`
+                                : `Every ${WEEKDAY_FULL_LABELS[day].en}`}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {scheduleType === 'once' && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {WEEKDAYS.map((day) => {
+                          const active = scheduleDays[0] === day;
+                          return (
+                            <button
+                              key={day}
+                              type="button"
+                              onClick={() => setScheduleDays([day])}
+                              className={`px-2.5 py-1 rounded-lg font-label text-label-sm border cursor-pointer ${
+                                active
+                                  ? 'bg-active-nav-pill border-[#D96B83]/45 font-semibold'
+                                  : 'bg-white border-[#E4E8DA] text-light-on-surface-variant'
+                              }`}
+                            >
+                              {WEEKDAY_SHORT_LABELS[day][language]}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {scheduleType === 'custom' && (
+                      <div className="flex flex-col gap-2 pt-1">
+                        <div className="flex flex-wrap gap-1.5">
+                          {WEEKDAYS.map((day) => {
+                            const active = scheduleDays.includes(day);
+                            return (
+                              <button
+                                key={day}
+                                type="button"
+                                onClick={() => handleToggleCustomDay(day)}
+                                className={`px-2.5 py-1 rounded-lg font-label text-label-sm border cursor-pointer ${
+                                  active
+                                    ? 'bg-active-nav-pill border-[#D96B83]/45 font-semibold'
+                                    : 'bg-white border-[#E4E8DA] text-light-on-surface-variant'
+                                }`}
+                              >
+                                {WEEKDAY_SHORT_LABELS[day][language]}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <input
+                          type="text"
+                          value={customScheduleNote}
+                          onChange={(e) => setCustomScheduleNote(e.target.value)}
+                          placeholder={
+                            language === 'my'
+                              ? 'ဥပမာ - ၂ ရက်ခြားတစ်ခါ / စနေ၊ တနင်္ဂနွေ'
+                              : 'e.g. Every 2 days / Weekends only'
+                          }
+                          className="px-3 py-2 rounded-xl bg-white border border-light-outline-variant text-body-md"
+                        />
+                      </div>
+                    )}
                   </div>
 
+                  {/* Time & Duration */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <label className="flex flex-col gap-1">
                       <span className="font-label text-label-md text-light-on-surface">
                         {t.timeLabel}
                       </span>
                       <input
-                        type="text"
-                        value={newTimeLabel}
-                        onChange={(e) => setNewTimeLabel(e.target.value)}
-                        className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                        type="time"
+                        value={newTime}
+                        onChange={(e) => setNewTime(e.target.value)}
+                        className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md font-mono"
                       />
                     </label>
 
@@ -1251,12 +1442,120 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                       <input
                         type="number"
                         min={5}
-                        max={180}
+                        max={300}
                         value={newDuration}
                         onChange={(e) => setNewDuration(Number(e.target.value))}
                         className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md tabular-nums"
                       />
                     </label>
+                  </div>
+
+                  {/* Assign To + Recommended Members Sorted Most -> Least Free Time */}
+                  <div className="flex flex-col gap-2.5 pt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-label text-label-md font-semibold text-light-on-surface">
+                        {t.assigneeLabel}
+                      </span>
+                      <span className="text-label-sm text-[#265C52] font-label font-semibold">
+                        {language === 'my'
+                          ? 'အားလပ်ချိန် အများဆုံးမှ အနည်းဆုံးသို့ အကြံပြုစာရင်း'
+                          : 'Recommended (Most → Least free hours)'}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col gap-2">
+                      {recommendations.map((rec) => {
+                        const isSelected = newAssigneeId === rec.member.id;
+                        const statusText =
+                          rec.fitStatus === 'available'
+                            ? language === 'my'
+                              ? `အချိန်ကိုက် အားလပ် (${rec.matchingSlotLabel ?? newTime})`
+                              : `Available (${rec.matchingSlotLabel ?? newTime})`
+                            : rec.fitStatus === 'partial'
+                            ? language === 'my'
+                              ? `တစ်စိတ်တစ်ပိုင်း အားလပ် (${rec.matchingSlotLabel ?? ''})`
+                              : `Partially free (${rec.matchingSlotLabel ?? ''})`
+                            : rec.fitStatus === 'busy_or_rest'
+                            ? language === 'my'
+                              ? 'အနားယူရက် / မအား'
+                              : 'Rest Day / Busy'
+                            : language === 'my'
+                            ? 'ရွေးထားချိန်နှင့် မကိုက်ညီပါ'
+                            : 'Outside free slots';
+
+                        const badgeStyle =
+                          rec.fitStatus === 'available'
+                            ? 'bg-status-green-bg text-status-green-text'
+                            : rec.fitStatus === 'partial'
+                            ? 'bg-status-yellow-bg text-status-yellow-text'
+                            : rec.fitStatus === 'busy_or_rest'
+                            ? 'bg-status-red-bg text-status-red-text'
+                            : 'bg-light-surface-container text-light-on-surface-variant';
+
+                        return (
+                          <button
+                            key={rec.member.id}
+                            type="button"
+                            onClick={() => setNewAssigneeId(rec.member.id)}
+                            className={`text-left rounded-2xl border p-3 flex items-center justify-between gap-3 transition-all cursor-pointer ${
+                              isSelected
+                                ? 'bg-[#F2F5EC] border-[#265C52] ring-2 ring-[#265C52]/25'
+                                : 'bg-white border-light-outline-variant hover:border-[#265C52]/40'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <Avatar
+                                avatarKey={rec.member.avatarKey}
+                                alt={rec.member.name}
+                                className="w-9 h-9"
+                              />
+                              <div className="flex flex-col min-w-0 gap-0.5">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-title text-title-md text-light-on-surface truncate">
+                                    {rec.member.name}
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-lg text-[11px] font-label font-semibold ${badgeStyle}`}
+                                  >
+                                    {statusText}
+                                  </span>
+                                </div>
+                                <span className="text-[11px] text-light-on-surface-variant truncate">
+                                  {rec.member.availableSlots && rec.member.availableSlots.length > 0
+                                    ? rec.member.availableSlots
+                                        .map((s) => `${s.from}–${s.to}`)
+                                        .join(', ')
+                                    : language === 'my'
+                                    ? 'အားလပ်ချိန် မသတ်မှတ်ရသေး'
+                                    : 'No slots configured'}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              <div className="text-right">
+                                <div className="font-display text-label-lg font-bold text-[#265C52] tabular-nums">
+                                  {formatDigits(rec.freeHours, language)}{' '}
+                                  {language === 'my' ? 'နာရီ အားလပ်' : 'hrs free'}
+                                </div>
+                                <div className="text-[11px] text-light-on-surface-variant tabular-nums">
+                                  {formatDigits(rec.activeTaskCount, language)}{' '}
+                                  {language === 'my' ? 'တာဝန်' : 'tasks'}
+                                </div>
+                              </div>
+                              <span
+                                className={`material-symbols-outlined text-title-lg ${
+                                  isSelected ? 'text-[#265C52]' : 'text-light-outline'
+                                }`}
+                                aria-hidden="true"
+                              >
+                                {isSelected ? 'check_circle' : 'radio_button_unchecked'}
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   {formError && (
@@ -1269,7 +1568,10 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                 <div className="flex items-center justify-end gap-3 pt-3 border-t border-light-outline-variant">
                   <button
                     type="button"
-                    onClick={() => setIsAddModalOpen(false)}
+                    onClick={() => {
+                      setIsTaskModalOpen(false);
+                      setEditingTask(null);
+                    }}
                     className="px-4 py-2 rounded-xl border border-light-outline-variant text-light-on-surface font-label text-label-md cursor-pointer"
                   >
                     {t.cancelBtn}
@@ -1278,7 +1580,11 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                     type="submit"
                     className="px-5 py-2 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron font-label text-label-md font-semibold cursor-pointer"
                   >
-                    {t.saveBtn}
+                    {editingTask
+                      ? language === 'my'
+                        ? 'ပြင်ဆင်သိမ်းဆည်းမယ်'
+                        : 'Save Changes'
+                      : t.saveBtn}
                   </button>
                 </div>
               </>
@@ -1286,6 +1592,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
           </form>
         </div>
       )}
+
       {!isMemberOnly && (
         <TaskAssistantBubble
           language={language}

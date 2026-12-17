@@ -40,14 +40,14 @@ const ACTION_META: Record<
     label: { my: 'ဖျက်သိမ်း', en: 'Removed' },
   },
   swap_requested: {
-    icon: 'swap_horiz',
-    badgeClass: 'bg-warning-container text-on-warning-container',
-    label: { my: 'လဲလှယ်တောင်းဆို', en: 'Swap Req' },
+    icon: 'edit_note',
+    badgeClass: 'bg-info-container text-on-info-container',
+    label: { my: 'တာဝန်ပြင်ဆင်', en: 'Updated' },
   },
   swap_approved: {
-    icon: 'handshake',
+    icon: 'assignment_ind',
     badgeClass: 'bg-status-green-bg text-status-green-text',
-    label: { my: 'လဲလှယ်အတည်ပြု', en: 'Swap Done' },
+    label: { my: 'ပြန်လည်ခွဲဝေ', en: 'Reassigned' },
   },
   availability_updated: {
     icon: 'schedule',

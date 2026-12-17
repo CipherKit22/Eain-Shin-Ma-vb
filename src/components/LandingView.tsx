@@ -1,5 +1,5 @@
 import React from 'react';
-import { IMAGES } from '../data/images';
+import { APP_LOGO, IMAGES } from '../data/images';
 import {
   CATEGORY_LABELS,
   TRANSLATIONS,
@@ -121,10 +121,12 @@ export const LandingView: React.FC<LandingViewProps> = ({
             href="#top"
             className="flex items-center gap-2.5 min-w-0 shrink rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary"
           >
-            <div className="w-9 h-9 rounded-xl bg-[#265C52] flex items-center justify-center text-white shrink-0">
-              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                cottage
-              </span>
+            <div className="w-9 h-9 rounded-xl bg-white border border-light-outline-variant p-0.5 flex items-center justify-center shadow-xs shrink-0 overflow-hidden">
+              <img
+                src={APP_LOGO}
+                alt={t.brandName}
+                className="w-full h-full object-contain"
+              />
             </div>
             <span className="font-display text-title-md text-light-on-surface font-bold truncate">
               {t.brandName}
@@ -432,7 +434,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
             <div className="lg:col-span-7 flex flex-col gap-5">
               <div className="flex flex-col gap-2">
                 <span className="self-start px-3 py-1 rounded-full tag-pill font-label text-label-sm font-semibold">
-                  {t.smartFairnessLink}
+                  {language === 'my' ? 'မိသားစု ပူးပေါင်းဆောင်ရွက်မှု' : 'Family Teamwork'}
                 </span>
                 <h2 className="font-display text-headline-md sm:text-headline-lg text-light-on-surface">
                   {language === 'my'
@@ -516,10 +518,12 @@ export const LandingView: React.FC<LandingViewProps> = ({
       <footer className="border-t border-light-outline-variant bg-white/80">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-[#265C52] flex items-center justify-center text-white">
-              <span className="material-symbols-outlined text-label-lg" aria-hidden="true">
-                cottage
-              </span>
+            <div className="w-8 h-8 rounded-lg bg-white border border-light-outline-variant p-0.5 flex items-center justify-center overflow-hidden shrink-0">
+              <img
+                src={APP_LOGO}
+                alt={t.brandName}
+                className="w-full h-full object-contain"
+              />
             </div>
             <span className="font-display text-title-md font-bold text-light-on-surface">
               {t.brandName}

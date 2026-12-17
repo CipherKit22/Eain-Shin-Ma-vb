@@ -1,4 +1,5 @@
 import React from 'react';
+import { APP_LOGO } from '../data/images';
 import { TRANSLATIONS, type Language } from '../i18n/translations';
 import { api } from '../services/api';
 import type { AuthUser, AvatarKey } from '../types';
@@ -149,10 +150,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             onClick={() => (onBackToLanding ? onBackToLanding() : switchAuthMode('login'))}
             className="flex items-center gap-2.5 min-w-0 shrink text-left rounded-xl cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary"
           >
-            <div className="w-9 h-9 rounded-xl bg-light-primary flex items-center justify-center text-light-on-primary shrink-0">
-              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                cottage
-              </span>
+            <div className="w-9 h-9 rounded-xl bg-white border border-light-outline-variant p-0.5 flex items-center justify-center shadow-xs shrink-0 overflow-hidden">
+              <img
+                src={APP_LOGO}
+                alt={t.brandName}
+                className="w-full h-full object-contain"
+              />
             </div>
             <span className="font-display text-title-md text-light-on-surface truncate font-bold whitespace-nowrap">
               {t.brandName}
@@ -185,10 +188,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             aria-label={welcomeHeadline}
             className="lg:col-span-6 flex flex-col items-start gap-5 animate-fade-slide"
           >
-            <div className="w-12 h-12 rounded-2xl bg-[#F4D8DF] border border-[#E4E8DA] flex items-center justify-center text-[#6E2B3F]">
-              <span className="material-symbols-outlined text-headline-sm" aria-hidden="true">
-                cottage
-              </span>
+            <div className="w-14 h-14 rounded-2xl bg-white border border-[#E4E8DA] p-1 shadow-card flex items-center justify-center overflow-hidden">
+              <img
+                src={APP_LOGO}
+                alt={t.brandName}
+                className="w-full h-full object-contain"
+              />
             </div>
 
             <h1 className="font-display text-display-lg-mobile sm:text-headline-lg lg:text-display-lg text-light-on-surface [text-wrap:balance]">

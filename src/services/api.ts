@@ -273,6 +273,28 @@ export const api = {
     });
   },
 
+  updateTask(
+    taskId: string,
+    updates: Partial<
+      Pick<
+        HouseholdTask,
+        | 'title'
+        | 'category'
+        | 'priority'
+        | 'status'
+        | 'timeLabel'
+        | 'durationMinutes'
+        | 'assigneeId'
+        | 'dayOfWeek'
+      >
+    >
+  ) {
+    return requestJson(`/api/tasks/${encodeURIComponent(taskId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    });
+  },
+
   deleteTask(taskId: string) {
     return requestJson(`/api/tasks/${encodeURIComponent(taskId)}`, {
       method: 'DELETE',

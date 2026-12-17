@@ -1,3 +1,7 @@
+import appLogoImg from '../assets/images/logo.png';
+
+export const APP_LOGO = appLogoImg;
+
 export const IMAGES = {
   welcomeHero: '/src/assets/images/welcome_home_hero_1797491350107.jpg',
   authIllustration: '/src/assets/images/auth_family_lifestyle_1797491349419.jpg',

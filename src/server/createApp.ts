@@ -339,7 +339,7 @@ function parseLoginIdentifier(raw: unknown): ParsedAuthIdentifier | null {
     };
   }
 
-  // Family member Login ID (e.g. aung_01)
+  // Family member Login ID (e.g. kotokegyi_01)
   if (/^[a-zA-Z0-9._-]{3,40}$/.test(trimmed)) {
     const loginId = trimmed.toLowerCase();
     return {
@@ -2261,7 +2261,7 @@ export function createApiApp(): Express {
         category,
         priority,
         status,
-        time_label: typeof timeLabel === 'string' ? timeLabel.slice(0, 60) : 'ဒီနေ့',
+        time_label: typeof timeLabel === 'string' ? timeLabel.slice(0, 160) : 'ဒီနေ့',
         duration_minutes: Math.max(5, Math.min(300, Number(durationMinutes) || 20)),
         assignee_id: assigneeId,
         day_of_week: ALLOWED_DAYS.has(dayOfWeek) ? dayOfWeek : 'Mon',
@@ -2289,10 +2289,45 @@ export function createApiApp(): Express {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
     const authUser = res.locals.authUser as AuthUser;
     const { id } = req.params;
-    const { status } = req.body ?? {};
-    if (!isValidId(id) || !ALLOWED_TASK_STATUSES.has(status)) {
+    const {
+      status,
+      title,
+      category,
+      priority,
+      timeLabel,
+      durationMinutes,
+      assigneeId,
+      dayOfWeek,
+    } = req.body ?? {};
+    if (!isValidId(id)) {
+      return res.status(400).json({ error: 'Invalid task id.' });
+    }
+
+    const hasDetailEdits =
+      title !== undefined ||
+      category !== undefined ||
+      priority !== undefined ||
+      timeLabel !== undefined ||
+      durationMinutes !== undefined ||
+      assigneeId !== undefined ||
+      dayOfWeek !== undefined;
+
+    if (!hasDetailEdits && !ALLOWED_TASK_STATUSES.has(status)) {
+      return res.status(400).json({ error: 'Invalid task update payload.' });
+    }
+    if (status !== undefined && !ALLOWED_TASK_STATUSES.has(status)) {
       return res.status(400).json({ error: 'Invalid task status.' });
     }
+    if (
+      hasDetailEdits &&
+      authUser.role !== 'mother' &&
+      authUser.role !== 'admin'
+    ) {
+      return res
+        .status(403)
+        .json({ error: 'Only Mother can edit task details, schedule, or assignee.' });
+    }
+
     const db = getDbForRequest(res);
     try {
       const { data: existing } = await db
@@ -2305,43 +2340,123 @@ export function createApiApp(): Express {
       if (existing.household_id !== authUser.householdId) {
         return res.status(403).json({ error: 'Access denied.' });
       }
-      const callerMemberId = await resolveMemberIdForAuthUser(db, authUser);
-      if (existing.assignee_id !== callerMemberId) {
-        return res.status(403).json({ error: 'You can only update tasks assigned to you.' });
+
+      if (status !== undefined && status !== existing.status) {
+        const callerMemberId = await resolveMemberIdForAuthUser(db, authUser);
+        if (existing.assignee_id !== callerMemberId) {
+          return res.status(403).json({ error: 'You can only update tasks assigned to you.' });
+        }
       }
 
-      const updateFields: Record<string, unknown> = { status };
-      if (status === 'completed') {
-        updateFields.is_overdue = false;
-        updateFields.completed_by_id = authUser.memberId || authUser.id;
-        updateFields.completed_by_name = authUser.name;
-        updateFields.completed_at = new Date().toISOString();
-      } else if (status === 'pending') {
-        updateFields.completed_by_id = null;
-        updateFields.completed_by_name = null;
-        updateFields.completed_at = null;
+      const updateFields: Record<string, unknown> = {};
+      let nextAssigneeName: string | null = null;
+
+      if (title !== undefined) {
+        if (typeof title !== 'string' || !title.trim() || title.trim().length > 200) {
+          return res.status(400).json({ error: 'Invalid task title.' });
+        }
+        updateFields.title = title.trim();
+      }
+      if (category !== undefined) {
+        if (!ALLOWED_TASK_CATEGORIES.has(category)) {
+          return res.status(400).json({ error: 'Invalid task category.' });
+        }
+        updateFields.category = category;
+      }
+      if (priority !== undefined) {
+        if (!ALLOWED_TASK_PRIORITIES.has(priority)) {
+          return res.status(400).json({ error: 'Invalid task priority.' });
+        }
+        updateFields.priority = priority;
+      }
+      if (timeLabel !== undefined) {
+        updateFields.time_label =
+          typeof timeLabel === 'string' && timeLabel.trim()
+            ? timeLabel.trim().slice(0, 160)
+            : existing.time_label;
+      }
+      if (durationMinutes !== undefined) {
+        updateFields.duration_minutes = Math.max(
+          5,
+          Math.min(300, Number(durationMinutes) || existing.duration_minutes || 20)
+        );
+      }
+      if (dayOfWeek !== undefined) {
+        if (!ALLOWED_DAYS.has(dayOfWeek)) {
+          return res.status(400).json({ error: 'Invalid schedule day.' });
+        }
+        updateFields.day_of_week = dayOfWeek;
+      }
+      if (assigneeId !== undefined && assigneeId !== existing.assignee_id) {
+        const { data: assigneeRow } = await db
+          .from('family_members')
+          .select('name, household_id')
+          .eq('id', assigneeId)
+          .maybeSingle();
+
+        if (!assigneeRow || assigneeRow.household_id !== authUser.householdId) {
+          return res
+            .status(403)
+            .json({ error: 'Tasks can only be assigned to members of your own family.' });
+        }
+        updateFields.assignee_id = assigneeId;
+        nextAssigneeName = assigneeRow.name || 'family member';
       }
 
-      const { error } = await db.from('household_tasks').update(updateFields).eq('id', id);
-      if (error) throw error;
+      if (status !== undefined && status !== existing.status) {
+        updateFields.status = status;
+        if (status === 'completed') {
+          updateFields.is_overdue = false;
+          updateFields.completed_by_id = authUser.memberId || authUser.id;
+          updateFields.completed_by_name = authUser.name;
+          updateFields.completed_at = new Date().toISOString();
+        } else if (status === 'pending') {
+          updateFields.completed_by_id = null;
+          updateFields.completed_by_name = null;
+          updateFields.completed_at = null;
+        }
+      }
 
-      const actionType =
-        status === 'completed'
-          ? 'task_completed'
-          : status === 'in-progress'
-          ? 'task_started'
-          : 'task_reopened';
-      const verb =
-        status === 'completed' ? 'completed' : status === 'in-progress' ? 'started' : 'reopened';
+      if (Object.keys(updateFields).length > 0) {
+        const { error } = await db.from('household_tasks').update(updateFields).eq('id', id);
+        if (error) throw error;
+      }
 
-      await recordFamilyHistory(db, {
-        householdId: existing.household_id || authUser.householdId,
-        actorId: authUser.memberId || authUser.id,
-        actorName: authUser.name,
-        actionType,
-        summary: `${authUser.name} ${verb} "${existing.title}"`,
-        targetTitle: existing.title,
-      });
+      const finalTitle = String(updateFields.title ?? existing.title);
+
+      if (status !== undefined && status !== existing.status) {
+        const actionType =
+          status === 'completed'
+            ? 'task_completed'
+            : status === 'in-progress'
+            ? 'task_started'
+            : 'task_reopened';
+        const verb =
+          status === 'completed' ? 'completed' : status === 'in-progress' ? 'started' : 'reopened';
+
+        await recordFamilyHistory(db, {
+          householdId: existing.household_id || authUser.householdId,
+          actorId: authUser.memberId || authUser.id,
+          actorName: authUser.name,
+          actionType,
+          summary: `${authUser.name} ${verb} "${finalTitle}"`,
+          targetTitle: finalTitle,
+        });
+      }
+
+      if (hasDetailEdits) {
+        const historySummary = nextAssigneeName
+          ? `${authUser.name} updated & reassigned "${finalTitle}" to ${nextAssigneeName}`
+          : `${authUser.name} updated schedule/details for "${finalTitle}"`;
+        await recordFamilyHistory(db, {
+          householdId: existing.household_id || authUser.householdId,
+          actorId: authUser.memberId || authUser.id,
+          actorName: authUser.name,
+          actionType: 'task_created',
+          summary: historySummary,
+          targetTitle: finalTitle,
+        });
+      }
 
       return res.json({ ok: true });
     } catch (err) {

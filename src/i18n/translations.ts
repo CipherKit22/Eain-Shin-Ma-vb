@@ -63,16 +63,35 @@ export function formatOccupationRole(roleKey: string | undefined, lang: Language
 }
 
 export function localizeTimeLabel(label: string, lang: Language): string {
-  if (lang === 'my') return label;
-  if (label === 'ယခုလေးတင်') return 'Just now';
-  if (label === 'ယနေ့') return 'Today';
-  if (label === 'ဒီနေ့') return 'Today';
-  if (label === 'မနက်ဖြန် မနက်') return 'Tomorrow morning';
-  if (label === 'ညနေ ၆:၀၀') return '6:00 PM';
-  if (label === 'ညနေ ၆:၃၀') return '6:30 PM';
-  if (label === 'ညနေ ၇:၀၀') return '7:00 PM';
-  if (label === 'ည ၈:၀၀') return '8:00 PM';
-  return label;
+  const sepIdx = label.indexOf('||');
+  const baseLabel = (sepIdx === -1 ? label : label.slice(0, sepIdx)).trim();
+
+  const match24 = baseLabel.match(/^(\d{1,2}):(\d{2})$/);
+  if (match24) {
+    const h = Number(match24[1]);
+    const m = match24[2];
+    if (h >= 0 && h <= 23) {
+      if (lang === 'my') {
+        const period = h < 12 ? 'မနက်' : h < 16 ? 'နေ့လယ်' : h < 19 ? 'ညနေ' : 'ည';
+        const h12 = h % 12 === 0 ? 12 : h % 12;
+        return `${period} ${toMyanmarDigits(h12)}:${toMyanmarDigits(m)}`;
+      }
+      const suffix = h >= 12 ? 'PM' : 'AM';
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return `${h12}:${m} ${suffix}`;
+    }
+  }
+
+  if (lang === 'my') return baseLabel;
+  if (baseLabel === 'ယခုလေးတင်') return 'Just now';
+  if (baseLabel === 'ယနေ့') return 'Today';
+  if (baseLabel === 'ဒီနေ့') return 'Today';
+  if (baseLabel === 'မနက်ဖြန် မနက်') return 'Tomorrow morning';
+  if (baseLabel === 'ညနေ ၆:၀၀') return '6:00 PM';
+  if (baseLabel === 'ညနေ ၆:၃၀') return '6:30 PM';
+  if (baseLabel === 'ညနေ ၇:၀၀') return '7:00 PM';
+  if (baseLabel === 'ည ၈:၀၀') return '8:00 PM';
+  return baseLabel;
 }
 
 export function formatRelativeTime(
@@ -448,7 +467,7 @@ export const TRANSLATIONS = {
     authSignupBtn: 'မိခင်အကောင့် ဖွင့်မယ်',
     authLogoutBtn: 'အကောင့်ထွက်မယ်',
     authEmailLabel: 'ဖုန်းနံပါတ်၊ အီးမေးလ် သို့မဟုတ် Login ID',
-    authEmailPlaceholder: '09 123 456 789 / name@example.com / aung123',
+    authEmailPlaceholder: '09 123 456 789 / name@example.com / kotokegyi123',
     authSignupEmailLabel: 'ဖုန်းနံပါတ် သို့မဟုတ် အီးမေးလ် (မိခင်အတွက်သာ)',
     authSignupEmailPlaceholder: '09 123 456 789 သို့မဟုတ် mother@example.com',
     authIdentifierHint: 'မိခင်/Admin များသည် ဖုန်း သို့မဟုတ် အီးမေးလ်ဖြင့် ဝင်ပါ။ မိသားစုဝင်များသည် မိခင်ထုတ်ပေးသော Login ID ဖြင့် ဝင်ပါ။',
@@ -785,7 +804,7 @@ export const TRANSLATIONS = {
     authSignupBtn: 'Mother Sign Up',
     authLogoutBtn: 'Log Out',
     authEmailLabel: 'Phone, Email, or Family Login ID',
-    authEmailPlaceholder: '09 123 456 789 / name@example.com / aung123',
+    authEmailPlaceholder: '09 123 456 789 / name@example.com / kotokegyi123',
     authSignupEmailLabel: 'Phone Number or Email (Mothers Only)',
     authSignupEmailPlaceholder: '09 123 456 789 or mother@example.com',
     authIdentifierHint: 'Mothers & Admin log in with phone or email. Family members log in with the Login ID from Mother.',

@@ -11,6 +11,7 @@ import { MobileBottomNav } from './components/MobileBottomNav';
 import { DetailModal } from './components/ModalsAndDrawers';
 import { ProfileView } from './components/ProfileView';
 import { CATEGORY_LABELS, TRANSLATIONS, type Language } from './i18n/translations';
+import { APP_LOGO } from './data/images';
 import { api } from './services/api';
 import type {
   AppView,
@@ -883,6 +884,58 @@ export default function App() {
       });
   };
 
+  const handleUpdateTask = (
+    taskId: string,
+    updates: Partial<
+      Pick<
+        HouseholdTask,
+        | 'title'
+        | 'category'
+        | 'priority'
+        | 'status'
+        | 'timeLabel'
+        | 'durationMinutes'
+        | 'assigneeId'
+        | 'dayOfWeek'
+      >
+    >
+  ) => {
+    const prevTasks = tasks;
+    const existing = tasks.find((tItem) => tItem.id === taskId);
+    setTasks((prev) =>
+      prev.map((task) => (task.id === taskId ? { ...task, ...updates } : task))
+    );
+    const nextAssignee = updates.assigneeId
+      ? members.find((m) => m.id === updates.assigneeId)
+      : undefined;
+    withActionLoader(() => api.updateTask(taskId, updates))
+      .then(() => {
+        refreshHistory();
+        showToast(
+          language === 'my' ? 'တာဝန်ကို ပြင်ဆင်သိမ်းဆည်းပြီးပါပြီ။' : 'Task updated.'
+        );
+        if (existing && updates.assigneeId && updates.assigneeId !== existing.assigneeId) {
+          pushNotification(
+            language === 'my' ? 'တာဝန်ပြောင်းလဲပေးအပ်ခြင်း' : 'Task Reassigned',
+            language === 'my'
+              ? `"${updates.title ?? existing.title}" တာဝန်ကို ${nextAssignee?.name ?? 'မိသားစုဝင်'} ထံ ပြောင်းလဲပေးအပ်ပြီးပါပြီ။`
+              : `Reassigned "${updates.title ?? existing.title}" to ${nextAssignee?.name ?? 'Member'}.`,
+            'household'
+          );
+        }
+      })
+      .catch((err) => {
+        setTasks(prevTasks);
+        showToast(
+          err instanceof Error && err.message
+            ? err.message
+            : language === 'my'
+            ? 'တာဝန်ကို ပြင်ဆင်၍ မရပါ။'
+            : 'Could not update task.'
+        );
+      });
+  };
+
   const handleDeleteTask = (taskId: string) => {
     const prevTasks = tasks;
     setTasks((prev) => prev.filter((task) => task.id !== taskId));
@@ -1044,10 +1097,8 @@ export default function App() {
               aria-hidden="true"
               className="absolute inset-0 rounded-full border-[3px] border-[#E4E8DA] border-t-[#265C52] border-r-[#D96B83] animate-loader-ring"
             />
-            <div className="w-11 h-11 rounded-2xl bg-[#265C52] flex items-center justify-center text-white shadow-card">
-              <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-                cottage
-              </span>
+            <div className="w-11 h-11 rounded-2xl bg-white border border-[#E4E8DA] p-1 flex items-center justify-center shadow-card overflow-hidden">
+              <img src={APP_LOGO} alt={t.brandName} className="w-full h-full object-contain" />
             </div>
           </div>
           <div className="flex flex-col items-center gap-2">
@@ -1142,6 +1193,7 @@ export default function App() {
               onSearchChange={setSearchQuery}
               onNavigate={handleNavigate}
               onUpdateTaskStatus={handleUpdateTaskStatus}
+              onUpdateTask={handleUpdateTask}
               onCreateTask={handleCreateTask}
               onDeleteTask={handleDeleteTask}
               onToggleRestDay={handleToggleRestDay}

@@ -25,7 +25,7 @@ interface ChatMessage {
   actionLabel?: string;
 }
 
-type QuestionKey = 'who_free' | 'cover_busy' | 'fair_balance' | 'time_slots' | 'urgent_tasks';
+type QuestionKey = 'who_free' | 'cover_busy' | 'time_slots' | 'urgent_tasks';
 
 function formatSlots(member: FamilyMember, language: Language): string {
   if (!member.availableSlots || member.availableSlots.length === 0) {
@@ -223,48 +223,6 @@ function buildDeterministicReply(
     };
   }
 
-  if (key === 'fair_balance') {
-    const lightest = [...members].sort((a, b) => a.weeklyHours - b.weeklyHours)[0];
-    const heaviest = [...members].sort((a, b) => b.weeklyHours - a.weeklyHours)[0];
-    if (members.length === 1) {
-      return {
-        text:
-          language === 'my'
-            ? `လက်ရှိတွင် ${lightest.name} တစ်ဦးတည်းသာ ရှိသေး၍ အပတ်စဉ် ${formatDigits(
-                lightest.weeklyHours,
-                language
-              )} နာရီ ရှိပါသည်။ မိသားစုဝင်များ ထပ်ထည့်ပါက မျှတစွာ ခွဲဝေပေးနိုင်ပါမည်။`
-            : `${lightest.name} is currently at ${lightest.weeklyHours} hrs/wk. Add more family members in Profile to balance chores fairly.`,
-        actionView: 'profile',
-        actionLabel: TRANSLATIONS[language].navProfile,
-      };
-    }
-    return {
-      highlight:
-        language === 'my'
-          ? `တာဝန်ပေးရန်: ${lightest.name}`
-          : `Next task → ${lightest.name}`,
-      text:
-        language === 'my'
-          ? `ယခုအပတ် တာဝန်အများဆုံးမှာ ${heaviest.name} (${formatDigits(
-              heaviest.weeklyHours,
-              language
-            )} နာရီ) ဖြစ်ပြီး အနည်းဆုံးမှာ ${lightest.name} (${formatDigits(
-              lightest.weeklyHours,
-              language
-            )} နာရီ) ဖြစ်ပါသည်။ နောက်ထပ်တာဝန်များကို ${lightest.name} (${formatSlots(
-              lightest,
-              language
-            )}) ထံ ခွဲဝေပေးပါ။`
-          : `${heaviest.name} carries ${heaviest.weeklyHours} hrs/wk while ${lightest.name} is at ${lightest.weeklyHours} hrs/wk. Assigning the next chore to ${lightest.name} (${formatSlots(
-              lightest,
-              language
-            )}) restores balance.`,
-      actionView: 'household',
-      actionLabel: TRANSLATIONS[language].tasksTabBoard,
-    };
-  }
-
   if (key === 'time_slots') {
     const slotList = members
       .map((m) => `• ${m.name}: ${formatSlots(m, language)}`)
@@ -318,11 +276,8 @@ function buildDeterministicReply(
   if (/slot|time|when|schedule|အချိန်|ဇယား|ဘယ်အချိန်/.test(lower)) {
     return buildDeterministicReply('time_slots', userText, language, members, tasks);
   }
-  if (/busy|instead|son|daughter|father|cover|swap|မအား|အလုပ်များ|သား|သမီး|အဖေ|လဲ/.test(lower)) {
+  if (/busy|instead|son|daughter|father|cover|မအား|အလုပ်များ|သား|သမီး|အဖေ/.test(lower)) {
     return buildDeterministicReply('cover_busy', userText, language, members, tasks);
-  }
-  if (/balance|fair|overload|hour|who works|မျှတ|ဝန်|နာရီ/.test(lower)) {
-    return buildDeterministicReply('fair_balance', userText, language, members, tasks);
   }
   if (/urgent|first|pending|todo|priority|chore|task|အရေးကြီး|တာဝန်|ကျန်/.test(lower)) {
     return buildDeterministicReply('urgent_tasks', userText, language, members, tasks);
@@ -392,10 +347,6 @@ export const TaskAssistantBubble: React.FC<TaskAssistantBubbleProps> = ({
         : language === 'my'
         ? 'တစ်ယောက်မအားရင် ဘယ်သူအစားထိုးမလဲ?'
         : 'Who can cover if someone is busy?',
-    },
-    {
-      key: 'fair_balance',
-      label: language === 'my' ? 'တာဝန် မျှတအောင် ခွဲမယ်' : 'Balance tasks fairly',
     },
     {
       key: 'time_slots',

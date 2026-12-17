@@ -202,6 +202,22 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   const [error, setError] = React.useState('');
   const [previewImage, setPreviewImage] = React.useState<string | null>(null);
 
+  // Summarize Form (12 months + Calculate) state
+  const [isSummarizeOpen, setIsSummarizeOpen] = React.useState(false);
+  const [summarizeYear, setSummarizeYear] = React.useState(() => Number(todayIso.slice(0, 4)));
+  const [summarizeMonth, setSummarizeMonth] = React.useState(() => Number(todayIso.slice(5, 7)) - 1);
+  const [calculatedSummary, setCalculatedSummary] = React.useState<{
+    year: number;
+    month: number;
+    entryCount: number;
+    income: number;
+    expense: number;
+    savings: number;
+    net: number;
+    budgetPct: number;
+    byCategory: Record<FinanceEntry['category'], number>;
+  } | null>(null);
+
   // Edit entry modal state
   const [editingEntry, setEditingEntry] = React.useState<FinanceEntry | null>(null);
   const [editTitle, setEditTitle] = React.useState('');
@@ -492,6 +508,73 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     setCalendarMonth(next.getMonth());
   };
 
+  const monthEntryCountsForYear = React.useMemo(() => {
+    const counts = new Array<number>(12).fill(0);
+    const yearPrefix = `${summarizeYear}-`;
+    for (const item of entries) {
+      const d = item.entryDate || '';
+      if (d.startsWith(yearPrefix)) {
+        const mIdx = Number(d.slice(5, 7)) - 1;
+        if (mIdx >= 0 && mIdx < 12) counts[mIdx] += 1;
+      }
+    }
+    return counts;
+  }, [entries, summarizeYear]);
+
+  const computeSummaryForMonth = React.useCallback(
+    (year: number, month: number) => {
+      const prefix = `${year}-${String(month + 1).padStart(2, '0')}`;
+      const matched = entries.filter((e) => (e.entryDate || '').startsWith(prefix));
+      const income = matched
+        .filter((e) => e.type === 'income')
+        .reduce((acc, e) => acc + e.amountMmk, 0);
+      const expense = matched
+        .filter((e) => e.type === 'expense')
+        .reduce((acc, e) => acc + e.amountMmk, 0);
+      const savings = matched
+        .filter((e) => e.category === 'Savings' && e.type === 'expense')
+        .reduce((acc, e) => acc + e.amountMmk, 0);
+      const byCategory: Record<FinanceEntry['category'], number> = {
+        Food: 0,
+        Utilities: 0,
+        Education: 0,
+        Household: 0,
+        Savings: 0,
+      };
+      for (const item of matched) {
+        if (item.type === 'expense') {
+          byCategory[item.category] = (byCategory[item.category] ?? 0) + item.amountMmk;
+        }
+      }
+      const budgetPct =
+        effectiveBudget > 0 ? Math.min(999, Math.round((expense / effectiveBudget) * 100)) : 0;
+      setCalculatedSummary({
+        year,
+        month,
+        entryCount: matched.length,
+        income,
+        expense,
+        savings,
+        net: income - expense,
+        budgetPct,
+        byCategory,
+      });
+    },
+    [entries, effectiveBudget]
+  );
+
+  const handleOpenSummarize = () => {
+    setSummarizeYear(calendarYear);
+    setSummarizeMonth(calendarMonth);
+    computeSummaryForMonth(calendarYear, calendarMonth);
+    setIsSummarizeOpen(true);
+  };
+
+  const handleCalculateSummary = (e: React.FormEvent) => {
+    e.preventDefault();
+    computeSummaryForMonth(summarizeYear, summarizeMonth);
+  };
+
   const handleImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -628,17 +711,29 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         <h1 className="font-display text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
           {t.financeTitle}
         </h1>
-        <button
-          type="button"
-          onClick={() => {
-            setSelectedDate(todayIso);
-            setCalendarYear(Number(todayIso.slice(0, 4)));
-            setCalendarMonth(Number(todayIso.slice(5, 7)) - 1);
-          }}
-          className="self-start sm:self-auto px-3.5 py-2 rounded-xl bg-white border border-light-outline-variant text-label-md font-label text-light-on-surface hover:bg-light-surface-container-low cursor-pointer"
-        >
-          {language === 'my' ? 'ယနေ့သို့ သွားမယ်' : 'Jump to Today'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={handleOpenSummarize}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#265C52] hover:bg-[#1B463E] text-white font-label text-label-md font-semibold shadow-xs transition-colors cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+              summarize
+            </span>
+            <span>{language === 'my' ? 'လစဉ်စာရင်းချုပ် (Summarize)' : 'Summarize'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedDate(todayIso);
+              setCalendarYear(Number(todayIso.slice(0, 4)));
+              setCalendarMonth(Number(todayIso.slice(5, 7)) - 1);
+            }}
+            className="px-3.5 py-2 rounded-xl bg-white border border-light-outline-variant text-label-md font-label text-light-on-surface hover:bg-light-surface-container-low cursor-pointer"
+          >
+            {language === 'my' ? 'ယနေ့သို့ သွားမယ်' : 'Jump to Today'}
+          </button>
+        </div>
       </div>
 
       {/* Monthly KPI Strip */}
@@ -1410,6 +1505,258 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 {savingEdit ? t.savingBtn : t.updateFinanceBtn}
               </button>
             </div>
+          </form>
+        </div>
+      )}
+
+      {/* Monthly Summarize Modal (12 Months + Calculate) */}
+      {isSummarizeOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="summarize-finance-title"
+          className="fixed inset-0 z-50 bg-light-on-surface/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+        >
+          <form
+            onSubmit={handleCalculateSummary}
+            className="bg-white border border-light-outline-variant rounded-2xl max-w-2xl w-full p-5 sm:p-6 flex flex-col gap-4 shadow-xl max-h-[92dvh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#F4D8DF] text-[#6E2B3F] flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    summarize
+                  </span>
+                </div>
+                <div>
+                  <h2
+                    id="summarize-finance-title"
+                    className="font-display text-headline-sm text-light-on-surface"
+                  >
+                    {language === 'my' ? 'လစဉ် ငွေစာရင်းအကျဉ်းချုပ်' : 'Monthly Finance Summary'}
+                  </h2>
+                  <p className="text-label-sm text-light-on-surface-variant">
+                    {language === 'my'
+                      ? 'လ ၁၂ လထဲမှ ရွေးချယ်ပြီး Calculate ကို နှိပ်ပါ'
+                      : 'Select any of the 12 months and click Calculate'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSummarizeOpen(false)}
+                aria-label="Close"
+                className="p-1.5 rounded-xl text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-title-lg">close</span>
+              </button>
+            </div>
+
+            {/* Year Selector */}
+            <div className="flex items-center justify-between gap-3 bg-[#F2F5EC] border border-[#E4E8DA] rounded-xl px-4 py-2.5">
+              <span className="font-label text-label-md font-semibold text-light-on-surface">
+                {language === 'my' ? 'ခုနှစ် ရွေးချယ်ရန်' : 'Select Year'}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSummarizeYear((y) => y - 1)}
+                  aria-label="Previous year"
+                  className="p-1 rounded-lg bg-white border border-light-outline-variant hover:bg-light-surface-container-low cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-title-md">chevron_left</span>
+                </button>
+                <span className="font-display text-title-md font-bold text-light-on-surface min-w-16 text-center tabular-nums">
+                  {formatDigits(summarizeYear, language)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSummarizeYear((y) => y + 1)}
+                  aria-label="Next year"
+                  className="p-1 rounded-lg bg-white border border-light-outline-variant hover:bg-light-surface-container-low cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-title-md">chevron_right</span>
+                </button>
+              </div>
+            </div>
+
+            {/* 12 Months Buttons Grid */}
+            <div className="flex flex-col gap-2">
+              <span className="font-label text-label-md font-semibold text-light-on-surface">
+                {language === 'my' ? 'လ ရွေးချယ်ပါ (၁၂ လ)' : 'Choose Month (12 Months)'}
+              </span>
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                {MONTH_NAMES[language].map((monthLabel, idx) => {
+                  const isPicked = summarizeMonth === idx;
+                  const count = monthEntryCountsForYear[idx] ?? 0;
+                  return (
+                    <button
+                      key={monthLabel}
+                      type="button"
+                      onClick={() => setSummarizeMonth(idx)}
+                      aria-pressed={isPicked}
+                      className={`px-3 py-2.5 rounded-xl border font-label text-label-md transition-colors cursor-pointer flex items-center justify-between gap-1.5 ${
+                        isPicked
+                          ? 'bg-active-nav-pill border-[#D96B83]/50 font-semibold shadow-xs'
+                          : 'bg-white border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low'
+                      }`}
+                    >
+                      <span className="truncate">{monthLabel}</span>
+                      {count > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-white/85 border border-light-outline-variant text-[10px] tabular-nums text-light-on-surface-variant shrink-0">
+                          {formatDigits(count, language)}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Calculate Button */}
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <span className="text-label-md text-light-on-surface-variant">
+                {language === 'my'
+                  ? `ရွေးချယ်ထားသောလ: ${MONTH_NAMES[language][summarizeMonth]} ${formatDigits(
+                      summarizeYear,
+                      language
+                    )}`
+                  : `Selected: ${MONTH_NAMES[language][summarizeMonth]} ${summarizeYear}`}
+              </span>
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#265C52] hover:bg-[#1B463E] text-white font-label text-label-md font-semibold shadow-xs cursor-pointer shrink-0"
+              >
+                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                  calculate
+                </span>
+                <span>{language === 'my' ? 'တွက်ချက်မယ် (Calculate)' : 'Calculate'}</span>
+              </button>
+            </div>
+
+            {/* Calculated Monthly Summary Output */}
+            {calculatedSummary && (
+              <div className="flex flex-col gap-3.5 pt-3 border-t border-light-outline-variant">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-display text-title-lg text-light-on-surface">
+                    {MONTH_NAMES[language][calculatedSummary.month]}{' '}
+                    {formatDigits(calculatedSummary.year, language)} —{' '}
+                    {language === 'my' ? 'စာရင်းချုပ်ရလဒ်' : 'Calculated Result'}
+                  </h3>
+                  <span className="px-2.5 py-1 rounded-xl bg-[#F2F5EC] border border-[#E4E8DA] text-label-sm font-label text-light-on-surface-variant tabular-nums">
+                    {formatDigits(calculatedSummary.entryCount, language)}{' '}
+                    {language === 'my' ? 'ကြိမ်' : 'entries'}
+                  </span>
+                </div>
+
+                {(calculatedSummary.year !== summarizeYear ||
+                  calculatedSummary.month !== summarizeMonth) && (
+                  <p className="text-label-sm text-warning font-label bg-warning-container/60 px-3 py-1.5 rounded-xl">
+                    {language === 'my'
+                      ? 'ရွေးချယ်ထားသော လအတွက် အဖြေပြောင်းလဲရန် Calculate ခလုတ်ကို ထပ်နှိပ်ပါ။'
+                      : 'Month selection changed — click Calculate to refresh summary.'}
+                  </p>
+                )}
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div className="p-3 rounded-xl bg-status-green-bg/60 border border-status-green/20 flex flex-col gap-0.5">
+                    <span className="text-[11px] font-label text-status-green-text">
+                      {t.monthlyBudget}
+                    </span>
+                    <span className="font-display text-title-md font-bold text-status-green-text tabular-nums">
+                      + {formatMmk(calculatedSummary.income, language)}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-status-red-bg/60 border border-status-red/20 flex flex-col gap-0.5">
+                    <span className="text-[11px] font-label text-status-red-text">
+                      {t.totalExpenses}
+                    </span>
+                    <span className="font-display text-title-md font-bold text-status-red-text tabular-nums">
+                      - {formatMmk(calculatedSummary.expense, language)}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#F2F5EC] border border-[#E4E8DA] flex flex-col gap-0.5">
+                    <span className="text-[11px] font-label text-[#1B463E]">
+                      {t.savingsLabel}
+                    </span>
+                    <span className="font-display text-title-md font-bold text-[#265C52] tabular-nums">
+                      {formatMmk(calculatedSummary.savings, language)}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-active-topic-row border border-[#E4E8DA] flex flex-col gap-0.5">
+                    <span className="text-[11px] font-label text-[#6A2B3E]">
+                      {t.remainingBalance}
+                    </span>
+                    <span
+                      className={`font-display text-title-md font-bold tabular-nums ${
+                        calculatedSummary.net >= 0 ? 'text-[#1E2A26]' : 'text-error'
+                      }`}
+                    >
+                      {calculatedSummary.net >= 0 ? '+' : ''}
+                      {formatMmk(calculatedSummary.net, language)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-light-surface-container-low border border-light-outline-variant p-3.5 flex flex-col gap-2">
+                  <div className="flex items-center justify-between text-label-sm font-label">
+                    <span className="font-semibold text-light-on-surface">
+                      {language === 'my' ? 'ကဏ္ဍအလိုက် အသုံးစရိတ်' : 'Category Breakdown'}
+                    </span>
+                    <span className="text-light-on-surface-variant tabular-nums">
+                      {formatDigits(calculatedSummary.budgetPct, language)}%{' '}
+                      {language === 'my' ? 'ဘတ်ဂျက်သုံးစွဲမှု' : 'of budget plan'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {FINANCE_CATEGORIES.map((cat) => {
+                      const amt = calculatedSummary.byCategory[cat] ?? 0;
+                      const sharePct =
+                        calculatedSummary.expense > 0
+                          ? Math.round((amt / calculatedSummary.expense) * 100)
+                          : 0;
+                      return (
+                        <div
+                          key={cat}
+                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-light-outline-variant text-label-sm"
+                        >
+                          <span className="font-label text-light-on-surface">
+                            {FINANCE_CATEGORY_LABELS[cat][language]}
+                          </span>
+                          <span className="font-semibold tabular-nums text-light-on-surface">
+                            {formatMmk(amt, language)} ({formatDigits(sharePct, language)}%)
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCalendarYear(calculatedSummary.year);
+                      setCalendarMonth(calculatedSummary.month);
+                      setListFilterMode('month');
+                      setIsSummarizeOpen(false);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-[#F9DDE4] text-[#7A3045] hover:opacity-90 font-label text-label-md font-semibold cursor-pointer"
+                  >
+                    {language === 'my'
+                      ? 'ဤလ၏ စာရင်းများ ပြက္ခဒိန်တွင် ကြည့်မယ်'
+                      : 'View This Month on Calendar'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsSummarizeOpen(false)}
+                    className="px-4 py-2 rounded-xl border border-light-outline-variant text-light-on-surface font-label text-label-md cursor-pointer"
+                  >
+                    {language === 'my' ? 'ပိတ်မယ်' : 'Close'}
+                  </button>
+                </div>
+              </div>
+            )}
           </form>
         </div>
       )}

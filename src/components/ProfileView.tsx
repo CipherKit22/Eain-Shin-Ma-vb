@@ -659,7 +659,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder={language === 'my' ? 'ဥပမာ - ကိုအောင်' : 'e.g. Ko Aung'}
+                placeholder={language === 'my' ? 'ဥပမာ - ကိုတုတ်ကြီး' : 'e.g. Ko Toke Gyi'}
                 className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md focus:border-light-primary focus:outline-none"
               />
             </label>
@@ -763,7 +763,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   type="text"
                   value={customLoginId}
                   onChange={(e) => setCustomLoginId(e.target.value)}
-                  placeholder="aung123"
+                  placeholder="kotokegyi123"
                   className="px-3 py-2 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md font-mono"
                 />
               </label>
