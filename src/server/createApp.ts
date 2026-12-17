@@ -536,6 +536,27 @@ async function ensureAdminAccount(supabase: SupabaseClient) {
   }
 }
 
+async function resolveMemberIdForAuthUser(
+  supabase: SupabaseClient,
+  authUser: AuthUser
+): Promise<string> {
+  if (authUser.memberId) return authUser.memberId;
+  try {
+    const { data } = await supabase
+      .from('family_members')
+      .select('id')
+      .eq('household_id', authUser.householdId)
+      .or(`auth_user_id.eq.${authUser.id},id.eq.${authUser.id}`)
+      .limit(1);
+    if (Array.isArray(data) && data.length > 0 && data[0]?.id) {
+      return String(data[0].id);
+    }
+  } catch {
+    // Fallback to authUser.id
+  }
+  return authUser.id;
+}
+
 async function ensureFamilyMemberForAuthUser(
   supabase: SupabaseClient,
   authUser: AuthUser
@@ -1900,6 +1921,12 @@ export function createApiApp(): Express {
       if (!assigneeRow || assigneeRow.household_id !== authUser.householdId) {
         return res.status(403).json({ error: 'Tasks can only be assigned to members of your own family.' });
       }
+      if (authUser.role === 'member') {
+        const callerMemberId = await resolveMemberIdForAuthUser(supabase, authUser);
+        if (assigneeId !== callerMemberId) {
+          return res.status(403).json({ error: 'Family members can only add tasks assigned to themselves.' });
+        }
+      }
 
       const { error } = await supabase.from('household_tasks').insert({
         id,
@@ -1950,6 +1977,10 @@ export function createApiApp(): Express {
       if (!existing) return res.status(404).json({ error: 'Task not found.' });
       if (existing.household_id !== authUser.householdId) {
         return res.status(403).json({ error: 'Access denied.' });
+      }
+      const callerMemberId = await resolveMemberIdForAuthUser(supabase, authUser);
+      if (existing.assignee_id !== callerMemberId) {
+        return res.status(403).json({ error: 'You can only update tasks assigned to you.' });
       }
 
       const updateFields: Record<string, unknown> = { status };
@@ -2007,6 +2038,12 @@ export function createApiApp(): Express {
       if (!existing) return res.status(404).json({ error: 'Task not found.' });
       if (existing.household_id !== authUser.householdId) {
         return res.status(403).json({ error: 'Access denied.' });
+      }
+      if (authUser.role === 'member') {
+        const callerMemberId = await resolveMemberIdForAuthUser(supabase, authUser);
+        if (existing.assignee_id !== callerMemberId) {
+          return res.status(403).json({ error: 'Family members can only delete tasks assigned to them.' });
+        }
       }
 
       const { error } = await supabase.from('household_tasks').delete().eq('id', id);

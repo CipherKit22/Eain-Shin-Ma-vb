@@ -84,28 +84,49 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
   const t = TRANSLATIONS[language];
 
   const [viewMode, setViewMode] = React.useState<TaskViewMode>('kanban');
+  const [taskScope, setTaskScope] = React.useState<'all' | 'mine'>('all');
   const [selectedCategory, setSelectedCategory] = React.useState<'All' | TaskCategory>('All');
   const [isAddModalOpen, setIsAddModalOpen] = React.useState(false);
+
+  const canManageAllMembers =
+    currentUser?.systemRole === 'mother' || currentUser?.systemRole === 'admin';
 
   const [newTitle, setNewTitle] = React.useState('');
   const [newCategory, setNewCategory] = React.useState<TaskCategory>('Cleaning');
   const [newPriority, setNewPriority] = React.useState<TaskPriority>('Medium');
-  const [newAssigneeId, setNewAssigneeId] = React.useState(members[0]?.id ?? '');
+  const [newAssigneeId, setNewAssigneeId] = React.useState(
+    currentUser?.id ?? members[0]?.id ?? ''
+  );
   const [newTimeLabel, setNewTimeLabel] = React.useState(language === 'my' ? 'ညနေ ၆:၀၀' : '6:00 PM');
   const [newDuration, setNewDuration] = React.useState(20);
   const [newDay, setNewDay] = React.useState('Mon');
   const [formError, setFormError] = React.useState('');
 
   React.useEffect(() => {
+    if (!canManageAllMembers && currentUser?.id) {
+      setNewAssigneeId(currentUser.id);
+      return;
+    }
     if (members.length > 0 && !members.some((m) => m.id === newAssigneeId)) {
       setNewAssigneeId(members[0].id);
     } else if (members.length === 0) {
       setNewAssigneeId('');
     }
-  }, [members, newAssigneeId]);
+  }, [members, newAssigneeId, canManageAllMembers, currentUser]);
+
+  const isMyTask = React.useCallback(
+    (task: HouseholdTask) => Boolean(currentUser?.id && task.assigneeId === currentUser.id),
+    [currentUser]
+  );
+
+  const canDeleteTask = React.useCallback(
+    (task: HouseholdTask) => canManageAllMembers || isMyTask(task),
+    [canManageAllMembers, isMyTask]
+  );
 
   const filteredTasks = React.useMemo(() => {
     return tasks.filter((task) => {
+      if (taskScope === 'mine' && !isMyTask(task)) return false;
       if (selectedCategory !== 'All' && task.category !== selectedCategory) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.trim().toLowerCase();
@@ -119,7 +140,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
       }
       return true;
     });
-  }, [tasks, selectedCategory, searchQuery, members, language]);
+  }, [tasks, taskScope, isMyTask, selectedCategory, searchQuery, members, language]);
 
   const pendingTasks = filteredTasks.filter((task) => task.status === 'pending');
   const inProgressTasks = filteredTasks.filter((task) => task.status === 'in-progress');
@@ -133,8 +154,6 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
   const getMember = (id: string) => members.find((m) => m.id === id);
   const memberFallback = language === 'my' ? 'မိသားစုဝင်' : 'Member';
 
-  const canManageAllMembers =
-    currentUser?.systemRole === 'mother' || currentUser?.systemRole === 'admin';
   const [restTargetId, setRestTargetId] = React.useState<string>(
     currentUser?.id ?? members[0]?.id ?? ''
   );
@@ -172,7 +191,8 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
 
   const handleAddTaskSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newAssigneeId) {
+    const targetAssigneeId = canManageAllMembers ? newAssigneeId : currentUser?.id ?? '';
+    if (!targetAssigneeId) {
       setFormError(
         language === 'my'
           ? 'တာဝန်ပေးရန် မိသားစုဝင်တစ်ဦး အရင်ထည့်ပါ။'
@@ -193,7 +213,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
       status: 'pending',
       timeLabel: newTimeLabel.trim() || (language === 'my' ? 'ဒီနေ့' : 'Today'),
       durationMinutes: Number(newDuration) || 20,
-      assigneeId: newAssigneeId,
+      assigneeId: targetAssigneeId,
       dayOfWeek: newDay,
     });
     setNewTitle('');
@@ -333,6 +353,33 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
             })}
           </div>
 
+          <div
+            role="group"
+            aria-label="Task ownership filter"
+            className="inline-flex items-center gap-1 p-1 rounded-xl bg-light-surface-container border border-light-outline-variant"
+          >
+            {[
+              { id: 'all' as const, label: t.allFamilyTasks },
+              { id: 'mine' as const, label: t.myTasksOnly },
+            ].map((scope) => {
+              const active = taskScope === scope.id;
+              return (
+                <button
+                  key={scope.id}
+                  type="button"
+                  onClick={() => setTaskScope(scope.id)}
+                  className={`px-3 py-1.5 rounded-lg font-label text-label-md whitespace-nowrap transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-active-nav-pill font-semibold shadow-xs'
+                      : 'text-light-on-surface-variant hover:text-light-on-surface'
+                  }`}
+                >
+                  {scope.label}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="flex flex-wrap items-center gap-1.5">
             {CATEGORIES.map((cat) => {
               const active = selectedCategory === cat;
@@ -391,10 +438,14 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
             ) : (
               pendingTasks.map((task) => {
                 const member = getMember(task.assigneeId);
+                const mine = isMyTask(task);
+                const allowDelete = canDeleteTask(task);
                 return (
                   <article
                     key={task.id}
-                    className="bg-white border border-light-outline-variant rounded-2xl p-4 flex flex-col gap-3"
+                    className={`bg-white border rounded-2xl p-4 shadow-card flex flex-col gap-3 ${
+                      mine ? 'border-[#265C52]/40' : 'border-light-outline-variant'
+                    }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-label-sm text-light-on-surface-variant">
@@ -409,16 +460,25 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                           {PRIORITY_LABELS[task.priority][language]}
                         </span>
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteTask(task.id)}
-                        aria-label={`Delete ${task.title}`}
-                        className="p-1 rounded-lg text-light-on-surface-variant hover:text-error cursor-pointer"
-                      >
-                        <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
-                          delete
-                        </span>
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {mine && (
+                          <span className="px-2 py-0.5 rounded-full tag-pill text-[11px] font-label font-semibold">
+                            {t.yourTaskBadge}
+                          </span>
+                        )}
+                        {allowDelete && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteTask(task.id)}
+                            aria-label={`Delete ${task.title}`}
+                            className="p-1 rounded-lg text-light-on-surface-variant hover:text-error cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
+                              delete
+                            </span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <h3 className="font-title text-title-md text-light-on-surface">{task.title}</h3>
                     <p className="text-label-md text-light-on-surface-variant tabular-nums">
@@ -436,22 +496,31 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                           {member?.name ?? memberFallback}
                         </span>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onUpdateTaskStatus(task.id, 'in-progress')}
-                          className="px-2.5 py-1 rounded-lg bg-light-surface-container text-light-on-surface font-label text-label-sm hover:bg-light-surface-container-high cursor-pointer"
-                        >
-                          {t.startBtn}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onUpdateTaskStatus(task.id, 'completed')}
-                          className="px-2.5 py-1 rounded-lg bg-light-secondary text-light-on-secondary font-label text-label-sm hover:opacity-90 cursor-pointer"
-                        >
-                          {t.completeBtn}
-                        </button>
-                      </div>
+                      {mine ? (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onUpdateTaskStatus(task.id, 'in-progress')}
+                            className="px-2.5 py-1 rounded-lg bg-light-surface-container text-light-on-surface font-label text-label-sm hover:bg-light-surface-container-high cursor-pointer"
+                          >
+                            {t.startBtn}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onUpdateTaskStatus(task.id, 'completed')}
+                            className="px-2.5 py-1 rounded-lg bg-[#265C52] hover:bg-[#1B463E] text-white font-label text-label-sm cursor-pointer"
+                          >
+                            {t.completeBtn}
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F2F5EC] text-[#62706A] font-label text-[11px]">
+                          <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                            visibility
+                          </span>
+                          <span>{t.viewOnlyBadge}</span>
+                        </span>
+                      )}
                     </div>
                   </article>
                 );
@@ -475,26 +544,39 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
             ) : (
               inProgressTasks.map((task) => {
                 const member = getMember(task.assigneeId);
+                const mine = isMyTask(task);
+                const allowDelete = canDeleteTask(task);
                 return (
                   <article
                     key={task.id}
-                    className="bg-white border border-light-outline-variant rounded-2xl p-4 flex flex-col gap-3"
+                    className={`bg-white border rounded-2xl p-4 shadow-card flex flex-col gap-3 ${
+                      mine ? 'border-[#265C52]/40' : 'border-light-outline-variant'
+                    }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-label-sm text-light-on-surface-variant">
                         {TASK_CATEGORY_LABELS[task.category][language]} ·{' '}
                         <span className="text-warning font-semibold">{t.kpiInProgress}</span>
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteTask(task.id)}
-                        aria-label={`Delete ${task.title}`}
-                        className="p-1 rounded-lg text-light-on-surface-variant hover:text-error cursor-pointer"
-                      >
-                        <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
-                          delete
-                        </span>
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {mine && (
+                          <span className="px-2 py-0.5 rounded-full tag-pill text-[11px] font-label font-semibold">
+                            {t.yourTaskBadge}
+                          </span>
+                        )}
+                        {allowDelete && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteTask(task.id)}
+                            aria-label={`Delete ${task.title}`}
+                            className="p-1 rounded-lg text-light-on-surface-variant hover:text-error cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
+                              delete
+                            </span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <h3 className="font-title text-title-md text-light-on-surface">{task.title}</h3>
                     <p className="text-label-md text-light-on-surface-variant tabular-nums">
@@ -512,13 +594,22 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                           {member?.name ?? memberFallback}
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onUpdateTaskStatus(task.id, 'completed')}
-                        className="px-3 py-1 rounded-lg bg-light-secondary text-light-on-secondary font-label text-label-sm hover:opacity-90 cursor-pointer shrink-0"
-                      >
-                        {t.completeBtn}
-                      </button>
+                      {mine ? (
+                        <button
+                          type="button"
+                          onClick={() => onUpdateTaskStatus(task.id, 'completed')}
+                          className="px-3 py-1 rounded-lg bg-[#265C52] hover:bg-[#1B463E] text-white font-label text-label-sm cursor-pointer shrink-0"
+                        >
+                          {t.completeBtn}
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F2F5EC] text-[#62706A] font-label text-[11px]">
+                          <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                            visibility
+                          </span>
+                          <span>{t.viewOnlyBadge}</span>
+                        </span>
+                      )}
                     </div>
                   </article>
                 );
@@ -542,28 +633,41 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
             ) : (
               completedTasks.map((task) => {
                 const member = getMember(task.assigneeId);
+                const mine = isMyTask(task);
+                const allowDelete = canDeleteTask(task);
                 return (
                   <article
                     key={task.id}
-                    className="bg-white border border-light-outline-variant rounded-2xl p-4 flex flex-col gap-2.5 opacity-90"
+                    className={`bg-white border rounded-2xl p-4 shadow-card flex flex-col gap-2.5 opacity-90 ${
+                      mine ? 'border-[#3F8A68]/40' : 'border-light-outline-variant'
+                    }`}
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1 text-label-sm text-success font-semibold">
                         <span className="material-symbols-outlined text-body-md" aria-hidden="true">
                           check_circle
                         </span>
                         {t.completedBadge}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteTask(task.id)}
-                        aria-label={`Delete ${task.title}`}
-                        className="p-1 rounded-lg text-light-on-surface-variant hover:text-error cursor-pointer"
-                      >
-                        <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
-                          delete
-                        </span>
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {mine && (
+                          <span className="px-2 py-0.5 rounded-full tag-pill text-[11px] font-label font-semibold">
+                            {t.yourTaskBadge}
+                          </span>
+                        )}
+                        {allowDelete && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteTask(task.id)}
+                            aria-label={`Delete ${task.title}`}
+                            className="p-1 rounded-lg text-light-on-surface-variant hover:text-error cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
+                              delete
+                            </span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <h3 className="font-title text-title-md text-light-on-surface line-through">
                       {task.title}
@@ -573,13 +677,19 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                         {member?.name ?? memberFallback} ·{' '}
                         {localizeTimeLabel(task.timeLabel, language)}
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => onUpdateTaskStatus(task.id, 'pending')}
-                        className="text-label-sm text-light-on-surface-variant hover:text-light-primary cursor-pointer"
-                      >
-                        {t.reopenBtn}
-                      </button>
+                      {mine ? (
+                        <button
+                          type="button"
+                          onClick={() => onUpdateTaskStatus(task.id, 'pending')}
+                          className="text-label-sm text-light-on-surface-variant hover:text-light-primary cursor-pointer"
+                        >
+                          {t.reopenBtn}
+                        </button>
+                      ) : (
+                        <span className="text-[11px] text-[#62706A] font-label">
+                          {t.viewOnlyBadge}
+                        </span>
+                      )}
                     </div>
                   </article>
                 );
@@ -606,6 +716,14 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
             <div className="divide-y divide-light-outline-variant">
               {filteredTasks.map((task) => {
                 const member = getMember(task.assigneeId);
+                const mine = isMyTask(task);
+                const allowDelete = canDeleteTask(task);
+                const statusLabel =
+                  task.status === 'completed'
+                    ? t.colCompleted
+                    : task.status === 'in-progress'
+                    ? t.colInProgress
+                    : t.colPending;
                 return (
                   <div
                     key={task.id}
@@ -618,13 +736,20 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                         className="w-9 h-9"
                       />
                       <div className="flex flex-col min-w-0">
-                        <span
-                          className={`font-title text-title-md text-light-on-surface ${
-                            task.status === 'completed' ? 'line-through opacity-75' : ''
-                          }`}
-                        >
-                          {task.title}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`font-title text-title-md text-light-on-surface ${
+                              task.status === 'completed' ? 'line-through opacity-75' : ''
+                            }`}
+                          >
+                            {task.title}
+                          </span>
+                          {mine && (
+                            <span className="px-2 py-0.5 rounded-full tag-pill text-[11px] font-label font-semibold">
+                              {t.yourTaskBadge}
+                            </span>
+                          )}
+                        </div>
                         <span className="text-label-md text-light-on-surface-variant">
                           {member?.name ?? memberFallback} ·{' '}
                           {localizeTimeLabel(task.timeLabel, language)} ·{' '}
@@ -633,26 +758,36 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                       </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <select
-                        aria-label={`Change status for ${task.title}`}
-                        value={task.status}
-                        onChange={(e) => onUpdateTaskStatus(task.id, e.target.value as TaskStatus)}
-                        className="px-3 py-1.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant font-label text-label-md text-light-on-surface"
-                      >
-                        <option value="pending">{t.colPending}</option>
-                        <option value="in-progress">{t.colInProgress}</option>
-                        <option value="completed">{t.colCompleted}</option>
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteTask(task.id)}
-                        aria-label={`Delete ${task.title}`}
-                        className="p-1.5 rounded-xl text-light-on-surface-variant hover:text-error cursor-pointer"
-                      >
-                        <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                          delete
+                      {mine ? (
+                        <select
+                          aria-label={`Change status for ${task.title}`}
+                          value={task.status}
+                          onChange={(e) => onUpdateTaskStatus(task.id, e.target.value as TaskStatus)}
+                          className="px-3 py-1.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant font-label text-label-md text-light-on-surface"
+                        >
+                          <option value="pending">{t.colPending}</option>
+                          <option value="in-progress">{t.colInProgress}</option>
+                          <option value="completed">{t.colCompleted}</option>
+                        </select>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F2F5EC] border border-light-outline-variant font-label text-label-sm text-[#62706A]">
+                          <span>{statusLabel}</span>
+                          <span>·</span>
+                          <span>{t.viewOnlyBadge}</span>
                         </span>
-                      </button>
+                      )}
+                      {allowDelete && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteTask(task.id)}
+                          aria-label={`Delete ${task.title}`}
+                          className="p-1.5 rounded-xl text-light-on-surface-variant hover:text-error cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                            delete
+                          </span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -693,7 +828,40 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                   ) : (
                     dayTasks.map((task) => {
                       const member = getMember(task.assigneeId);
-                      return (
+                      const mine = isMyTask(task);
+                      const cardBody = (
+                        <>
+                          <div className="flex items-center justify-between gap-1">
+                            <span
+                              className={`font-label text-label-sm font-semibold text-light-on-surface ${
+                                task.status === 'completed' ? 'line-through' : ''
+                              }`}
+                            >
+                              {task.title}
+                            </span>
+                            {!mine && (
+                              <span
+                                className="material-symbols-outlined text-[13px] text-[#62706A] shrink-0"
+                                title={t.viewOnlyBadge}
+                                aria-hidden="true"
+                              >
+                                visibility
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-label-sm text-light-on-surface-variant">
+                            {member?.name ?? ''} · {localizeTimeLabel(task.timeLabel, language)}
+                          </span>
+                        </>
+                      );
+                      const cardClass = `text-left p-2.5 rounded-xl border flex flex-col gap-1 ${
+                        task.status === 'completed'
+                          ? 'bg-success-container/50 border-success/30'
+                          : mine
+                          ? 'bg-light-surface-container-low border-[#265C52]/35 hover:border-light-primary'
+                          : 'bg-[#F7F6EF]/70 border-light-outline-variant opacity-85'
+                      }`;
+                      return mine ? (
                         <button
                           key={task.id}
                           type="button"
@@ -703,23 +871,14 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                               task.status === 'completed' ? 'pending' : 'completed'
                             )
                           }
-                          className={`text-left p-2.5 rounded-xl border flex flex-col gap-1 cursor-pointer ${
-                            task.status === 'completed'
-                              ? 'bg-success-container/50 border-success/30'
-                              : 'bg-light-surface-container-low border-light-outline-variant hover:border-light-primary'
-                          }`}
+                          className={`${cardClass} cursor-pointer`}
                         >
-                          <span
-                            className={`font-label text-label-sm font-semibold text-light-on-surface ${
-                              task.status === 'completed' ? 'line-through' : ''
-                            }`}
-                          >
-                            {task.title}
-                          </span>
-                          <span className="text-label-sm text-light-on-surface-variant">
-                            {member?.name ?? ''} · {localizeTimeLabel(task.timeLabel, language)}
-                          </span>
+                          {cardBody}
                         </button>
+                      ) : (
+                        <div key={task.id} className={cardClass}>
+                          {cardBody}
+                        </div>
                       );
                     })
                   )}
@@ -991,11 +1150,15 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                         {t.assigneeLabel}
                       </span>
                       <select
-                        value={newAssigneeId}
+                        value={canManageAllMembers ? newAssigneeId : currentUser?.id ?? ''}
+                        disabled={!canManageAllMembers}
                         onChange={(e) => setNewAssigneeId(e.target.value)}
-                        className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                        className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md disabled:opacity-75"
                       >
-                        {members.map((m) => (
+                        {(canManageAllMembers
+                          ? members
+                          : members.filter((m) => m.id === currentUser?.id)
+                        ).map((m) => (
                           <option key={m.id} value={m.id}>
                             {m.name}
                           </option>

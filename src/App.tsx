@@ -753,10 +753,12 @@ export default function App() {
       .then(() => {
         refreshHistory();
       })
-      .catch(() => {
+      .catch((err) => {
         setTasks(prevTasks);
         showToast(
-          language === 'my'
+          err instanceof Error && err.message
+            ? err.message
+            : language === 'my'
             ? 'တာဝန်အခြေအနေ ပြောင်းလဲ၍ မရပါ။'
             : 'Could not update task status.'
         );
@@ -803,10 +805,14 @@ export default function App() {
         refreshHistory();
         showToast(language === 'my' ? 'တာဝန်ကို ဖျက်သိမ်းပြီးပါပြီ။' : 'Task deleted.');
       })
-      .catch(() => {
+      .catch((err) => {
         setTasks(prevTasks);
         showToast(
-          language === 'my' ? 'တာဝန်ကို ဖျက်သိမ်း၍ မရပါ။' : 'Could not delete task.'
+          err instanceof Error && err.message
+            ? err.message
+            : language === 'my'
+            ? 'တာဝန်ကို ဖျက်သိမ်း၍ မရပါ။'
+            : 'Could not delete task.'
         );
       });
   };
