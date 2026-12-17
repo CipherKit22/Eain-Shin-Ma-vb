@@ -14,15 +14,15 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
     <div
       role="group"
       aria-label="Language switch"
-      className="inline-flex items-center p-0.5 rounded-sm bg-light-surface-container border border-light-outline-variant shrink-0"
+      className="inline-flex items-center p-0.5 rounded-xl bg-light-surface-container border border-light-outline-variant shrink-0"
     >
       <button
         type="button"
         onClick={() => onChangeLanguage('my')}
         aria-pressed={language === 'my'}
-        className={`px-2 py-1 rounded-xs font-label text-label-sm transition-colors cursor-pointer whitespace-nowrap ${
+        className={`px-2.5 py-1 rounded-lg font-label text-label-sm transition-colors cursor-pointer whitespace-nowrap ${
           language === 'my'
-            ? 'bg-light-surface-container-lowest text-light-primary shadow-xs font-semibold'
+            ? 'bg-white text-light-primary shadow-xs font-semibold'
             : 'text-light-on-surface-variant hover:text-light-on-surface'
         }`}
       >
@@ -32,9 +32,9 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
         type="button"
         onClick={() => onChangeLanguage('en')}
         aria-pressed={language === 'en'}
-        className={`px-2 py-1 rounded-xs font-label text-label-sm transition-colors cursor-pointer whitespace-nowrap ${
+        className={`px-2.5 py-1 rounded-lg font-label text-label-sm transition-colors cursor-pointer whitespace-nowrap ${
           language === 'en'
-            ? 'bg-light-surface-container-lowest text-light-primary shadow-xs font-semibold'
+            ? 'bg-white text-light-primary shadow-xs font-semibold'
             : 'text-light-on-surface-variant hover:text-light-on-surface'
         }`}
       >

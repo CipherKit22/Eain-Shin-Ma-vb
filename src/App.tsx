@@ -1,5 +1,6 @@
 import React from 'react';
 import { AppHeader } from './components/AppHeader';
+import { AuthModal } from './components/AuthModal';
 import { CommunityView } from './components/CommunityView';
 import { FinanceView, RecipesView, ResourcesView } from './components/ExtrasViews';
 import { HouseholdView } from './components/HouseholdView';
@@ -17,6 +18,7 @@ import { api } from './services/api';
 import type {
   AppView,
   ArticleItem,
+  AuthUser,
   AvailabilityStatus,
   AvatarKey,
   DirectMessage,
@@ -27,6 +29,7 @@ import type {
   ForumPost,
   HouseholdTask,
   NotificationItem,
+  PublicSummary,
   RecipeItem,
   SmartSuggestion,
   TaskStatus,
@@ -57,7 +60,7 @@ function useUiPreference<T>(
   return [state, setState];
 }
 
-type DbStatus = 'loading' | 'ready' | 'not-configured' | 'schema-error';
+type DbStatus = 'idle' | 'loading' | 'ready' | 'not-configured' | 'schema-error';
 
 export default function App() {
   const [language, setLanguage] = useUiPreference<Language>('esm_lang', 'my');
@@ -67,7 +70,15 @@ export default function App() {
 
   const t = TRANSLATIONS[language];
 
-  // Live Supabase state
+  // Auth state (tokens held strictly in memory via api.setAccessToken + HttpOnly cookie)
+  const [authUser, setAuthUser] = React.useState<AuthUser | null>(null);
+  const [authLoading, setAuthLoading] = React.useState(true);
+  const [publicSummary, setPublicSummary] = React.useState<PublicSummary | null>(null);
+  const [authModalOpen, setAuthModalOpen] = React.useState(false);
+  const [authModalMode, setAuthModalMode] = React.useState<'login' | 'signup'>('login');
+  const [authNotice, setAuthNotice] = React.useState<string | null>(null);
+
+  // Live Supabase state (loaded ONLY when authenticated)
   const [members, setMembers] = React.useState<FamilyMember[]>([]);
   const [posts, setPosts] = React.useState<ForumPost[]>([]);
   const [tasks, setTasks] = React.useState<HouseholdTask[]>([]);
@@ -79,7 +90,7 @@ export default function App() {
   const [notifications, setNotifications] = React.useState<NotificationItem[]>([]);
   const [messages, setMessages] = React.useState<DirectMessage[]>([]);
 
-  const [dbStatus, setDbStatus] = React.useState<DbStatus>('loading');
+  const [dbStatus, setDbStatus] = React.useState<DbStatus>('idle');
   const [dbError, setDbError] = React.useState<string | null>(null);
 
   // Transient UI state
@@ -98,16 +109,44 @@ export default function App() {
   const [activeInfoTopic, setActiveInfoTopic] = React.useState<string | null>(null);
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
 
-  const currentUser = React.useMemo(
-    () => members.find((m) => m.id === currentUserId) ?? members[0] ?? null,
-    [members, currentUserId]
-  );
+  const currentUser = React.useMemo(() => {
+    if (!authUser) return null;
+    return (
+      members.find((m) => m.id === currentUserId) ??
+      members.find((m) => m.id === authUser.id) ??
+      members[0] ??
+      null
+    );
+  }, [authUser, members, currentUserId]);
 
   const unreadNotifications = notifications.filter((n) => !n.read).length;
 
   const showToast = React.useCallback((msg: string) => {
     setToastMessage(msg);
   }, []);
+
+  const clearSessionData = React.useCallback(() => {
+    api.setAccessToken(null);
+    setAuthUser(null);
+    setMembers([]);
+    setPosts([]);
+    setTasks([]);
+    setSuggestions([]);
+    setExchanges([]);
+    setRecipes([]);
+    setArticles([]);
+    setFinanceEntries([]);
+    setNotifications([]);
+    setMessages([]);
+    setDbStatus('idle');
+    setCurrentView('landing');
+    setIsProfileOpen(false);
+    setIsNotificationsOpen(false);
+    setIsMessagesOpen(false);
+    setIsComposerOpen(false);
+    setActiveRecipe(null);
+    setActiveArticle(null);
+  }, [setCurrentView]);
 
   const pushNotification = React.useCallback(
     (title: string, body: string, targetView: AppView) => {
@@ -129,6 +168,10 @@ export default function App() {
     setDbStatus('loading');
     setDbError(null);
     const res = await api.bootstrap();
+    if (res.unauthorized) {
+      clearSessionData();
+      return;
+    }
     if (!res.configured) {
       setDbStatus('not-configured');
       setDbError(res.error ?? null);
@@ -150,11 +193,30 @@ export default function App() {
     setFinanceEntries(res.data.financeEntries);
     setNotifications(res.data.notifications);
     setMessages(res.data.messages);
-  }, []);
+  }, [clearSessionData]);
 
   React.useEffect(() => {
-    void loadDatabase();
-  }, [loadDatabase]);
+    let active = true;
+    (async () => {
+      setAuthLoading(true);
+      const [meRes, summaryRes] = await Promise.all([api.getMe(), api.publicSummary()]);
+      if (!active) return;
+      setPublicSummary(summaryRes);
+      if (meRes.authenticated && meRes.user) {
+        api.setAccessToken(meRes.token ?? null);
+        setAuthUser(meRes.user);
+        await loadDatabase();
+      } else {
+        api.setAccessToken(null);
+        setAuthUser(null);
+        setCurrentView('landing');
+      }
+      if (active) setAuthLoading(false);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [loadDatabase, setCurrentView]);
 
   React.useEffect(() => {
     if (!toastMessage) return;
@@ -162,12 +224,56 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
+  const handleOpenAuth = (mode: 'login' | 'signup', notice?: string) => {
+    setAuthModalMode(mode);
+    setAuthNotice(notice ?? null);
+    setAuthModalOpen(true);
+  };
+
+  const handleAuthSuccess = async (user: AuthUser, token: string) => {
+    api.setAccessToken(token);
+    setAuthUser(user);
+    setCurrentUserId(user.id);
+    setAuthModalOpen(false);
+    setAuthNotice(null);
+    await loadDatabase();
+    setCurrentView('community');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    showToast(
+      language === 'my'
+        ? `ကြိုဆိုပါတယ် ${user.name}!`
+        : `Welcome back, ${user.name}!`
+    );
+  };
+
+  const handleLogout = async () => {
+    try {
+      await api.logout();
+    } catch {
+      // Ignore network errors and clear local session state
+    }
+    clearSessionData();
+    const summary = await api.publicSummary();
+    setPublicSummary(summary);
+    showToast(
+      language === 'my' ? 'အကောင့်မှ ထွက်ပြီးပါပြီ။' : 'You have logged out.'
+    );
+  };
+
   const handleNavigate = (view: AppView) => {
+    if (view !== 'landing' && !authUser) {
+      handleOpenAuth('login', t.authGateNotice);
+      return;
+    }
     setCurrentView(view);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleOpenCommunityCategory = (cat: ForumCategoryId) => {
+    if (!authUser) {
+      handleOpenAuth('login', t.authGateNotice);
+      return;
+    }
     setActiveCategory(cat);
     handleNavigate('community');
   };
@@ -175,6 +281,10 @@ export default function App() {
   const handleOpenComposer = (
     preset: 'default' | 'photo' | 'poll' | 'anonymous' = 'default'
   ) => {
+    if (!authUser) {
+      handleOpenAuth('login', t.authGateNotice);
+      return;
+    }
     setComposerPreset(preset);
     if (currentView !== 'community') {
       setCurrentView('community');
@@ -876,21 +986,23 @@ export default function App() {
     });
   };
 
+  const showWorkspace = Boolean(authUser) && currentView !== 'landing';
+
   return (
     <div className="min-h-screen bg-light-surface text-light-on-surface font-body">
-      {(dbStatus === 'not-configured' || dbStatus === 'schema-error') && (
+      {authUser && (dbStatus === 'not-configured' || dbStatus === 'schema-error') && (
         <div
           role="alert"
-          className="bg-warning-container text-on-warning-container border-b border-light-outline-variant px-gutter-lg py-gutter-sm"
+          className="bg-warning-container text-on-warning-container border-b border-light-outline-variant px-4 py-2.5"
         >
-          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
+          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <span className="text-label-md">
               {dbStatus === 'not-configured' ? t.dbNotConfigured : dbError ?? t.dbSchemaError}
             </span>
             <button
               type="button"
               onClick={() => void loadDatabase()}
-              className="self-start sm:self-auto px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest text-light-on-surface font-label text-label-md shrink-0 cursor-pointer"
+              className="self-start sm:self-auto px-3.5 py-1.5 rounded-xl bg-white text-light-on-surface font-label text-label-md shrink-0 cursor-pointer"
             >
               {t.retryBtn}
             </button>
@@ -898,28 +1010,32 @@ export default function App() {
         </div>
       )}
 
-      {dbStatus === 'loading' ? (
-        <div className="min-h-screen flex flex-col items-center justify-center gap-gutter-md p-gutter-xl">
-          <div className="w-12 h-12 rounded-sm bg-light-primary flex items-center justify-center text-light-on-primary animate-pulse">
+      {authLoading || (authUser && dbStatus === 'loading') ? (
+        <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-8">
+          <div className="w-12 h-12 rounded-2xl bg-light-primary flex items-center justify-center text-light-on-primary animate-pulse shadow-card">
             <span className="material-symbols-outlined text-headline-md" aria-hidden="true">
               cottage
             </span>
           </div>
           <p className="font-label text-label-lg text-light-on-surface-variant">{t.loadingDb}</p>
         </div>
-      ) : currentView === 'landing' ? (
+      ) : !showWorkspace ? (
         <LandingView
-          posts={posts}
-          tasks={tasks}
-          members={members}
-          recipes={recipes}
-          articles={articles}
+          isAuthenticated={Boolean(authUser)}
+          authUser={authUser}
+          publicSummary={publicSummary}
+          posts={authUser ? posts : []}
+          tasks={authUser ? tasks : []}
+          members={authUser ? members : []}
+          recipes={authUser ? recipes : []}
+          articles={authUser ? articles : []}
           currentUser={currentUser}
           language={language}
           onChangeLanguage={setLanguage}
           onNavigate={handleNavigate}
           onOpenCommunityCategory={handleOpenCommunityCategory}
-          onOpenLogin={() => setIsProfileOpen(true)}
+          onOpenAuth={(mode) => handleOpenAuth(mode)}
+          onLogout={() => void handleLogout()}
           onOpenRecipe={(r) => setActiveRecipe(r)}
           onOpenArticle={(a) => setActiveArticle(a)}
           onOpenInfoModal={(topic) => setActiveInfoTopic(topic)}
@@ -936,6 +1052,8 @@ export default function App() {
             onOpenMessages={() => setIsMessagesOpen(true)}
             onOpenProfile={() => setIsProfileOpen(true)}
             onOpenComposer={() => handleOpenComposer('default')}
+            onLogout={() => void handleLogout()}
+            authUser={authUser}
             currentUser={currentUser}
             language={language}
             onChangeLanguage={setLanguage}
@@ -1094,84 +1212,105 @@ export default function App() {
         </>
       )}
 
-      {/* Global Interactive Modals */}
-      <ProfileModal
-        open={isProfileOpen}
-        members={members}
-        currentUser={currentUser}
+      {/* Auth Modal (Log In / Sign Up) */}
+      <AuthModal
+        open={authModalOpen}
+        initialMode={authModalMode}
         language={language}
-        onSelectUser={(id) => {
-          setCurrentUserId(id);
-          const next = members.find((m) => m.id === id);
-          if (next) {
-            showToast(
-              language === 'my'
-                ? `${next.name} အဖြစ် အကောင့်ပြောင်းလဲပြီးပါပြီ။`
-                : `Switched profile to ${next.name}.`
-            );
-          }
+        noticeMessage={authNotice}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setAuthNotice(null);
         }}
-        onCreateMember={handleCreateMember}
-        onClose={() => setIsProfileOpen(false)}
+        onAuthSuccess={(user, token) => void handleAuthSuccess(user, token)}
       />
 
-      <NotificationsModal
-        open={isNotificationsOpen}
-        notifications={notifications}
-        language={language}
-        onMarkAllRead={() => {
-          setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-          api.markAllNotificationsRead().catch(() => {});
-        }}
-        onSelectNotification={(targetView, id) => {
-          setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
-          api.markNotificationRead(id).catch(() => {});
-          setIsNotificationsOpen(false);
-          handleNavigate(targetView);
-        }}
-        onClose={() => setIsNotificationsOpen(false)}
-      />
+      {/* Authenticated Interactive Modals */}
+      {authUser && (
+        <>
+          <ProfileModal
+            open={isProfileOpen}
+            members={members}
+            currentUser={currentUser}
+            authUser={authUser}
+            language={language}
+            onSelectUser={(id) => {
+              setCurrentUserId(id);
+              const next = members.find((m) => m.id === id);
+              if (next) {
+                showToast(
+                  language === 'my'
+                    ? `${next.name} အဖြစ် အကောင့်ပြောင်းလဲပြီးပါပြီ။`
+                    : `Switched profile to ${next.name}.`
+                );
+              }
+            }}
+            onCreateMember={handleCreateMember}
+            onLogout={() => void handleLogout()}
+            onClose={() => setIsProfileOpen(false)}
+          />
 
-      <MessagesModal
-        open={isMessagesOpen}
-        currentUser={currentUser}
-        messages={messages}
-        language={language}
-        onOpenProfile={() => setIsProfileOpen(true)}
-        onSendMessage={(text) => {
-          if (!currentUser) return;
-          const created: DirectMessage = {
-            id: `msg-${Date.now()}`,
-            senderId: currentUser.id,
-            senderName: currentUser.name,
-            avatarKey: currentUser.avatarKey,
-            text,
-            timeLabel: language === 'my' ? 'ယခုလေးတင်' : 'Just now',
-            isMe: true,
-          };
-          api
-            .createMessage({
-              id: created.id,
-              senderId: currentUser.id,
-              senderName: currentUser.name,
-              avatarKey: currentUser.avatarKey,
-              text,
-            })
-            .then(() => {
-              setMessages((prev) => [...prev, created]);
-            })
-            .catch(() => {
-              showToast(
-                language === 'my' ? 'စာတိုပေးပို့၍ မရပါ။' : 'Could not send message.'
+          <NotificationsModal
+            open={isNotificationsOpen}
+            notifications={notifications}
+            language={language}
+            onMarkAllRead={() => {
+              setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+              api.markAllNotificationsRead().catch(() => {});
+            }}
+            onSelectNotification={(targetView, id) => {
+              setNotifications((prev) =>
+                prev.map((n) => (n.id === id ? { ...n, read: true } : n))
               );
-            });
-        }}
-        onClose={() => setIsMessagesOpen(false)}
-      />
+              api.markNotificationRead(id).catch(() => {});
+              setIsNotificationsOpen(false);
+              handleNavigate(targetView);
+            }}
+            onClose={() => setIsNotificationsOpen(false)}
+          />
+
+          <MessagesModal
+            open={isMessagesOpen}
+            currentUser={currentUser}
+            messages={messages}
+            language={language}
+            onOpenProfile={() => setIsProfileOpen(true)}
+            onSendMessage={(text) => {
+              if (!currentUser) return;
+              const created: DirectMessage = {
+                id: `msg-${Date.now()}`,
+                senderId: currentUser.id,
+                senderName: currentUser.name,
+                avatarKey: currentUser.avatarKey,
+                text,
+                timeLabel: language === 'my' ? 'ယခုလေးတင်' : 'Just now',
+                isMe: true,
+              };
+              api
+                .createMessage({
+                  id: created.id,
+                  senderId: currentUser.id,
+                  senderName: currentUser.name,
+                  avatarKey: currentUser.avatarKey,
+                  text,
+                })
+                .then(() => {
+                  setMessages((prev) => [...prev, created]);
+                })
+                .catch(() => {
+                  showToast(
+                    language === 'my' ? 'စာတိုပေးပို့၍ မရပါ။' : 'Could not send message.'
+                  );
+                });
+            }}
+            onClose={() => setIsMessagesOpen(false)}
+          />
+        </>
+      )}
 
       <DetailModal
-        recipe={activeRecipe}
-        article={activeArticle}
+        recipe={authUser ? activeRecipe : null}
+        article={authUser ? activeArticle : null}
         infoTopic={activeInfoTopic}
         language={language}
         onClose={() => {
@@ -1187,9 +1326,9 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 md:bottom-6 right-4 z-50 px-gutter-lg py-gutter-md rounded-md bg-soft-brown text-cream shadow-lg font-label text-label-md flex items-center gap-gutter-sm"
+          className="fixed bottom-20 md:bottom-6 right-4 z-50 px-4 py-3 rounded-2xl bg-light-on-surface text-white shadow-xl font-label text-label-md flex items-center gap-2.5"
         >
-          <span className="material-symbols-outlined text-title-md text-success-container">
+          <span className="material-symbols-outlined text-title-md text-saffron">
             check_circle
           </span>
           <span>{toastMessage}</span>
@@ -1198,3 +1337,4 @@ export default function App() {
     </div>
   );
 }
+

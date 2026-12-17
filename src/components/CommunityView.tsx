@@ -1015,7 +1015,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="composer-modal-title"
-          className="fixed inset-0 z-50 bg-soft-brown/50 flex items-center justify-center p-gutter-lg"
+          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-gutter-lg"
         >
           <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-xl w-full p-gutter-xl flex flex-col gap-gutter-lg shadow-lg max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">

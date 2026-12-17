@@ -640,7 +640,7 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-suggestion-title"
-          className="fixed inset-0 z-50 bg-soft-brown/50 flex items-center justify-center p-gutter-lg"
+          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-gutter-lg"
         >
           <form
             onSubmit={handleSuggestionSubmit}
@@ -784,7 +784,7 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-exchange-title"
-          className="fixed inset-0 z-50 bg-soft-brown/50 flex items-center justify-center p-gutter-lg"
+          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-gutter-lg"
         >
           <form
             onSubmit={handleExchangeSubmit}

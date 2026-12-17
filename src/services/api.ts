@@ -1,5 +1,6 @@
 import type {
   ArticleItem,
+  AuthUser,
   AvailabilityStatus,
   AvatarKey,
   DirectMessage,
@@ -9,6 +10,7 @@ import type {
   ForumPost,
   HouseholdTask,
   NotificationItem,
+  PublicSummary,
   RecipeItem,
   SmartSuggestion,
   TaskStatus,
@@ -17,6 +19,7 @@ import type {
 export interface BootstrapResponse {
   configured: boolean;
   schemaReady?: boolean;
+  unauthorized?: boolean;
   error?: string;
   data?: {
     members: FamilyMember[];
@@ -32,24 +35,95 @@ export interface BootstrapResponse {
   };
 }
 
-async function requestJson(url: string, options?: RequestInit) {
+let inMemoryAccessToken: string | null = null;
+
+async function requestJson<T = unknown>(url: string, options?: RequestInit): Promise<T> {
+  const headers = new Headers(options?.headers);
+  if (!headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  headers.set('X-Requested-With', 'XMLHttpRequest');
+  if (inMemoryAccessToken) {
+    headers.set('Authorization', `Bearer ${inMemoryAccessToken}`);
+  }
+
   const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
     ...options,
+    headers,
   });
   const payload = await res.json().catch(() => null);
   if (!res.ok) {
     throw new Error(payload?.error || `Request failed (${res.status})`);
   }
-  return payload;
+  return payload as T;
 }
 
 export const api = {
+  setAccessToken(token: string | null) {
+    inMemoryAccessToken = token;
+  },
+
+  async publicSummary(): Promise<PublicSummary> {
+    try {
+      return await requestJson<PublicSummary>('/api/public-summary');
+    } catch {
+      return { members: 0, posts: 0, tasks: 0, recipes: 0, articles: 0 };
+    }
+  },
+
+  async getMe(): Promise<{ authenticated: boolean; user: AuthUser | null; token?: string }> {
+    try {
+      return await requestJson<{ authenticated: boolean; user: AuthUser | null; token?: string }>(
+        '/api/auth/me'
+      );
+    } catch {
+      return { authenticated: false, user: null };
+    }
+  },
+
+  signup(payload: {
+    email: string;
+    password: string;
+    name: string;
+    roleLabel: string;
+    avatarKey: AvatarKey;
+  }) {
+    return requestJson<{ user: AuthUser; token: string }>('/api/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  login(payload: { email: string; password: string }) {
+    return requestJson<{ user: AuthUser; token: string }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  logout() {
+    return requestJson<{ ok: boolean }>('/api/auth/logout', {
+      method: 'POST',
+    });
+  },
+
   async bootstrap(): Promise<BootstrapResponse> {
     try {
-      const res = await fetch('/api/bootstrap', {
-        headers: { 'Content-Type': 'application/json' },
+      const headers = new Headers({
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
       });
+      if (inMemoryAccessToken) {
+        headers.set('Authorization', `Bearer ${inMemoryAccessToken}`);
+      }
+      const res = await fetch('/api/bootstrap', {
+        credentials: 'same-origin',
+        headers,
+      });
+      if (res.status === 401) {
+        return { configured: true, schemaReady: false, unauthorized: true };
+      }
       const payload = (await res.json().catch(() => null)) as BootstrapResponse | null;
       if (payload) return payload;
       return { configured: false, schemaReady: false, error: 'Unable to reach API server.' };

@@ -246,7 +246,7 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-recipe-title"
-          className="fixed inset-0 z-50 bg-soft-brown/50 flex items-center justify-center p-gutter-lg"
+          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-gutter-lg"
         >
           <form
             onSubmit={handleSubmit}
@@ -803,7 +803,7 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-article-title"
-          className="fixed inset-0 z-50 bg-soft-brown/50 flex items-center justify-center p-gutter-lg"
+          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-gutter-lg"
         >
           <form
             onSubmit={handleSubmit}

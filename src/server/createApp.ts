@@ -1,5 +1,5 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import express, { type Express } from 'express';
+import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 
 function createSupabaseAdmin(): SupabaseClient | null {
   const url = process.env.SUPABASE_URL?.trim();
@@ -21,6 +21,9 @@ function createSupabaseAdmin(): SupabaseClient | null {
     return null;
   }
 }
+
+const SESSION_COOKIE_NAME = 'esm_session';
+const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
 
 const ALLOWED_FORUM_CATEGORIES = new Set([
   'cooking',
@@ -70,8 +73,152 @@ function isValidId(id: unknown): id is string {
   return typeof id === 'string' && id.trim().length > 0 && id.length <= 100;
 }
 
+function isValidEmail(email: unknown): email is string {
+  return (
+    typeof email === 'string' &&
+    email.trim().length >= 5 &&
+    email.trim().length <= 160 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+  );
+}
+
+function parseCookies(cookieHeader: string | undefined): Record<string, string> {
+  const result: Record<string, string> = {};
+  if (!cookieHeader) return result;
+  for (const part of cookieHeader.split(';')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = part.slice(0, eqIdx).trim();
+    const rawVal = part.slice(eqIdx + 1).trim();
+    try {
+      result[key] = decodeURIComponent(rawVal);
+    } catch {
+      result[key] = rawVal;
+    }
+  }
+  return result;
+}
+
+function isHttpsRequest(req: Request): boolean {
+  const forwardedProto = req.headers['x-forwarded-proto'];
+  if (typeof forwardedProto === 'string') {
+    return forwardedProto.split(',')[0].trim() === 'https';
+  }
+  return req.secure || req.protocol === 'https';
+}
+
+function setSessionCookie(req: Request, res: Response, token: string) {
+  const encoded = encodeURIComponent(token);
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encoded}`,
+    'Path=/',
+    'HttpOnly',
+    `Max-Age=${SESSION_MAX_AGE_SECONDS}`,
+  ];
+  if (isHttpsRequest(req)) {
+    parts.push('Secure', 'SameSite=None', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(req: Request, res: Response) {
+  const parts = [`${SESSION_COOKIE_NAME}=`, 'Path=/', 'HttpOnly', 'Max-Age=0'];
+  if (isHttpsRequest(req)) {
+    parts.push('Secure', 'SameSite=None', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function extractAuthToken(req: Request): { token: string | null; viaBearer: boolean } {
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer) return { token: bearer, viaBearer: true };
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  const cookieToken = cookies[SESSION_COOKIE_NAME];
+  return { token: cookieToken || null, viaBearer: false };
+}
+
+function hasValidCsrf(req: Request): boolean {
+  const requestedWith = req.headers['x-requested-with'];
+  if (typeof requestedWith === 'string' && requestedWith.toLowerCase() === 'xmlhttprequest') {
+    return true;
+  }
+  const hostHeader = (req.headers['x-forwarded-host'] || req.headers.host || '').toString().split(',')[0].trim();
+  const origin = req.headers.origin;
+  if (origin && hostHeader) {
+    try {
+      return new URL(origin).host === hostHeader;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+function toAuthUserDto(sbUser: User) {
+  const meta = (sbUser.user_metadata ?? {}) as Record<string, unknown>;
+  const rawName = typeof meta.name === 'string' && meta.name.trim() ? meta.name.trim() : null;
+  const fallbackName = sbUser.email ? sbUser.email.split('@')[0] : 'Member';
+  const name = (rawName || fallbackName).slice(0, 100);
+  const rawRole = typeof meta.roleLabel === 'string' && meta.roleLabel.trim() ? meta.roleLabel.trim() : 'Member';
+  const avatarKey =
+    typeof meta.avatarKey === 'string' && ALLOWED_AVATAR_KEYS.has(meta.avatarKey)
+      ? meta.avatarKey
+      : 'thiri';
+  const handleBase = name.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20);
+  const handle =
+    typeof meta.handle === 'string' && meta.handle.trim()
+      ? meta.handle.trim().slice(0, 60)
+      : `@${handleBase || sbUser.id.slice(0, 6)}`;
+
+  return {
+    id: sbUser.id,
+    email: sbUser.email ?? '',
+    name,
+    roleLabel: rawRole.slice(0, 60),
+    avatarKey,
+    handle,
+  };
+}
+
+async function ensureFamilyMemberForAuthUser(
+  supabase: SupabaseClient,
+  authUser: ReturnType<typeof toAuthUserDto>
+) {
+  try {
+    const { data: existing } = await supabase
+      .from('family_members')
+      .select('id')
+      .eq('id', authUser.id)
+      .maybeSingle();
+
+    if (!existing) {
+      await supabase.from('family_members').insert({
+        id: authUser.id,
+        name: authUser.name,
+        role_label: authUser.roleLabel,
+        handle: authUser.handle,
+        avatar_key: authUser.avatarKey,
+        availability: 'available',
+        availability_label: 'Available now',
+        weekly_hours: 0,
+        is_rest_day: false,
+      });
+    }
+  } catch (err) {
+    console.warn('Could not sync family_members profile for auth user:', err);
+  }
+}
+
 export function createApiApp(): Express {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '256kb' }));
 
   const supabase = createSupabaseAdmin();
@@ -79,6 +226,223 @@ export function createApiApp(): Express {
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, supabaseConfigured: Boolean(supabase) });
   });
+
+  // Public aggregate counts only (zero private rows exposed before login)
+  app.get('/api/public-summary', async (_req, res) => {
+    if (!supabase) {
+      return res.json({ members: 0, posts: 0, tasks: 0, recipes: 0, articles: 0 });
+    }
+    try {
+      const [mRes, pRes, tRes, rRes, aRes] = await Promise.all([
+        supabase.from('family_members').select('id', { count: 'exact', head: true }),
+        supabase.from('forum_posts').select('id', { count: 'exact', head: true }),
+        supabase.from('household_tasks').select('id', { count: 'exact', head: true }),
+        supabase.from('recipes').select('id', { count: 'exact', head: true }),
+        supabase.from('articles').select('id', { count: 'exact', head: true }),
+      ]);
+      return res.json({
+        members: mRes.count ?? 0,
+        posts: pRes.count ?? 0,
+        tasks: tRes.count ?? 0,
+        recipes: rRes.count ?? 0,
+        articles: aRes.count ?? 0,
+      });
+    } catch {
+      return res.json({ members: 0, posts: 0, tasks: 0, recipes: 0, articles: 0 });
+    }
+  });
+
+  // Authentication Routes (Supabase Auth)
+  app.post('/api/auth/signup', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const { email, password, name, roleLabel, avatarKey } = req.body ?? {};
+    if (
+      !isValidEmail(email) ||
+      typeof password !== 'string' ||
+      password.length < 6 ||
+      password.length > 128 ||
+      typeof name !== 'string' ||
+      !name.trim() ||
+      name.trim().length > 100
+    ) {
+      return res.status(400).json({
+        error: 'Please provide a valid name, email address, and password (at least 6 characters).',
+      });
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanName = name.trim();
+    const cleanRole =
+      typeof roleLabel === 'string' && roleLabel.trim() ? roleLabel.trim().slice(0, 60) : 'Mother';
+    const cleanAvatar = ALLOWED_AVATAR_KEYS.has(avatarKey) ? avatarKey : 'thiri';
+    const handleBase = cleanName.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20);
+    const cleanHandle = `@${handleBase || `member_${Date.now().toString().slice(-4)}`}`;
+
+    try {
+      const metadata = {
+        name: cleanName,
+        roleLabel: cleanRole,
+        avatarKey: cleanAvatar,
+        handle: cleanHandle,
+      };
+
+      const hasServiceRole = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim());
+      if (hasServiceRole) {
+        const { data: created, error: createErr } = await supabase.auth.admin.createUser({
+          email: cleanEmail,
+          password,
+          email_confirm: true,
+          user_metadata: metadata,
+        });
+        if (createErr) {
+          const status = createErr.message?.toLowerCase().includes('already') ? 409 : 400;
+          return res.status(status).json({ error: createErr.message || 'Sign up failed.' });
+        }
+        if (!created.user) {
+          return res.status(400).json({ error: 'Could not create user account.' });
+        }
+      } else {
+        const { data: signUpData, error: signUpErr } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password,
+          options: { data: metadata },
+        });
+        if (signUpErr) {
+          const status = signUpErr.message?.toLowerCase().includes('already') ? 409 : 400;
+          return res.status(status).json({ error: signUpErr.message || 'Sign up failed.' });
+        }
+        if (signUpData.session?.access_token && signUpData.user) {
+          const userDto = toAuthUserDto(signUpData.user);
+          await ensureFamilyMemberForAuthUser(supabase, userDto);
+          setSessionCookie(req, res, signUpData.session.access_token);
+          return res.status(201).json({
+            user: userDto,
+            token: signUpData.session.access_token,
+          });
+        }
+      }
+
+      const { data: loginData, error: loginErr } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
+      if (loginErr || !loginData.session || !loginData.user) {
+        return res.status(400).json({
+          error:
+            loginErr?.message ||
+            'Account created. Please check your email to confirm before logging in.',
+        });
+      }
+
+      const userDto = toAuthUserDto(loginData.user);
+      await ensureFamilyMemberForAuthUser(supabase, userDto);
+      setSessionCookie(req, res, loginData.session.access_token);
+      return res.status(201).json({
+        user: userDto,
+        token: loginData.session.access_token,
+      });
+    } catch (err) {
+      console.error('Signup error:', err);
+      return res.status(500).json({ error: 'Unable to create account right now.' });
+    }
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const { email, password } = req.body ?? {};
+    if (!isValidEmail(email) || typeof password !== 'string' || !password) {
+      return res.status(400).json({ error: 'Please enter a valid email and password.' });
+    }
+
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim().toLowerCase(),
+        password,
+      });
+      if (error || !data.session || !data.user) {
+        return res.status(401).json({ error: error?.message || 'Invalid email or password.' });
+      }
+      const userDto = toAuthUserDto(data.user);
+      await ensureFamilyMemberForAuthUser(supabase, userDto);
+      setSessionCookie(req, res, data.session.access_token);
+      return res.json({
+        user: userDto,
+        token: data.session.access_token,
+      });
+    } catch (err) {
+      console.error('Login error:', err);
+      return res.status(500).json({ error: 'Unable to sign in right now.' });
+    }
+  });
+
+  app.get('/api/auth/me', async (req, res) => {
+    if (!supabase) {
+      return res.json({ authenticated: false, user: null });
+    }
+    const { token } = extractAuthToken(req);
+    if (!token) {
+      return res.json({ authenticated: false, user: null });
+    }
+    try {
+      const { data, error } = await supabase.auth.getUser(token);
+      if (error || !data.user) {
+        clearSessionCookie(req, res);
+        return res.json({ authenticated: false, user: null });
+      }
+      const userDto = toAuthUserDto(data.user);
+      await ensureFamilyMemberForAuthUser(supabase, userDto);
+      return res.json({ authenticated: true, user: userDto, token });
+    } catch {
+      return res.json({ authenticated: false, user: null });
+    }
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    clearSessionCookie(req, res);
+    return res.json({ ok: true });
+  });
+
+  // Strict Authentication Gate for all application data and actions
+  const requireAuth = async (req: Request, res: Response, next: NextFunction) => {
+    if (!supabase) {
+      return res.status(503).json({ configured: false, error: 'Database not configured.' });
+    }
+    const { token, viaBearer } = extractAuthToken(req);
+    if (!token) {
+      return res.status(401).json({ error: 'Authentication required. Please log in.' });
+    }
+    if (!viaBearer && req.method !== 'GET' && req.method !== 'HEAD' && !hasValidCsrf(req)) {
+      return res.status(403).json({ error: 'Invalid request origin.' });
+    }
+    try {
+      const { data, error } = await supabase.auth.getUser(token);
+      if (error || !data.user) {
+        clearSessionCookie(req, res);
+        return res.status(401).json({ error: 'Session expired. Please log in again.' });
+      }
+      res.locals.authUser = toAuthUserDto(data.user);
+      return next();
+    } catch {
+      return res.status(401).json({ error: 'Authentication verification failed.' });
+    }
+  };
+
+  app.use(
+    [
+      '/api/bootstrap',
+      '/api/members',
+      '/api/posts',
+      '/api/tasks',
+      '/api/suggestions',
+      '/api/exchanges',
+      '/api/recipes',
+      '/api/articles',
+      '/api/finance',
+      '/api/notifications',
+      '/api/messages',
+    ],
+    requireAuth
+  );
 
   app.get('/api/bootstrap', async (_req, res) => {
     if (!supabase) {

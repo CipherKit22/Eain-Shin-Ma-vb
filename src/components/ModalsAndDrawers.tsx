@@ -21,9 +21,11 @@ interface ProfileModalProps {
   open: boolean;
   members: FamilyMember[];
   currentUser: FamilyMember | null;
+  authUser?: { email: string; name: string } | null;
   language: Language;
   onSelectUser: (memberId: string) => void;
   onCreateMember: (payload: { name: string; roleLabel: string; avatarKey: AvatarKey }) => Promise<boolean> | boolean;
+  onLogout?: () => void;
   onClose: () => void;
 }
 
@@ -39,9 +41,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   open,
   members,
   currentUser,
+  authUser,
   language,
   onSelectUser,
   onCreateMember,
+  onLogout,
   onClose,
 }) => {
   const t = TRANSLATIONS[language];
@@ -82,31 +86,59 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="profile-modal-title"
-      className="fixed inset-0 z-50 bg-soft-brown/50 flex items-center justify-center p-gutter-lg"
+      className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-4"
     >
-      <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-md w-full p-gutter-xl flex flex-col gap-gutter-lg shadow-lg max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
-          <h2 id="profile-modal-title" className="font-headline text-headline-sm text-light-on-surface">
+      <div className="bg-white border border-light-outline-variant rounded-2xl max-w-md w-full p-6 flex flex-col gap-5 shadow-xl max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
+          <h2 id="profile-modal-title" className="font-display text-headline-sm text-light-on-surface">
             {t.profileModalTitle}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="p-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer"
+            className="p-1.5 rounded-xl text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer"
           >
             <span className="material-symbols-outlined text-title-lg">close</span>
           </button>
         </div>
 
+        {authUser && (
+          <div className="p-3.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant flex items-center justify-between gap-3">
+            <div className="flex flex-col min-w-0">
+              <span className="font-label text-label-md text-light-on-surface font-semibold truncate">
+                {authUser.name}
+              </span>
+              <span className="text-label-sm text-light-on-surface-variant truncate">
+                {authUser.email}
+              </span>
+            </div>
+            {onLogout && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onLogout();
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-light-outline-variant text-error hover:bg-error/10 font-label text-label-sm font-semibold cursor-pointer shrink-0"
+              >
+                <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                  logout
+                </span>
+                <span>{t.authLogoutBtn}</span>
+              </button>
+            )}
+          </div>
+        )}
+
         <p className="text-body-md text-light-on-surface-variant">{t.profileModalDesc}</p>
 
         {members.length === 0 ? (
-          <div className="p-gutter-md rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface-variant">
+          <div className="p-4 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface-variant">
             {t.noMembersProfileHint}
           </div>
         ) : (
-          <div className="flex flex-col gap-gutter-sm">
+          <div className="flex flex-col gap-2.5">
             {members.map((m) => {
               const selected = currentUser?.id === m.id;
               return (
@@ -117,13 +149,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     onSelectUser(m.id);
                     onClose();
                   }}
-                  className={`p-gutter-md rounded-md border flex items-center justify-between gap-gutter-md text-left cursor-pointer transition-colors ${
+                  className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 text-left cursor-pointer transition-colors ${
                     selected
                       ? 'bg-light-primary-container border-light-primary'
                       : 'bg-light-surface-container-low border-light-outline-variant hover:bg-light-surface-container'
                   }`}
                 >
-                  <div className="flex items-center gap-gutter-md">
+                  <div className="flex items-center gap-3">
                     <Avatar avatarKey={m.avatarKey} alt={m.name} className="w-10 h-10" />
                     <div className="flex flex-col">
                       <span className="font-title text-title-md text-light-on-surface">{m.name}</span>
@@ -145,12 +177,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
         <form
           onSubmit={handleSubmit}
-          className="pt-gutter-md border-t border-light-outline-variant flex flex-col gap-gutter-md"
+          className="pt-4 border-t border-light-outline-variant flex flex-col gap-3.5"
         >
           <h3 className="font-title text-title-md text-light-on-surface">
             {t.addNewMemberHeading}
           </h3>
-          <label className="flex flex-col gap-gutter-xs">
+          <label className="flex flex-col gap-1.5">
             <span className="font-label text-label-md text-light-on-surface">
               {t.memberNameLabel}
             </span>
@@ -159,11 +191,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={language === 'my' ? 'ဥပမာ - မေမေ (သီရိ)' : 'e.g. Thiri'}
-              className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+              className="px-3.5 py-2 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
             />
           </label>
-          <div className="grid grid-cols-2 gap-gutter-sm">
-            <label className="flex flex-col gap-gutter-xs">
+          <div className="grid grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1.5">
               <span className="font-label text-label-md text-light-on-surface">
                 {t.memberRoleLabel}
               </span>
@@ -172,17 +204,17 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 value={roleLabel}
                 onChange={(e) => setRoleLabel(e.target.value)}
                 placeholder={language === 'my' ? 'မေမေ / ဖေဖေ / သား' : 'Mother / Father / Son'}
-                className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                className="px-3.5 py-2 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
               />
             </label>
-            <label className="flex flex-col gap-gutter-xs">
+            <label className="flex flex-col gap-1.5">
               <span className="font-label text-label-md text-light-on-surface">
                 {t.memberAvatarLabel}
               </span>
               <select
                 value={avatarKey}
                 onChange={(e) => setAvatarKey(e.target.value as AvatarKey)}
-                className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                className="px-3.5 py-2 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
               >
                 {AVATAR_OPTIONS.map((opt) => (
                   <option key={opt.key} value={opt.key}>
@@ -196,7 +228,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           <button
             type="submit"
             disabled={submitting}
-            className="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-90 disabled:opacity-60 cursor-pointer"
+            className="px-5 py-2.5 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron font-label text-label-lg font-semibold disabled:opacity-60 cursor-pointer"
           >
             {submitting ? t.savingBtn : t.addMemberBtn}
           </button>
@@ -230,11 +262,11 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="notif-modal-title"
-      className="fixed inset-0 z-50 bg-soft-brown/50 flex items-center justify-center p-gutter-lg"
+      className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-4"
     >
-      <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-lg w-full p-gutter-xl flex flex-col gap-gutter-md shadow-lg">
-        <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
-          <h2 id="notif-modal-title" className="font-headline text-headline-sm text-light-on-surface">
+      <div className="bg-white border border-light-outline-variant rounded-2xl max-w-lg w-full p-6 flex flex-col gap-4 shadow-xl">
+        <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
+          <h2 id="notif-modal-title" className="font-display text-headline-sm text-light-on-surface">
             {t.notificationsTitle}
           </h2>
           <div className="flex items-center gap-gutter-sm">
@@ -319,11 +351,11 @@ export const MessagesModal: React.FC<MessagesModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="msg-modal-title"
-      className="fixed inset-0 z-50 bg-soft-brown/50 flex items-center justify-center p-gutter-lg"
+      className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-4"
     >
-      <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-lg w-full p-gutter-xl flex flex-col gap-gutter-md shadow-lg">
-        <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
-          <h2 id="msg-modal-title" className="font-headline text-headline-sm text-light-on-surface">
+      <div className="bg-white border border-light-outline-variant rounded-2xl max-w-lg w-full p-6 flex flex-col gap-4 shadow-xl">
+        <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
+          <h2 id="msg-modal-title" className="font-display text-headline-sm text-light-on-surface">
             {t.messagesTitle}
           </h2>
           <button
@@ -474,11 +506,11 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 bg-soft-brown/50 flex items-center justify-center p-gutter-lg"
+      className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-4"
     >
-      <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-2xl w-full p-gutter-xl flex flex-col gap-gutter-lg shadow-lg max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
-          <h2 className="font-headline text-headline-sm text-light-on-surface">
+      <div className="bg-white border border-light-outline-variant rounded-2xl max-w-2xl w-full p-6 flex flex-col gap-5 shadow-xl max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
+          <h2 className="font-display text-headline-sm text-light-on-surface">
             {recipe?.title ??
               article?.title ??
               INFO_COPY[infoTopic ?? '']?.title[language] ??

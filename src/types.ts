@@ -19,6 +19,23 @@ export type ForumCategoryId =
 export type ForumFeedTab = 'home' | 'my-feed' | 'following' | 'saved' | 'my-discussions';
 export type ForumSortTab = 'popular' | 'latest' | 'unanswered';
 
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+  roleLabel: string;
+  avatarKey: AvatarKey;
+  handle?: string;
+}
+
+export interface PublicSummary {
+  members: number;
+  posts: number;
+  tasks: number;
+  recipes: number;
+  articles: number;
+}
+
 export interface PollOption {
   id: string;
   label: string;
