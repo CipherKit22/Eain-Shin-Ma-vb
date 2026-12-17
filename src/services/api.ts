@@ -47,6 +47,7 @@ async function requestJson<T = unknown>(url: string, options?: RequestInit): Pro
 
   const res = await fetch(url, {
     credentials: 'same-origin',
+    cache: 'no-store',
     ...options,
     headers,
   });
@@ -116,6 +117,7 @@ export const api = {
       }
       const res = await fetch('/api/bootstrap', {
         credentials: 'same-origin',
+        cache: 'no-store',
         headers,
       });
       if (res.status === 401) {
@@ -183,8 +185,12 @@ export const api = {
     });
   },
 
+  getPosts() {
+    return requestJson<{ posts: ForumPost[] }>('/api/posts');
+  },
+
   createPost(post: ForumPost) {
-    return requestJson<{ ok: boolean; createdAt?: string }>('/api/posts', {
+    return requestJson<{ ok: boolean; authorId?: string; createdAt?: string }>('/api/posts', {
       method: 'POST',
       body: JSON.stringify(post),
     });

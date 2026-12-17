@@ -653,13 +653,49 @@ export function createApiApp(): Express {
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '2mb' }));
 
+  // Prevent browser/CDN caching of live database API responses
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+    next();
+  });
+
   const supabase = createSupabaseAdmin();
+  const hasServiceRoleKey = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim());
+  const getDbForRequest = (res: Response): SupabaseClient => {
+    if (!supabase) throw new Error('Database not configured.');
+    if (hasServiceRoleKey) return supabase;
+    const token = (res.locals.authToken as string | undefined) || '';
+    return (token ? createUserScopedSupabase(token) : null) ?? supabase;
+  };
   if (supabase) {
     void ensureAdminAccount(supabase);
   }
 
-  app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, supabaseConfigured: Boolean(supabase) });
+  app.get('/api/health', async (req, res) => {
+    if (!supabase || req.query.checkDb !== '1') {
+      return res.json({
+        ok: true,
+        supabaseConfigured: Boolean(supabase),
+        hasServiceRole: hasServiceRoleKey,
+      });
+    }
+    try {
+      const { error } = await supabase.from('forum_posts').select('id', { count: 'exact', head: true });
+      return res.json({
+        ok: !error,
+        supabaseConfigured: true,
+        hasServiceRole: hasServiceRoleKey,
+        dbError: error ? extractErrorDetails(error).message : undefined,
+      });
+    } catch (err) {
+      return res.json({
+        ok: false,
+        supabaseConfigured: true,
+        hasServiceRole: hasServiceRoleKey,
+        dbError: extractErrorDetails(err).message || 'Database check failed',
+      });
+    }
   });
 
   app.get('/api/public-summary', async (_req, res) => {
@@ -768,7 +804,8 @@ export function createApiApp(): Express {
         }
         if (signUpData.session?.access_token && signUpData.user) {
           const userDto = toAuthUserDto(signUpData.user);
-          await ensureFamilyMemberForAuthUser(supabase, userDto);
+          const scopedClient = createUserScopedSupabase(signUpData.session.access_token) ?? supabase;
+          await ensureFamilyMemberForAuthUser(scopedClient, userDto);
           setSessionCookie(req, res, signUpData.session.access_token);
           return res.status(201).json({
             user: userDto,
@@ -788,7 +825,11 @@ export function createApiApp(): Express {
       }
 
       const userDto = toAuthUserDto(loginData.user);
-      await ensureFamilyMemberForAuthUser(supabase, userDto);
+      const scopedClient =
+        hasServiceRoleKey
+          ? supabase
+          : createUserScopedSupabase(loginData.session.access_token) ?? supabase;
+      await ensureFamilyMemberForAuthUser(scopedClient, userDto);
       setSessionCookie(req, res, loginData.session.access_token);
       return res.status(201).json({
         user: userDto,
@@ -822,7 +863,11 @@ export function createApiApp(): Express {
           .json({ error: 'Invalid credentials. Please check your ID/phone/email and password.' });
       }
       const userDto = toAuthUserDto(data.user);
-      await ensureFamilyMemberForAuthUser(supabase, userDto);
+      const scopedClient =
+        hasServiceRoleKey
+          ? supabase
+          : createUserScopedSupabase(data.session.access_token) ?? supabase;
+      await ensureFamilyMemberForAuthUser(scopedClient, userDto);
       setSessionCookie(req, res, data.session.access_token);
       return res.json({
         user: userDto,
@@ -845,7 +890,9 @@ export function createApiApp(): Express {
         return res.json({ authenticated: false, user: null });
       }
       const userDto = toAuthUserDto(data.user);
-      await ensureFamilyMemberForAuthUser(supabase, userDto);
+      const scopedClient =
+        hasServiceRoleKey ? supabase : createUserScopedSupabase(token) ?? supabase;
+      await ensureFamilyMemberForAuthUser(scopedClient, userDto);
       return res.json({ authenticated: true, user: userDto, token });
     } catch {
       return res.json({ authenticated: false, user: null });
@@ -913,10 +960,72 @@ export function createApiApp(): Express {
   app.use('/api/posts', requireRoles('admin', 'mother'));
   app.use('/api/finance', requireRoles('admin', 'mother'));
 
+  function mapPostRowToDto(p: any, commentsByPost: Map<string, any[]>, authUserId: string) {
+    const createdMs = p.created_at ? new Date(p.created_at).getTime() : Date.now();
+    const computedMinutes = Number.isNaN(createdMs)
+      ? Number(p.minutes_ago) || 0
+      : Math.max(0, Math.floor((Date.now() - createdMs) / 60000));
+    const likedByList = Array.isArray(p.liked_by) ? p.liked_by : null;
+    const savedByList = Array.isArray(p.saved_by) ? p.saved_by : null;
+    return {
+      id: p.id,
+      authorId: p.author_id,
+      authorName: p.author_name,
+      authorHandle: p.author_handle,
+      avatarKey: ALLOWED_AVATAR_KEYS.has(p.avatar_key) ? p.avatar_key : 'thiri',
+      isAnonymous: Boolean(p.is_anonymous),
+      timeLabel: p.time_label || 'ယခုလေးတင်',
+      createdAt: p.created_at ?? undefined,
+      minutesAgo: computedMinutes,
+      category: ALLOWED_FORUM_CATEGORIES.has(p.category) ? p.category : 'household',
+      categoryLabel: p.category_label || CATEGORY_LABELS[p.category] || 'Household Management',
+      title: p.title,
+      body: p.body,
+      image: p.image ?? undefined,
+      imageAlt: p.image_alt ?? undefined,
+      tags: Array.isArray(p.tags) ? p.tags : [],
+      likes: likedByList ? likedByList.length : Math.max(0, Number(p.likes) || 0),
+      likedByMe: likedByList ? likedByList.includes(authUserId) : Boolean(p.liked_by_me),
+      savedByMe: savedByList ? savedByList.includes(authUserId) : Boolean(p.saved_by_me),
+      poll: normalizePollForClient(p.poll, authUserId),
+      comments: (commentsByPost.get(p.id) ?? []).map((c: any) => ({
+        id: c.id,
+        authorId: c.author_id,
+        authorName: c.author_name,
+        avatarKey: ALLOWED_AVATAR_KEYS.has(c.avatar_key) ? c.avatar_key : 'thiri',
+        timeLabel: c.time_label || 'ယခုလေးတင်',
+        createdAt: c.created_at ?? undefined,
+        text: c.text,
+      })),
+    };
+  }
+
+  async function loadForumPostsWithComments(db: SupabaseClient, authUserId: string) {
+    const [postsRes, commentsRes] = await Promise.all([
+      db.from('forum_posts').select('*').order('created_at', { ascending: false }),
+      db.from('forum_comments').select('*').order('created_at', { ascending: true }),
+    ]);
+    if (postsRes.error) {
+      console.error('[forum] forum_posts query error:', postsRes.error);
+      throw postsRes.error;
+    }
+    if (commentsRes.error) {
+      console.warn('[forum] forum_comments query error:', commentsRes.error);
+    }
+    const commentsByPost = new Map<string, any[]>();
+    for (const c of commentsRes.data ?? []) {
+      const list = commentsByPost.get(c.post_id) ?? [];
+      list.push(c);
+      commentsByPost.set(c.post_id, list);
+    }
+    return (postsRes.data ?? []).map((p: any) => mapPostRowToDto(p, commentsByPost, authUserId));
+  }
+
   app.get('/api/bootstrap', async (_req, res) => {
     if (!supabase) return res.json({ configured: false, schemaReady: false });
     const authUser = res.locals.authUser as AuthUser;
     const isMotherOrAdmin = authUser.role === 'admin' || authUser.role === 'mother';
+    const db = getDbForRequest(res);
 
     try {
       // Strict multi-family isolation: EVERY user (including admin) only receives their own family's private records.
@@ -933,69 +1042,83 @@ export function createApiApp(): Express {
         budgetRes,
         notificationsRes,
       ] = await Promise.all([
-        scopeHousehold(supabase.from('family_members').select('*')).order('created_at', { ascending: true }),
+        scopeHousehold(db.from('family_members').select('*')).order('created_at', { ascending: true }),
         isMotherOrAdmin
-          ? supabase
+          ? db
               .from('family_members')
               .select('id, name, handle, avatar_key, availability')
               .eq('system_role', 'mother')
               .order('created_at', { ascending: false })
           : Promise.resolve({ data: [], error: null }),
         isMotherOrAdmin
-          ? supabase.from('forum_posts').select('*').order('created_at', { ascending: false })
+          ? db.from('forum_posts').select('*').order('created_at', { ascending: false })
           : Promise.resolve({ data: [], error: null }),
         isMotherOrAdmin
-          ? supabase.from('forum_comments').select('*').order('created_at', { ascending: true })
+          ? db.from('forum_comments').select('*').order('created_at', { ascending: true })
           : Promise.resolve({ data: [], error: null }),
-        scopeHousehold(supabase.from('household_tasks').select('*')).order('created_at', { ascending: false }),
-        scopeHousehold(supabase.from('family_history').select('*')).order('created_at', { ascending: false }).limit(200),
+        scopeHousehold(db.from('household_tasks').select('*')).order('created_at', { ascending: false }),
+        scopeHousehold(db.from('family_history').select('*')).order('created_at', { ascending: false }).limit(200),
         isMotherOrAdmin
-          ? scopeHousehold(supabase.from('finance_entries').select('*')).order('entry_date', { ascending: false }).order('created_at', { ascending: false })
+          ? scopeHousehold(db.from('finance_entries').select('*')).order('entry_date', { ascending: false }).order('created_at', { ascending: false })
           : Promise.resolve({ data: [], error: null }),
         isMotherOrAdmin
-          ? supabase
+          ? db
               .from('finance_budgets')
               .select('*')
               .eq('household_id', authUser.householdId)
               .limit(1)
           : Promise.resolve({ data: [], error: null }),
-        scopeHousehold(supabase.from('notifications').select('*')).order('created_at', { ascending: false }),
+        scopeHousehold(db.from('notifications').select('*')).order('created_at', { ascending: false }),
       ]);
 
-      const anyError =
-        membersRes.error ||
-        otherMomsRes.error ||
-        postsRes.error ||
-        commentsRes.error ||
-        tasksRes.error ||
-        historyRes.error ||
-        financeRes.error ||
-        notificationsRes.error;
+      const tableErrors: [string, unknown][] = [
+        ['family_members', membersRes.error],
+        ['other_moms', otherMomsRes.error],
+        ['forum_posts', postsRes.error],
+        ['forum_comments', commentsRes.error],
+        ['household_tasks', tasksRes.error],
+        ['family_history', historyRes.error],
+        ['finance_entries', financeRes.error],
+        ['finance_budgets', budgetRes.error],
+        ['notifications', notificationsRes.error],
+      ].filter(([, err]) => Boolean(err)) as [string, unknown][];
 
-      if (anyError) throw anyError;
+      for (const [tableName, err] of tableErrors) {
+        console.error(`[bootstrap] ${tableName} query failed:`, err);
+      }
+
+      // Only treat schema as unready if all core tables failed together
+      const coreAllFailed =
+        Boolean(membersRes.error) &&
+        Boolean(tasksRes.error) &&
+        (!isMotherOrAdmin || Boolean(postsRes.error));
+      if (coreAllFailed) {
+        throw membersRes.error || postsRes.error || tasksRes.error;
+      }
 
       const commentsByPost = new Map<string, any[]>();
-      for (const c of commentsRes.data ?? []) {
+      for (const c of !commentsRes.error ? commentsRes.data ?? [] : []) {
         const list = commentsByPost.get(c.post_id) ?? [];
         list.push(c);
         commentsByPost.set(c.post_id, list);
       }
 
-      const rawNotifications = notificationsRes.data ?? [];
+      const rawNotifications = !notificationsRes.error ? notificationsRes.data ?? [] : [];
       const filteredNotifications = isMotherOrAdmin
         ? rawNotifications
         : rawNotifications.filter(
             (n: any) => n.target_view !== 'community' && n.target_view !== 'finance'
           );
 
+      const postRows = !postsRes.error ? postsRes.data ?? [] : [];
       const momPostCounts = new Map<string, number>();
-      for (const p of postsRes.data ?? []) {
+      for (const p of postRows) {
         if (!p.is_anonymous && typeof p.author_id === 'string') {
           momPostCounts.set(p.author_id, (momPostCounts.get(p.author_id) ?? 0) + 1);
         }
       }
 
-      const otherMoms = isMotherOrAdmin
+      const otherMoms = isMotherOrAdmin && !otherMomsRes.error
         ? (otherMomsRes.data ?? [])
             .filter((m: any) => m.id !== authUser.id && m.id !== authUser.memberId)
             .map((m: any) => ({
@@ -1012,7 +1135,7 @@ export function createApiApp(): Express {
         configured: true,
         schemaReady: true,
         data: {
-          members: (membersRes.data ?? []).map((m: any) => ({
+          members: (!membersRes.error ? membersRes.data ?? [] : []).map((m: any) => ({
             id: m.id,
             householdId: m.household_id ?? authUser.householdId,
             authUserId: m.auth_user_id ?? undefined,
@@ -1030,50 +1153,8 @@ export function createApiApp(): Express {
             isRestDay: Boolean(m.is_rest_day),
           })),
           otherMoms,
-          posts: (postsRes.data ?? []).map((p: any) => {
-            const createdMs = p.created_at ? new Date(p.created_at).getTime() : Date.now();
-            const computedMinutes = Number.isNaN(createdMs)
-              ? Number(p.minutes_ago) || 0
-              : Math.max(0, Math.floor((Date.now() - createdMs) / 60000));
-            const likedByList = Array.isArray(p.liked_by) ? p.liked_by : null;
-            const savedByList = Array.isArray(p.saved_by) ? p.saved_by : null;
-            return {
-              id: p.id,
-              authorId: p.author_id,
-              authorName: p.author_name,
-              authorHandle: p.author_handle,
-              avatarKey: p.avatar_key,
-              isAnonymous: Boolean(p.is_anonymous),
-              timeLabel: p.time_label,
-              createdAt: p.created_at ?? undefined,
-              minutesAgo: computedMinutes,
-              category: p.category,
-              categoryLabel: p.category_label,
-              title: p.title,
-              body: p.body,
-              image: p.image ?? undefined,
-              imageAlt: p.image_alt ?? undefined,
-              tags: p.tags ?? [],
-              likes: likedByList ? likedByList.length : p.likes,
-              likedByMe: likedByList
-                ? likedByList.includes(authUser.id)
-                : Boolean(p.liked_by_me),
-              savedByMe: savedByList
-                ? savedByList.includes(authUser.id)
-                : Boolean(p.saved_by_me),
-              poll: normalizePollForClient(p.poll, authUser.id),
-              comments: (commentsByPost.get(p.id) ?? []).map((c: any) => ({
-                id: c.id,
-                authorId: c.author_id,
-                authorName: c.author_name,
-                avatarKey: c.avatar_key,
-                timeLabel: c.time_label,
-                createdAt: c.created_at ?? undefined,
-                text: c.text,
-              })),
-            };
-          }),
-          tasks: (tasksRes.data ?? []).map((t: any) => ({
+          posts: postRows.map((p: any) => mapPostRowToDto(p, commentsByPost, authUser.id)),
+          tasks: (!tasksRes.error ? tasksRes.data ?? [] : []).map((t: any) => ({
             id: t.id,
             householdId: t.household_id ?? undefined,
             title: t.title,
@@ -1089,7 +1170,7 @@ export function createApiApp(): Express {
             completedByName: t.completed_by_name ?? undefined,
             completedAt: t.completed_at ?? undefined,
           })),
-          history: (historyRes.data ?? []).map((h: any) => ({
+          history: (!historyRes.error ? historyRes.data ?? [] : []).map((h: any) => ({
             id: h.id,
             householdId: h.household_id ?? undefined,
             actorId: h.actor_id,
@@ -1099,7 +1180,7 @@ export function createApiApp(): Express {
             targetTitle: h.target_title ?? undefined,
             createdAt: h.created_at,
           })),
-          financeEntries: (financeRes.data ?? []).map((f: any) => ({
+          financeEntries: (!financeRes.error ? financeRes.data ?? [] : []).map((f: any) => ({
             id: f.id,
             householdId: f.household_id ?? undefined,
             title: f.title,
@@ -1465,8 +1546,9 @@ export function createApiApp(): Express {
       req.body ?? {};
     if (!isValidId(id)) return res.status(400).json({ error: 'Invalid member id.' });
 
+    const db = getDbForRequest(res);
     try {
-      const { data: existing, error: fetchErr } = await supabase
+      const { data: existing, error: fetchErr } = await db
         .from('family_members')
         .select('*')
         .eq('id', id)
@@ -1513,11 +1595,11 @@ export function createApiApp(): Express {
         updates.available_slots = cleanSlots;
       }
 
-      const { error } = await supabase.from('family_members').update(updates).eq('id', id);
+      const { error } = await db.from('family_members').update(updates).eq('id', id);
       if (error) throw error;
 
       if (availability !== undefined && availability !== existing.availability) {
-        await recordFamilyHistory(supabase, {
+        await recordFamilyHistory(db, {
           householdId: existing.household_id || authUser.householdId,
           actorId: existing.id,
           actorName: existing.name,
@@ -1540,8 +1622,9 @@ export function createApiApp(): Express {
     const { id } = req.params;
     if (!isValidId(id)) return res.status(400).json({ error: 'Invalid member id.' });
 
+    const db = getDbForRequest(res);
     try {
-      const { data: existing } = await supabase
+      const { data: existing } = await db
         .from('family_members')
         .select('*')
         .eq('id', id)
@@ -1555,11 +1638,11 @@ export function createApiApp(): Express {
         return res.status(400).json({ error: 'Cannot delete the primary Mother account.' });
       }
 
-      if (existing.auth_user_id && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+      if (existing.auth_user_id && hasServiceRoleKey) {
         await supabase.auth.admin.deleteUser(existing.auth_user_id).catch(() => {});
       }
 
-      const { error } = await supabase.from('family_members').delete().eq('id', id);
+      const { error } = await db.from('family_members').delete().eq('id', id);
       if (error) throw error;
       return res.json({ ok: true });
     } catch (err) {
@@ -1569,14 +1652,31 @@ export function createApiApp(): Express {
   });
 
   // Forum Posts & Comments (Mother & Admin only — enforced via app.use('/api/posts', requireRoles))
+  app.get('/api/posts', async (_req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const authUser = res.locals.authUser as AuthUser;
+    const db = getDbForRequest(res);
+    try {
+      const posts = await loadForumPostsWithComments(db, authUser.id);
+      return res.json({ posts });
+    } catch (err) {
+      console.error('Fetch forum posts error:', err);
+      const { message } = extractErrorDetails(err);
+      return res.status(500).json({
+        error: message ? `Failed to load forum posts: ${message}` : 'Failed to load forum posts.',
+      });
+    }
+  });
+
   app.post('/api/posts', async (req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const authUser = res.locals.authUser as AuthUser;
+    const db = getDbForRequest(res);
     const { id, authorId, authorName, authorHandle, avatarKey, isAnonymous, category, title, body, image, tags, poll } =
       req.body ?? {};
 
     if (
       !isValidId(id) ||
-      !isValidId(authorId) ||
       typeof title !== 'string' ||
       !title.trim() ||
       title.length > 200 ||
@@ -1624,53 +1724,81 @@ export function createApiApp(): Express {
     }
 
     try {
+      const resolvedMemberId = await resolveMemberIdForAuthUser(db, authUser);
+      const effectiveAuthorId =
+        isValidId(authorId) && authorId !== 'anon' ? authorId : resolvedMemberId;
       const safeImage = sanitizeImageUrl(image);
-      const { data: insertedRow, error } = await supabase
+      const insertPayload = {
+        id,
+        author_id: effectiveAuthorId,
+        author_name:
+          typeof authorName === 'string' && authorName.trim()
+            ? authorName.trim().slice(0, 100)
+            : authUser.name.slice(0, 100),
+        author_handle:
+          typeof authorHandle === 'string' && authorHandle.trim()
+            ? authorHandle.trim().slice(0, 100)
+            : (authUser.handle || '@mother').slice(0, 100),
+        avatar_key: ALLOWED_AVATAR_KEYS.has(avatarKey) ? avatarKey : authUser.avatarKey,
+        is_anonymous: Boolean(isAnonymous),
+        time_label: 'ယခုလေးတင်',
+        minutes_ago: 0,
+        category,
+        category_label: CATEGORY_LABELS[category],
+        title: title.trim(),
+        body: body.trim(),
+        image: safeImage,
+        image_alt: safeImage ? title.trim() : null,
+        tags: sanitizedTags,
+        likes: 0,
+        liked_by_me: false,
+        saved_by_me: false,
+        poll: sanitizedPoll,
+      };
+
+      const { data: insertedRow, error } = await db
         .from('forum_posts')
-        .insert({
-          id,
-          author_id: authorId,
-          author_name: typeof authorName === 'string' ? authorName.slice(0, 100) : 'Mother',
-          author_handle: typeof authorHandle === 'string' ? authorHandle.slice(0, 100) : '@mother',
-          avatar_key: ALLOWED_AVATAR_KEYS.has(avatarKey) ? avatarKey : 'thiri',
-          is_anonymous: Boolean(isAnonymous),
-          time_label: 'ယခုလေးတင်',
-          minutes_ago: 0,
-          category,
-          category_label: CATEGORY_LABELS[category],
-          title: title.trim(),
-          body: body.trim(),
-          image: safeImage,
-          image_alt: safeImage ? title.trim() : null,
-          tags: sanitizedTags,
-          likes: 0,
-          liked_by_me: false,
-          saved_by_me: false,
-          poll: sanitizedPoll,
-        })
+        .insert(insertPayload)
         .select('created_at')
-        .maybeSingle();
-      if (error) throw error;
+        .limit(1);
+      if (error) {
+        const { error: plainInsertErr } = await db.from('forum_posts').insert(insertPayload);
+        if (plainInsertErr) throw plainInsertErr;
+        return res.status(201).json({
+          ok: true,
+          authorId: effectiveAuthorId,
+          createdAt: new Date().toISOString(),
+        });
+      }
+      const createdAt =
+        Array.isArray(insertedRow) && insertedRow[0]?.created_at
+          ? insertedRow[0].created_at
+          : new Date().toISOString();
       return res.status(201).json({
         ok: true,
-        createdAt: insertedRow?.created_at ?? new Date().toISOString(),
+        authorId: effectiveAuthorId,
+        createdAt,
       });
     } catch (err) {
       console.error('Create post error:', err);
-      return res.status(500).json({ error: 'Failed to save post.' });
+      const { message } = extractErrorDetails(err);
+      return res.status(500).json({
+        error: message ? `Failed to save post: ${message}` : 'Failed to save post.',
+      });
     }
   });
 
   app.patch('/api/posts/:id/like', async (req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
     const authUser = res.locals.authUser as AuthUser;
+    const db = getDbForRequest(res);
     const { id } = req.params;
     const { likes, likedByMe } = req.body ?? {};
     if (!isValidId(id) || typeof likes !== 'number' || typeof likedByMe !== 'boolean') {
       return res.status(400).json({ error: 'Invalid like payload.' });
     }
     try {
-      const { data: existing } = await supabase
+      const { data: existing } = await db
         .from('forum_posts')
         .select('id, likes, liked_by')
         .eq('id', id)
@@ -1681,14 +1809,14 @@ export function createApiApp(): Express {
         if (likedByMe) nextSet.add(authUser.id);
         else nextSet.delete(authUser.id);
         const nextList = [...nextSet];
-        const { error } = await supabase
+        const { error } = await db
           .from('forum_posts')
           .update({ likes: nextList.length, liked_by: nextList })
           .eq('id', id);
         if (!error) return res.json({ ok: true });
       }
 
-      const { error } = await supabase
+      const { error } = await db
         .from('forum_posts')
         .update({ likes: Math.max(0, Math.floor(likes)), liked_by_me: likedByMe })
         .eq('id', id);
@@ -1703,13 +1831,14 @@ export function createApiApp(): Express {
   app.patch('/api/posts/:id/save', async (req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
     const authUser = res.locals.authUser as AuthUser;
+    const db = getDbForRequest(res);
     const { id } = req.params;
     const { savedByMe } = req.body ?? {};
     if (!isValidId(id) || typeof savedByMe !== 'boolean') {
       return res.status(400).json({ error: 'Invalid save payload.' });
     }
     try {
-      const { data: existing } = await supabase
+      const { data: existing } = await db
         .from('forum_posts')
         .select('id, saved_by')
         .eq('id', id)
@@ -1719,14 +1848,14 @@ export function createApiApp(): Express {
         const nextSet = new Set<string>(existing.saved_by as string[]);
         if (savedByMe) nextSet.add(authUser.id);
         else nextSet.delete(authUser.id);
-        const { error } = await supabase
+        const { error } = await db
           .from('forum_posts')
           .update({ saved_by: [...nextSet] })
           .eq('id', id);
         if (!error) return res.json({ ok: true });
       }
 
-      const { error } = await supabase
+      const { error } = await db
         .from('forum_posts')
         .update({ saved_by_me: savedByMe })
         .eq('id', id);
@@ -1741,6 +1870,7 @@ export function createApiApp(): Express {
   app.patch('/api/posts/:id/poll', async (req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
     const authUser = res.locals.authUser as AuthUser;
+    const db = getDbForRequest(res);
     const { id } = req.params;
     const { optionId, poll: fallbackPoll } = req.body ?? {};
     const targetOptionId =
@@ -1755,7 +1885,7 @@ export function createApiApp(): Express {
     }
 
     try {
-      const { data: existing, error: fetchErr } = await supabase
+      const { data: existing, error: fetchErr } = await db
         .from('forum_posts')
         .select('id, poll')
         .eq('id', id)
@@ -1807,7 +1937,7 @@ export function createApiApp(): Express {
         votesByUser,
       };
 
-      const { error: updateErr } = await supabase
+      const { error: updateErr } = await db
         .from('forum_posts')
         .update({ poll: storedPoll })
         .eq('id', id);
@@ -1826,12 +1956,13 @@ export function createApiApp(): Express {
 
   app.post('/api/posts/:id/comments', async (req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const authUser = res.locals.authUser as AuthUser;
+    const db = getDbForRequest(res);
     const { id: postId } = req.params;
     const { id, authorId, authorName, avatarKey, text } = req.body ?? {};
     if (
       !isValidId(postId) ||
       !isValidId(id) ||
-      !isValidId(authorId) ||
       typeof text !== 'string' ||
       !text.trim() ||
       text.length > 1500
@@ -1839,23 +1970,41 @@ export function createApiApp(): Express {
       return res.status(400).json({ error: 'Invalid comment payload.' });
     }
     try {
-      const { data: insertedComment, error } = await supabase
+      const effectiveAuthorId =
+        isValidId(authorId) && authorId !== 'anon'
+          ? authorId
+          : await resolveMemberIdForAuthUser(db, authUser);
+      const commentPayload = {
+        id,
+        post_id: postId,
+        author_id: effectiveAuthorId,
+        author_name:
+          typeof authorName === 'string' && authorName.trim()
+            ? authorName.trim().slice(0, 100)
+            : authUser.name.slice(0, 100),
+        avatar_key: ALLOWED_AVATAR_KEYS.has(avatarKey) ? avatarKey : authUser.avatarKey,
+        time_label: 'ယခုလေးတင်',
+        text: text.trim(),
+      };
+      const { data: insertedComment, error } = await db
         .from('forum_comments')
-        .insert({
-          id,
-          post_id: postId,
-          author_id: authorId,
-          author_name: typeof authorName === 'string' ? authorName.slice(0, 100) : 'Mother',
-          avatar_key: ALLOWED_AVATAR_KEYS.has(avatarKey) ? avatarKey : 'thiri',
-          time_label: 'ယခုလေးတင်',
-          text: text.trim(),
-        })
+        .insert(commentPayload)
         .select('created_at')
-        .maybeSingle();
-      if (error) throw error;
+        .limit(1);
+      if (error) {
+        const { error: plainErr } = await db.from('forum_comments').insert(commentPayload);
+        if (plainErr) throw plainErr;
+        return res.status(201).json({
+          ok: true,
+          createdAt: new Date().toISOString(),
+        });
+      }
       return res.status(201).json({
         ok: true,
-        createdAt: insertedComment?.created_at ?? new Date().toISOString(),
+        createdAt:
+          Array.isArray(insertedComment) && insertedComment[0]?.created_at
+            ? insertedComment[0].created_at
+            : new Date().toISOString(),
       });
     } catch (err) {
       console.error('Create comment error:', err);
@@ -1866,25 +2015,28 @@ export function createApiApp(): Express {
   app.delete('/api/posts/:id', async (req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
     const authUser = res.locals.authUser as AuthUser;
+    const db = getDbForRequest(res);
     const { id } = req.params;
     if (!isValidId(id)) return res.status(400).json({ error: 'Invalid post id.' });
     try {
-      const { data: existing } = await supabase
+      const { data: existing } = await db
         .from('forum_posts')
         .select('id, author_id')
         .eq('id', id)
         .maybeSingle();
 
       if (!existing) return res.status(404).json({ error: 'Post not found.' });
+      const callerMemberId = await resolveMemberIdForAuthUser(db, authUser);
       if (
         authUser.role !== 'admin' &&
         existing.author_id !== authUser.id &&
-        existing.author_id !== authUser.memberId
+        existing.author_id !== authUser.memberId &&
+        existing.author_id !== callerMemberId
       ) {
         return res.status(403).json({ error: 'You can only delete your own posts.' });
       }
 
-      const { error } = await supabase.from('forum_posts').delete().eq('id', id);
+      const { error } = await db.from('forum_posts').delete().eq('id', id);
       if (error) throw error;
       return res.json({ ok: true });
     } catch (err) {
@@ -1911,8 +2063,9 @@ export function createApiApp(): Express {
     ) {
       return res.status(400).json({ error: 'Invalid task payload.' });
     }
+    const db = getDbForRequest(res);
     try {
-      const { data: assigneeRow } = await supabase
+      const { data: assigneeRow } = await db
         .from('family_members')
         .select('name, household_id')
         .eq('id', assigneeId)
@@ -1922,13 +2075,13 @@ export function createApiApp(): Express {
         return res.status(403).json({ error: 'Tasks can only be assigned to members of your own family.' });
       }
       if (authUser.role === 'member') {
-        const callerMemberId = await resolveMemberIdForAuthUser(supabase, authUser);
+        const callerMemberId = await resolveMemberIdForAuthUser(db, authUser);
         if (assigneeId !== callerMemberId) {
           return res.status(403).json({ error: 'Family members can only add tasks assigned to themselves.' });
         }
       }
 
-      const { error } = await supabase.from('household_tasks').insert({
+      const { error } = await db.from('household_tasks').insert({
         id,
         household_id: authUser.householdId,
         title: title.trim(),
@@ -1943,7 +2096,7 @@ export function createApiApp(): Express {
       });
       if (error) throw error;
 
-      await recordFamilyHistory(supabase, {
+      await recordFamilyHistory(db, {
         householdId: authUser.householdId,
         actorId: authUser.memberId || authUser.id,
         actorName: authUser.name,
@@ -1967,8 +2120,9 @@ export function createApiApp(): Express {
     if (!isValidId(id) || !ALLOWED_TASK_STATUSES.has(status)) {
       return res.status(400).json({ error: 'Invalid task status.' });
     }
+    const db = getDbForRequest(res);
     try {
-      const { data: existing } = await supabase
+      const { data: existing } = await db
         .from('household_tasks')
         .select('*')
         .eq('id', id)
@@ -1978,7 +2132,7 @@ export function createApiApp(): Express {
       if (existing.household_id !== authUser.householdId) {
         return res.status(403).json({ error: 'Access denied.' });
       }
-      const callerMemberId = await resolveMemberIdForAuthUser(supabase, authUser);
+      const callerMemberId = await resolveMemberIdForAuthUser(db, authUser);
       if (existing.assignee_id !== callerMemberId) {
         return res.status(403).json({ error: 'You can only update tasks assigned to you.' });
       }
@@ -1995,7 +2149,7 @@ export function createApiApp(): Express {
         updateFields.completed_at = null;
       }
 
-      const { error } = await supabase.from('household_tasks').update(updateFields).eq('id', id);
+      const { error } = await db.from('household_tasks').update(updateFields).eq('id', id);
       if (error) throw error;
 
       const actionType =
@@ -2007,7 +2161,7 @@ export function createApiApp(): Express {
       const verb =
         status === 'completed' ? 'completed' : status === 'in-progress' ? 'started' : 'reopened';
 
-      await recordFamilyHistory(supabase, {
+      await recordFamilyHistory(db, {
         householdId: existing.household_id || authUser.householdId,
         actorId: authUser.memberId || authUser.id,
         actorName: authUser.name,
@@ -2028,8 +2182,9 @@ export function createApiApp(): Express {
     const authUser = res.locals.authUser as AuthUser;
     const { id } = req.params;
     if (!isValidId(id)) return res.status(400).json({ error: 'Invalid task id.' });
+    const db = getDbForRequest(res);
     try {
-      const { data: existing } = await supabase
+      const { data: existing } = await db
         .from('household_tasks')
         .select('*')
         .eq('id', id)
@@ -2040,16 +2195,16 @@ export function createApiApp(): Express {
         return res.status(403).json({ error: 'Access denied.' });
       }
       if (authUser.role === 'member') {
-        const callerMemberId = await resolveMemberIdForAuthUser(supabase, authUser);
+        const callerMemberId = await resolveMemberIdForAuthUser(db, authUser);
         if (existing.assignee_id !== callerMemberId) {
           return res.status(403).json({ error: 'Family members can only delete tasks assigned to them.' });
         }
       }
 
-      const { error } = await supabase.from('household_tasks').delete().eq('id', id);
+      const { error } = await db.from('household_tasks').delete().eq('id', id);
       if (error) throw error;
 
-      await recordFamilyHistory(supabase, {
+      await recordFamilyHistory(db, {
         householdId: existing.household_id || authUser.householdId,
         actorId: authUser.memberId || authUser.id,
         actorName: authUser.name,
@@ -2069,8 +2224,9 @@ export function createApiApp(): Express {
   app.get('/api/history', async (_req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
     const authUser = res.locals.authUser as AuthUser;
+    const db = getDbForRequest(res);
     try {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('family_history')
         .select('*')
         .eq('household_id', authUser.householdId)
@@ -2125,8 +2281,9 @@ export function createApiApp(): Express {
       });
     }
 
+    const db = getDbForRequest(res);
     try {
-      const { error } = await supabase.from('finance_entries').insert({
+      const { error } = await db.from('finance_entries').insert({
         id,
         household_id: authUser.householdId,
         title: title.trim(),
@@ -2181,8 +2338,9 @@ export function createApiApp(): Express {
       }
     }
 
+    const db = getDbForRequest(res);
     try {
-      const { data: existing } = await supabase
+      const { data: existing } = await db
         .from('finance_entries')
         .select('id, household_id')
         .eq('id', id)
@@ -2192,7 +2350,7 @@ export function createApiApp(): Express {
         return res.status(403).json({ error: 'Access denied.' });
       }
 
-      const { error } = await supabase
+      const { error } = await db
         .from('finance_entries')
         .update({
           title: title.trim(),
@@ -2218,8 +2376,9 @@ export function createApiApp(): Express {
     const authUser = res.locals.authUser as AuthUser;
     const { id } = req.params;
     if (!isValidId(id)) return res.status(400).json({ error: 'Invalid entry id.' });
+    const db = getDbForRequest(res);
     try {
-      const { data: existing } = await supabase
+      const { data: existing } = await db
         .from('finance_entries')
         .select('id, household_id')
         .eq('id', id)
@@ -2228,7 +2387,7 @@ export function createApiApp(): Express {
       if (authUser.role !== 'admin' && existing.household_id && existing.household_id !== authUser.householdId) {
         return res.status(403).json({ error: 'Access denied.' });
       }
-      const { error } = await supabase.from('finance_entries').delete().eq('id', id);
+      const { error } = await db.from('finance_entries').delete().eq('id', id);
       if (error) throw error;
       return res.json({ ok: true });
     } catch (err) {
@@ -2347,8 +2506,9 @@ export function createApiApp(): Express {
     ) {
       return res.status(400).json({ error: 'Invalid notification payload.' });
     }
+    const db = getDbForRequest(res);
     try {
-      const { error } = await supabase.from('notifications').insert({
+      const { error } = await db.from('notifications').insert({
         id,
         household_id: authUser.householdId,
         title: title.trim().slice(0, 200),
@@ -2368,8 +2528,9 @@ export function createApiApp(): Express {
   app.patch('/api/notifications/read-all', async (_req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
     const authUser = res.locals.authUser as AuthUser;
+    const db = getDbForRequest(res);
     try {
-      const { error } = await supabase
+      const { error } = await db
         .from('notifications')
         .update({ read: true })
         .eq('household_id', authUser.householdId)
@@ -2387,8 +2548,9 @@ export function createApiApp(): Express {
     const authUser = res.locals.authUser as AuthUser;
     const { id } = req.params;
     if (!isValidId(id)) return res.status(400).json({ error: 'Invalid notification id.' });
+    const db = getDbForRequest(res);
     try {
-      const { error } = await supabase
+      const { error } = await db
         .from('notifications')
         .update({ read: true })
         .eq('id', id)

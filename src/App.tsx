@@ -161,6 +161,23 @@ export default function App() {
     };
   }, []);
 
+  const lastPostsRefreshRef = React.useRef<number>(0);
+
+  const refreshPosts = React.useCallback((force = false) => {
+    if (!authUser || (authUser.role !== 'admin' && authUser.role !== 'mother')) return;
+    const now = Date.now();
+    if (!force && now - lastPostsRefreshRef.current < 5000) return;
+    lastPostsRefreshRef.current = now;
+    api
+      .getPosts()
+      .then((res) => {
+        if (Array.isArray(res.posts)) {
+          setPosts(res.posts);
+        }
+      })
+      .catch(() => {});
+  }, [authUser]);
+
   const refreshHistory = React.useCallback(() => {
     api
       .getHistory()
@@ -280,6 +297,20 @@ export default function App() {
   }, [authUser, currentView, canAccessFullApp, setCurrentView]);
 
   React.useEffect(() => {
+    if (!authUser || !canAccessFullApp || currentView !== 'community') return;
+    const handleFocus = () => refreshPosts(false);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') refreshPosts(false);
+    };
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [authUser, canAccessFullApp, currentView, refreshPosts]);
+
+  React.useEffect(() => {
     if (!toastMessage) return;
     const timer = window.setTimeout(() => setToastMessage(null), 3200);
     return () => window.clearTimeout(timer);
@@ -334,6 +365,9 @@ export default function App() {
       }, 240);
     }
     setCurrentView(view);
+    if (view === 'community') {
+      refreshPosts(true);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -658,7 +692,7 @@ export default function App() {
     tags?: string[];
     pollOptions?: string[];
   }): Promise<boolean> => {
-    const authorId = currentUser?.id ?? 'anon';
+    const authorId = currentUser?.id ?? authUser?.memberId ?? authUser?.id ?? 'anon';
     const nowIso = new Date().toISOString();
     const newPost: ForumPost = {
       id: `post-${Date.now()}`,
@@ -667,9 +701,13 @@ export default function App() {
         ? language === 'my'
           ? 'အမည်မဖော်လိုသူ'
           : 'Anonymous Member'
-        : currentUser?.name ?? 'AMoe-အမိုး',
-      authorHandle: payload.isAnonymous ? 'Anonymous' : currentUser?.handle ?? '@member',
-      avatarKey: payload.isAnonymous ? 'anon' : currentUser?.avatarKey ?? 'thiri',
+        : currentUser?.name ?? authUser?.name ?? 'AMoe-အမိုး',
+      authorHandle: payload.isAnonymous
+        ? 'Anonymous'
+        : currentUser?.handle ?? authUser?.handle ?? '@member',
+      avatarKey: payload.isAnonymous
+        ? 'anon'
+        : currentUser?.avatarKey ?? authUser?.avatarKey ?? 'thiri',
       isAnonymous: payload.isAnonymous,
       timeLabel: language === 'my' ? 'ယခုလေးတင်' : 'Just now',
       createdAt: nowIso,
@@ -700,10 +738,13 @@ export default function App() {
 
     try {
       const createdRes = await withActionLoader(() => api.createPost(newPost));
-      const finalPost = createdRes.createdAt
-        ? { ...newPost, createdAt: createdRes.createdAt }
-        : newPost;
-      setPosts((prev) => [finalPost, ...prev]);
+      const finalPost: ForumPost = {
+        ...newPost,
+        authorId: createdRes.authorId ?? newPost.authorId,
+        createdAt: createdRes.createdAt ?? newPost.createdAt,
+      };
+      setPosts((prev) => [finalPost, ...prev.filter((p) => p.id !== finalPost.id)]);
+      lastPostsRefreshRef.current = Date.now();
       showToast(
         language === 'my'
           ? 'ဆွေးနွေးမှုအသစ်ကို အောင်မြင်စွာ တင်ပြီးပါပြီ။'

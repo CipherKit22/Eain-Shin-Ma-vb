@@ -250,20 +250,93 @@ create index if not exists idx_notifications_household_created on public.notific
 
 -- ============================================================================
 -- Row Level Security (RLS)
--- Backend API routes enforce auth + household isolation using SUPABASE_SERVICE_ROLE_KEY.
+-- Backend API routes enforce auth + household isolation using SUPABASE_SERVICE_ROLE_KEY,
+-- and these policies also allow authenticated user-scoped requests when only ANON key is present.
 -- ============================================================================
 alter table public.family_members enable row level security;
+drop policy if exists "family_members_authenticated_select" on public.family_members;
+create policy "family_members_authenticated_select"
+  on public.family_members
+  for select
+  to authenticated
+  using (
+    household_id = coalesce(auth.jwt()->'user_metadata'->>'householdId', auth.uid()::text)
+    or auth_user_id = auth.uid()::text
+    or system_role = 'mother'
+  );
+drop policy if exists "family_members_authenticated_write" on public.family_members;
+create policy "family_members_authenticated_write"
+  on public.family_members
+  for all
+  to authenticated
+  using (
+    household_id = coalesce(auth.jwt()->'user_metadata'->>'householdId', auth.uid()::text)
+    or auth_user_id = auth.uid()::text
+  )
+  with check (
+    household_id = coalesce(auth.jwt()->'user_metadata'->>'householdId', auth.uid()::text)
+    or auth_user_id = auth.uid()::text
+  );
+
 alter table public.forum_posts enable row level security;
+drop policy if exists "forum_posts_authenticated_all" on public.forum_posts;
+create policy "forum_posts_authenticated_all"
+  on public.forum_posts
+  for all
+  to authenticated
+  using (true)
+  with check (true);
+
 alter table public.forum_comments enable row level security;
+drop policy if exists "forum_comments_authenticated_all" on public.forum_comments;
+create policy "forum_comments_authenticated_all"
+  on public.forum_comments
+  for all
+  to authenticated
+  using (true)
+  with check (true);
+
 alter table public.household_tasks enable row level security;
+drop policy if exists "household_tasks_household_all" on public.household_tasks;
+create policy "household_tasks_household_all"
+  on public.household_tasks
+  for all
+  to authenticated
+  using (household_id = coalesce(auth.jwt()->'user_metadata'->>'householdId', auth.uid()::text))
+  with check (household_id = coalesce(auth.jwt()->'user_metadata'->>'householdId', auth.uid()::text));
+
 alter table public.finance_entries enable row level security;
+drop policy if exists "finance_entries_household_all" on public.finance_entries;
+create policy "finance_entries_household_all"
+  on public.finance_entries
+  for all
+  to authenticated
+  using (household_id = coalesce(auth.jwt()->'user_metadata'->>'householdId', auth.uid()::text))
+  with check (household_id = coalesce(auth.jwt()->'user_metadata'->>'householdId', auth.uid()::text));
+
 alter table public.finance_budgets enable row level security;
 drop policy if exists "finance_budgets_household_policy" on public.finance_budgets;
 create policy "finance_budgets_household_policy"
   on public.finance_budgets
   for all
   to authenticated
-  using (household_id = auth.uid()::text)
-  with check (household_id = auth.uid()::text);
+  using (household_id = coalesce(auth.jwt()->'user_metadata'->>'householdId', auth.uid()::text))
+  with check (household_id = coalesce(auth.jwt()->'user_metadata'->>'householdId', auth.uid()::text));
+
 alter table public.family_history enable row level security;
+drop policy if exists "family_history_household_all" on public.family_history;
+create policy "family_history_household_all"
+  on public.family_history
+  for all
+  to authenticated
+  using (household_id = coalesce(auth.jwt()->'user_metadata'->>'householdId', auth.uid()::text))
+  with check (household_id = coalesce(auth.jwt()->'user_metadata'->>'householdId', auth.uid()::text));
+
 alter table public.notifications enable row level security;
+drop policy if exists "notifications_household_all" on public.notifications;
+create policy "notifications_household_all"
+  on public.notifications
+  for all
+  to authenticated
+  using (household_id = coalesce(auth.jwt()->'user_metadata'->>'householdId', auth.uid()::text))
+  with check (household_id = coalesce(auth.jwt()->'user_metadata'->>'householdId', auth.uid()::text));
