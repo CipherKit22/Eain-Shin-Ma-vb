@@ -14,7 +14,9 @@ import type {
 } from '../types';
 import { Avatar } from './Avatar';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { PasswordStrengthMeter } from './PasswordStrengthMeter';
 import { ThemeToggle, type AppTheme } from './ThemeToggle';
+import { getPasswordValidationError } from '../utils/password';
 
 interface ProfileViewProps {
   language: Language;
@@ -204,13 +206,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       return;
     }
 
-    if (customPassword.trim() && customPassword.trim().length < 6) {
-      setError(
-        language === 'my'
-          ? 'စကားဝှက်သည် အနည်းဆုံး ၆ လုံး ရှိရပါမည်။'
-          : 'Password must be at least 6 characters.'
-      );
-      return;
+    if (customPassword.trim()) {
+      const pwError = getPasswordValidationError(customPassword.trim(), language);
+      if (pwError) {
+        setError(pwError);
+        return;
+      }
     }
 
     setError('');
@@ -831,6 +832,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   className="px-3 py-2 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md font-mono"
                 />
               </label>
+              {customPassword.trim().length > 0 && (
+                <PasswordStrengthMeter
+                  password={customPassword.trim()}
+                  language={language}
+                  className="sm:col-span-2"
+                />
+              )}
             </div>
 
             {error && <p className="text-label-md text-error">{error}</p>}

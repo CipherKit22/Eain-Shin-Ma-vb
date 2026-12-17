@@ -5,7 +5,9 @@ import { api } from '../services/api';
 import type { AuthUser, AvatarKey } from '../types';
 import { Avatar } from './Avatar';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { PasswordStrengthMeter } from './PasswordStrengthMeter';
 import { ThemeToggle, type AppTheme } from './ThemeToggle';
+import { getPasswordValidationError } from '../utils/password';
 
 interface AuthScreenProps {
   language: Language;
@@ -98,11 +100,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       return;
     }
 
-    if (password.length < 6) {
+    if (mode === 'signup') {
+      const pwError = getPasswordValidationError(password, language);
+      if (pwError) {
+        setError(pwError);
+        return;
+      }
+    } else if (!password) {
       setError(
         language === 'my'
-          ? 'စကားဝှက် အနည်းဆုံး စာလုံး ၆ လုံး ရှိရပါမည်။'
-          : 'Password must be at least 6 characters.'
+          ? 'စကားဝှက်ကို ထည့်သွင်းပါ။'
+          : 'Please enter your password.'
       );
       return;
     }
@@ -332,7 +340,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   <input
                     type={showPassword ? 'text' : 'password'}
                     required
-                    minLength={6}
+                    minLength={mode === 'signup' ? 8 : undefined}
                     autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -350,6 +358,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     </span>
                   </button>
                 </div>
+                {mode === 'signup' && (
+                  <PasswordStrengthMeter
+                    password={password}
+                    language={language}
+                    className="mt-1.5"
+                  />
+                )}
               </label>
 
               {error && (

@@ -3,6 +3,7 @@ import { GoogleGenAI } from '@google/genai';
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import type { AuthUser, TimeSlot, UserRole } from '../types';
+import { evaluatePasswordStrength } from '../utils/password.ts';
 
 const noStoreFetch: typeof fetch = (input, init) =>
   fetch(input, { ...init, cache: 'no-store' });
@@ -427,12 +428,25 @@ function generateLoginId(name: string): string {
 }
 
 function generateMemberPassword(): string {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
-  let result = '';
-  for (let i = 0; i < 8; i++) {
-    result += chars[randomInt(0, chars.length)];
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '@#$%&*!';
+  const all = upper + lower + digits + symbols;
+  const chars = [
+    upper[randomInt(0, upper.length)],
+    lower[randomInt(0, lower.length)],
+    digits[randomInt(0, digits.length)],
+    symbols[randomInt(0, symbols.length)],
+  ];
+  for (let i = chars.length; i < 10; i++) {
+    chars.push(all[randomInt(0, all.length)]);
   }
-  return result;
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randomInt(0, i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join('');
 }
 
 function parseCookies(cookieHeader: string | undefined): Record<string, string> {
@@ -942,15 +956,15 @@ export function createApiApp(): Express {
       parsed.kind === 'loginId' ||
       parsed.authEmail === ADMIN_EMAIL ||
       typeof password !== 'string' ||
-      password.length < 6 ||
       password.length > 128 ||
+      !evaluatePasswordStrength(password).isValid ||
       typeof name !== 'string' ||
       !name.trim() ||
       name.trim().length > 100
     ) {
       return res.status(400).json({
         error:
-          'Only Mothers can create an account here using a valid phone number or email address and password (min 6 characters). Other family members log in using the ID and password created by Mother.',
+          'Only Mothers can create an account here with a valid phone or email, and password must be at least 8 characters including letters, 1 number, and 1 symbol.',
       });
     }
 
@@ -1563,8 +1577,14 @@ export function createApiApp(): Express {
     }
 
     const requestedPassword = typeof rawPassword === 'string' ? rawPassword.trim() : '';
-    if (requestedPassword && (requestedPassword.length < 6 || requestedPassword.length > 64)) {
-      return res.status(400).json({ error: 'Password must be 6–64 characters.' });
+    if (
+      requestedPassword &&
+      (requestedPassword.length > 64 || !evaluatePasswordStrength(requestedPassword).isValid)
+    ) {
+      return res.status(400).json({
+        error:
+          'Password must be 8–64 characters and include letters, at least 1 number, and at least 1 symbol.',
+      });
     }
     const finalPassword = requestedPassword || generateMemberPassword();
 
@@ -1722,8 +1742,14 @@ export function createApiApp(): Express {
 
     const { password: rawPassword } = req.body ?? {};
     const customPassword = typeof rawPassword === 'string' && rawPassword.trim() ? rawPassword.trim() : '';
-    if (customPassword && (customPassword.length < 6 || customPassword.length > 64)) {
-      return res.status(400).json({ error: 'Password must be 6–64 characters.' });
+    if (
+      customPassword &&
+      (customPassword.length > 64 || !evaluatePasswordStrength(customPassword).isValid)
+    ) {
+      return res.status(400).json({
+        error:
+          'Password must be 8–64 characters and include letters, at least 1 number, and at least 1 symbol.',
+      });
     }
     const nextPassword = customPassword || generateMemberPassword();
 
