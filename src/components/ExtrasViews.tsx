@@ -667,25 +667,51 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         </div>
       </section>
 
-      {/* Housewife Budget & Priority Advisor */}
-      <section className="bg-white border border-light-outline-variant rounded-2xl p-5 sm:p-6 shadow-card flex flex-col gap-5">
-        <div className="flex items-center gap-3 pb-3 border-b border-light-outline-variant">
-          <div className="w-9 h-9 rounded-xl bg-[#F4D8DF] text-[#6E2B3F] flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-              assistant_navigation
-            </span>
+      {/* Housewife Budget (Compact 2-Column Layout with Zero Empty Space) */}
+      <section className="bg-white border border-light-outline-variant rounded-2xl p-4 sm:p-5 shadow-card flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-light-outline-variant">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-[#F4D8DF] text-[#6E2B3F] flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                account_balance_wallet
+              </span>
+            </div>
+            <h2 className="font-display text-title-lg text-light-on-surface">
+              {t.financeAdvisorTitle}
+            </h2>
           </div>
-          <h2 className="font-display text-title-lg text-light-on-surface">
-            {t.financeAdvisorTitle}
-          </h2>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#FAD7DF]/50 to-[#F5E5D3]/80 border border-light-outline-variant flex items-center gap-2">
+              <span className="font-label text-[11px] text-[#6A2B3E]">
+                {t.financeSafeDailyLabel}:
+              </span>
+              <span className="font-display text-label-lg font-bold text-[#1E2A26] tabular-nums">
+                {formatMmk(safeDailyBudget, language)}
+              </span>
+            </div>
+            <div className="px-3 py-1.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant flex items-center gap-2">
+              <span className="font-label text-[11px] text-light-on-surface-variant">
+                {t.financeBudgetUsedLabel}:
+              </span>
+              <span
+                className={`font-label text-label-sm font-semibold tabular-nums ${
+                  budgetRemaining < 0 ? 'text-status-red' : 'text-light-on-surface'
+                }`}
+              >
+                {formatDigits(budgetUsedPct, language)}% · {formatMmk(totalExpenses, language)} /{' '}
+                {formatMmk(effectiveBudget, language)}
+              </span>
+            </div>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left: Budget Target & Priority Settings */}
-          <form
-            onSubmit={(e) => void handleSaveBudgetSubmit(e)}
-            className="lg:col-span-5 flex flex-col gap-4 bg-[#F2F5EC] border border-light-outline-variant rounded-2xl p-4"
-          >
+        <form
+          onSubmit={(e) => void handleSaveBudgetSubmit(e)}
+          className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch"
+        >
+          {/* Left: Budget Target + Progress + Save */}
+          <div className="lg:col-span-5 flex flex-col justify-between gap-3 bg-[#F2F5EC] border border-light-outline-variant rounded-2xl p-4">
             <label className="flex flex-col gap-1.5">
               <span className="font-label text-label-md font-semibold text-light-on-surface">
                 {t.financeBudgetLimitLabel}
@@ -699,25 +725,56 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                   setDraftBudget(e.target.value);
                   if (budgetError) setBudgetError('');
                 }}
-                className="px-3.5 py-2.5 rounded-xl bg-white border border-light-outline-variant text-body-md font-semibold tabular-nums focus:border-[#265C52] focus:outline-none"
+                className="px-3.5 py-2 rounded-xl bg-white border border-light-outline-variant text-body-md font-semibold tabular-nums focus:border-[#265C52] focus:outline-none"
               />
             </label>
 
-            <div className="flex flex-col gap-2.5">
-              <span className="font-label text-label-md font-semibold text-light-on-surface">
-                {t.financePrioritiesTitle}
-              </span>
+            <div className="flex flex-col gap-1.5">
+              <div className="w-full h-2.5 rounded-full bg-white border border-light-outline-variant overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    budgetRemaining < 0
+                      ? 'bg-status-red'
+                      : budgetUsedPct > 80
+                      ? 'bg-status-yellow'
+                      : 'bg-status-green'
+                  }`}
+                  style={{ width: `${Math.min(100, budgetUsedPct)}%` }}
+                />
+              </div>
+              {budgetError && (
+                <p className="text-label-sm text-error bg-error-container px-3 py-1.5 rounded-xl">
+                  {budgetError}
+                </p>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingBudget}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#265C52] hover:bg-[#1B463E] text-white font-label text-label-md font-semibold disabled:opacity-60 transition-colors cursor-pointer"
+            >
+              {savingBudget ? t.savingBtn : t.saveBudgetBtn}
+            </button>
+          </div>
+
+          {/* Right: Compact 2-Column Category Priorities Grid */}
+          <div className="lg:col-span-7 flex flex-col justify-between gap-2.5 bg-[#F2F5EC] border border-light-outline-variant rounded-2xl p-4">
+            <span className="font-label text-label-md font-semibold text-light-on-surface">
+              {t.financePrioritiesTitle}
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {FINANCE_CATEGORIES.map((cat) => {
                 const currentPrio = draftPriorities[cat];
                 return (
                   <div
                     key={cat}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white border border-light-outline-variant rounded-xl px-3 py-2.5"
+                    className="flex items-center justify-between gap-2 bg-white border border-light-outline-variant rounded-xl px-3 py-2 shadow-xs"
                   >
-                    <span className="font-label text-label-md text-light-on-surface truncate">
+                    <span className="font-label text-label-md font-medium text-light-on-surface truncate">
                       {FINANCE_CATEGORY_LABELS[cat][language]}
                     </span>
-                    <div className="flex flex-wrap items-center gap-1 shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
                       {(
                         [
                           { id: 'high' as const, label: t.prioHigh },
@@ -749,62 +806,8 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 );
               })}
             </div>
-
-            {budgetError && (
-              <p className="text-label-md text-error bg-error-container px-3 py-2 rounded-xl">
-                {budgetError}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={savingBudget}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#265C52] hover:bg-[#1B463E] text-white font-label text-label-md font-semibold disabled:opacity-60 transition-colors cursor-pointer"
-            >
-              {savingBudget ? t.savingBtn : t.saveBudgetBtn}
-            </button>
-          </form>
-
-          {/* Right: Safe Daily Pace & Budget Progress */}
-          <div className="lg:col-span-7 flex flex-col gap-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="p-4 rounded-2xl bg-gradient-to-br from-[#FAD7DF]/45 to-[#F5E5D3]/75 border border-light-outline-variant flex flex-col gap-1">
-                <span className="font-label text-label-sm text-[#6A2B3E]">
-                  {t.financeSafeDailyLabel}
-                </span>
-                <span className="font-display text-headline-sm font-bold text-[#1E2A26] tabular-nums">
-                  {formatMmk(safeDailyBudget, language)}
-                </span>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-2">
-                <div className="flex items-center justify-between text-label-sm font-label">
-                  <span className="text-light-on-surface-variant">{t.financeBudgetUsedLabel}</span>
-                  <span
-                    className={`font-semibold tabular-nums ${
-                      budgetRemaining < 0 ? 'text-status-red' : 'text-light-on-surface'
-                    }`}
-                  >
-                    {formatDigits(budgetUsedPct, language)}% · {formatMmk(totalExpenses, language)}{' '}
-                    / {formatMmk(effectiveBudget, language)}
-                  </span>
-                </div>
-                <div className="w-full h-2.5 rounded-full bg-white border border-light-outline-variant overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${
-                      budgetRemaining < 0
-                        ? 'bg-status-red'
-                        : budgetUsedPct > 80
-                        ? 'bg-status-yellow'
-                        : 'bg-status-green'
-                    }`}
-                    style={{ width: `${Math.min(100, budgetUsedPct)}%` }}
-                  />
-                </div>
-              </div>
-            </div>
           </div>
-        </div>
+        </form>
       </section>
 
       {/* 1-Day Finance Summary (၁ရက်စာ) + Monthly Calendar */}
