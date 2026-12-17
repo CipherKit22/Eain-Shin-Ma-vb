@@ -1,31 +1,82 @@
 import React from 'react';
+import {
+  TRANSLATIONS,
+  formatDigits,
+  formatMmk,
+  localizeTimeLabel,
+  type Language,
+} from '../i18n/translations';
 import type {
   AppView,
   ArticleItem,
+  AvatarKey,
   DirectMessage,
   FamilyMember,
   NotificationItem,
   RecipeItem,
 } from '../types';
-import { formatMmk, toMyanmarDigits } from '../utils/myanmar';
 import { Avatar, ResilientImage } from './Avatar';
 
 interface ProfileModalProps {
   open: boolean;
   members: FamilyMember[];
-  currentUser: FamilyMember;
+  currentUser: FamilyMember | null;
+  language: Language;
   onSelectUser: (memberId: string) => void;
+  onCreateMember: (payload: { name: string; roleLabel: string; avatarKey: AvatarKey }) => Promise<boolean> | boolean;
   onClose: () => void;
 }
+
+const AVATAR_OPTIONS: { key: Exclude<AvatarKey, 'anon'>; label: { my: string; en: string } }[] = [
+  { key: 'thiri', label: { my: 'မေမေ', en: 'Mother' } },
+  { key: 'koaung', label: { my: 'ဖေဖေ', en: 'Father' } },
+  { key: 'maungmaung', label: { my: 'သား', en: 'Son' } },
+  { key: 'hinn', label: { my: 'သမီး', en: 'Daughter' } },
+  { key: 'maymay', label: { my: 'အခြား', en: 'Other' } },
+];
 
 export const ProfileModal: React.FC<ProfileModalProps> = ({
   open,
   members,
   currentUser,
+  language,
   onSelectUser,
+  onCreateMember,
   onClose,
 }) => {
+  const t = TRANSLATIONS[language];
+  const [name, setName] = React.useState('');
+  const [roleLabel, setRoleLabel] = React.useState(language === 'my' ? 'မေမေ' : 'Mother');
+  const [avatarKey, setAvatarKey] = React.useState<AvatarKey>('thiri');
+  const [error, setError] = React.useState('');
+  const [submitting, setSubmitting] = React.useState(false);
+
   if (!open) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || !roleLabel.trim()) {
+      setError(
+        language === 'my'
+          ? 'အမည်နှင့် မိသားစုအခန်းကဏ္ဍကို ဖြည့်သွင်းပေးပါ။'
+          : 'Please enter both name and family role.'
+      );
+      return;
+    }
+    setError('');
+    setSubmitting(true);
+    const ok = await onCreateMember({
+      name: name.trim(),
+      roleLabel: roleLabel.trim(),
+      avatarKey,
+    });
+    setSubmitting(false);
+    if (ok) {
+      setName('');
+      onClose();
+    }
+  };
+
   return (
     <div
       role="dialog"
@@ -33,10 +84,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       aria-labelledby="profile-modal-title"
       className="fixed inset-0 z-50 bg-soft-brown/50 flex items-center justify-center p-gutter-lg"
     >
-      <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-md w-full p-gutter-xl flex flex-col gap-gutter-lg shadow-lg">
+      <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-md w-full p-gutter-xl flex flex-col gap-gutter-lg shadow-lg max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
           <h2 id="profile-modal-title" className="font-headline text-headline-sm text-light-on-surface">
-            မိသားစုအကောင့် ရွေးချယ်ရန်
+            {t.profileModalTitle}
           </h2>
           <button
             type="button"
@@ -48,43 +99,108 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           </button>
         </div>
 
-        <p className="text-body-md text-light-on-surface-variant">
-          မိသားစုဝင်တစ်ဦးချင်းစီ၏ အမြင်ဖြင့် စမ်းသပ်အသုံးပြုနိုင်ရန် အကောင့်ပြောင်းလဲနိုင်ပါသည်။
-        </p>
+        <p className="text-body-md text-light-on-surface-variant">{t.profileModalDesc}</p>
 
-        <div className="flex flex-col gap-gutter-sm">
-          {members.map((m) => {
-            const selected = m.id === currentUser.id;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => {
-                  onSelectUser(m.id);
-                  onClose();
-                }}
-                className={`p-gutter-md rounded-md border flex items-center justify-between gap-gutter-md text-left cursor-pointer transition-colors ${
-                  selected
-                    ? 'bg-light-primary-container border-light-primary'
-                    : 'bg-light-surface-container-low border-light-outline-variant hover:bg-light-surface-container'
-                }`}
-              >
-                <div className="flex items-center gap-gutter-md">
-                  <Avatar avatarKey={m.avatarKey} alt={m.name} className="w-10 h-10" />
-                  <div className="flex flex-col">
-                    <span className="font-title text-title-md text-light-on-surface">{m.name}</span>
-                    <span className="text-label-md text-light-on-surface-variant">{m.handle}</span>
+        {members.length === 0 ? (
+          <div className="p-gutter-md rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface-variant">
+            {t.noMembersProfileHint}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-gutter-sm">
+            {members.map((m) => {
+              const selected = currentUser?.id === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectUser(m.id);
+                    onClose();
+                  }}
+                  className={`p-gutter-md rounded-md border flex items-center justify-between gap-gutter-md text-left cursor-pointer transition-colors ${
+                    selected
+                      ? 'bg-light-primary-container border-light-primary'
+                      : 'bg-light-surface-container-low border-light-outline-variant hover:bg-light-surface-container'
+                  }`}
+                >
+                  <div className="flex items-center gap-gutter-md">
+                    <Avatar avatarKey={m.avatarKey} alt={m.name} className="w-10 h-10" />
+                    <div className="flex flex-col">
+                      <span className="font-title text-title-md text-light-on-surface">{m.name}</span>
+                      <span className="text-label-md text-light-on-surface-variant">
+                        {m.roleLabel} · {m.handle}
+                      </span>
+                    </div>
                   </div>
-                </div>
-                {selected && (
-                  <span className="material-symbols-outlined text-light-primary text-title-lg">
-                    check_circle
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+                  {selected && (
+                    <span className="material-symbols-outlined text-light-primary text-title-lg">
+                      check_circle
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <form
+          onSubmit={handleSubmit}
+          className="pt-gutter-md border-t border-light-outline-variant flex flex-col gap-gutter-md"
+        >
+          <h3 className="font-title text-title-md text-light-on-surface">
+            {t.addNewMemberHeading}
+          </h3>
+          <label className="flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-md text-light-on-surface">
+              {t.memberNameLabel}
+            </span>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={language === 'my' ? 'ဥပမာ - မေမေ (သီရိ)' : 'e.g. Thiri'}
+              className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+            />
+          </label>
+          <div className="grid grid-cols-2 gap-gutter-sm">
+            <label className="flex flex-col gap-gutter-xs">
+              <span className="font-label text-label-md text-light-on-surface">
+                {t.memberRoleLabel}
+              </span>
+              <input
+                type="text"
+                value={roleLabel}
+                onChange={(e) => setRoleLabel(e.target.value)}
+                placeholder={language === 'my' ? 'မေမေ / ဖေဖေ / သား' : 'Mother / Father / Son'}
+                className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+              />
+            </label>
+            <label className="flex flex-col gap-gutter-xs">
+              <span className="font-label text-label-md text-light-on-surface">
+                {t.memberAvatarLabel}
+              </span>
+              <select
+                value={avatarKey}
+                onChange={(e) => setAvatarKey(e.target.value as AvatarKey)}
+                className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+              >
+                {AVATAR_OPTIONS.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.label[language]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {error && <p className="text-label-md text-error">{error}</p>}
+          <button
+            type="submit"
+            disabled={submitting}
+            className="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-90 disabled:opacity-60 cursor-pointer"
+          >
+            {submitting ? t.savingBtn : t.addMemberBtn}
+          </button>
+        </form>
       </div>
     </div>
   );
@@ -93,6 +209,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 interface NotificationsModalProps {
   open: boolean;
   notifications: NotificationItem[];
+  language: Language;
   onMarkAllRead: () => void;
   onSelectNotification: (targetView: AppView, id: string) => void;
   onClose: () => void;
@@ -101,10 +218,12 @@ interface NotificationsModalProps {
 export const NotificationsModal: React.FC<NotificationsModalProps> = ({
   open,
   notifications,
+  language,
   onMarkAllRead,
   onSelectNotification,
   onClose,
 }) => {
+  const t = TRANSLATIONS[language];
   if (!open) return null;
   return (
     <div
@@ -116,16 +235,18 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
       <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-lg w-full p-gutter-xl flex flex-col gap-gutter-md shadow-lg">
         <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
           <h2 id="notif-modal-title" className="font-headline text-headline-sm text-light-on-surface">
-            အသိပေးချက်များ (Alerts)
+            {t.notificationsTitle}
           </h2>
           <div className="flex items-center gap-gutter-sm">
-            <button
-              type="button"
-              onClick={onMarkAllRead}
-              className="text-label-md text-light-primary hover:underline cursor-pointer"
-            >
-              အားလုံးဖတ်ပြီး
-            </button>
+            {notifications.length > 0 && (
+              <button
+                type="button"
+                onClick={onMarkAllRead}
+                className="text-label-md text-light-primary hover:underline cursor-pointer"
+              >
+                {t.markAllRead}
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -138,24 +259,32 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
         </div>
 
         <div className="flex flex-col gap-gutter-sm max-h-96 overflow-y-auto">
-          {notifications.map((n) => (
-            <button
-              key={n.id}
-              type="button"
-              onClick={() => onSelectNotification(n.targetView, n.id)}
-              className={`text-left p-gutter-md rounded-sm border flex flex-col gap-gutter-xs cursor-pointer ${
-                n.read
-                  ? 'bg-light-surface-container-low border-light-outline-variant'
-                  : 'bg-light-primary-container/50 border-light-primary/40'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-gutter-sm">
-                <span className="font-label text-label-lg text-light-on-surface">{n.title}</span>
-                <span className="text-label-sm text-light-on-surface-variant">{n.timeLabel}</span>
-              </div>
-              <p className="text-body-md text-light-on-surface-variant">{n.body}</p>
-            </button>
-          ))}
+          {notifications.length === 0 ? (
+            <p className="text-body-md text-light-on-surface-variant py-gutter-lg text-center">
+              {t.noNotificationsHint}
+            </p>
+          ) : (
+            notifications.map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => onSelectNotification(n.targetView, n.id)}
+                className={`text-left p-gutter-md rounded-sm border flex flex-col gap-gutter-xs cursor-pointer ${
+                  n.read
+                    ? 'bg-light-surface-container-low border-light-outline-variant'
+                    : 'bg-light-primary-container/50 border-light-primary/40'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-gutter-sm">
+                  <span className="font-label text-label-lg text-light-on-surface">{n.title}</span>
+                  <span className="text-label-sm text-light-on-surface-variant">
+                    {localizeTimeLabel(n.timeLabel, language)}
+                  </span>
+                </div>
+                <p className="text-body-md text-light-on-surface-variant">{n.body}</p>
+              </button>
+            ))
+          )}
         </div>
       </div>
     </div>
@@ -164,17 +293,24 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
 
 interface MessagesModalProps {
   open: boolean;
+  currentUser: FamilyMember | null;
   messages: DirectMessage[];
+  language: Language;
   onSendMessage: (text: string) => void;
+  onOpenProfile: () => void;
   onClose: () => void;
 }
 
 export const MessagesModal: React.FC<MessagesModalProps> = ({
   open,
+  currentUser,
   messages,
+  language,
   onSendMessage,
+  onOpenProfile,
   onClose,
 }) => {
+  const t = TRANSLATIONS[language];
   const [draft, setDraft] = React.useState('');
   if (!open) return null;
 
@@ -188,7 +324,7 @@ export const MessagesModal: React.FC<MessagesModalProps> = ({
       <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-lg w-full p-gutter-xl flex flex-col gap-gutter-md shadow-lg">
         <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
           <h2 id="msg-modal-title" className="font-headline text-headline-sm text-light-on-surface">
-            မိသားစုနှင့် မိတ်ဆွေ စကားဝိုင်း
+            {t.messagesTitle}
           </h2>
           <button
             type="button"
@@ -201,52 +337,76 @@ export const MessagesModal: React.FC<MessagesModalProps> = ({
         </div>
 
         <div className="flex flex-col gap-gutter-sm max-h-80 overflow-y-auto">
-          {messages.map((m) => (
-            <div
-              key={m.id}
-              className={`p-gutter-md rounded-sm border flex items-start gap-gutter-sm ${
-                m.isMe
-                  ? 'bg-light-primary-container/60 border-light-primary/30'
-                  : 'bg-light-surface-container-low border-light-outline-variant'
-              }`}
-            >
-              <Avatar avatarKey={m.avatarKey} alt={m.senderName} className="w-8 h-8" />
-              <div className="flex flex-col gap-gutter-xs flex-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-label text-label-md text-light-on-surface">
-                    {m.senderName}
-                  </span>
-                  <span className="text-label-sm text-light-on-surface-variant">{m.timeLabel}</span>
+          {messages.length === 0 ? (
+            <p className="text-body-md text-light-on-surface-variant py-gutter-lg text-center">
+              {t.noMessagesHint}
+            </p>
+          ) : (
+            messages.map((m) => {
+              const mine = m.isMe || (currentUser && m.senderId === currentUser.id);
+              return (
+                <div
+                  key={m.id}
+                  className={`p-gutter-md rounded-sm border flex items-start gap-gutter-sm ${
+                    mine
+                      ? 'bg-light-primary-container/60 border-light-primary/30'
+                      : 'bg-light-surface-container-low border-light-outline-variant'
+                  }`}
+                >
+                  <Avatar avatarKey={m.avatarKey} alt={m.senderName} className="w-8 h-8" />
+                  <div className="flex flex-col gap-gutter-xs flex-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-label text-label-md text-light-on-surface">
+                        {m.senderName}
+                      </span>
+                      <span className="text-label-sm text-light-on-surface-variant">
+                        {localizeTimeLabel(m.timeLabel, language)}
+                      </span>
+                    </div>
+                    <p className="text-body-md text-light-on-surface">{m.text}</p>
+                  </div>
                 </div>
-                <p className="text-body-md text-light-on-surface">{m.text}</p>
-              </div>
-            </div>
-          ))}
+              );
+            })
+          )}
         </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!draft.trim()) return;
-            onSendMessage(draft.trim());
-            setDraft('');
-          }}
-          className="flex items-center gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant"
-        >
-          <input
-            type="text"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="စာတို ပေးပို့ပါ..."
-            className="flex-1 px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
-          />
+        {!currentUser ? (
           <button
-            type="submit"
-            className="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenProfile();
+            }}
+            className="px-gutter-lg py-gutter-sm rounded-sm bg-light-secondary-container text-light-on-secondary-container font-label text-label-md cursor-pointer"
           >
-            ပို့မယ်
+            {t.messagesNeedProfile}
           </button>
-        </form>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!draft.trim()) return;
+              onSendMessage(draft.trim());
+              setDraft('');
+            }}
+            className="flex items-center gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant"
+          >
+            <input
+              type="text"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder={t.messagePlaceholder}
+              className="flex-1 px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+            />
+            <button
+              type="submit"
+              className="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
+            >
+              {t.sendMsgBtn}
+            </button>
+          </form>
+        )}
       </div>
     </div>
   );
@@ -256,30 +416,46 @@ interface DetailModalProps {
   recipe: RecipeItem | null;
   article: ArticleItem | null;
   infoTopic: string | null;
+  language: Language;
   onClose: () => void;
   onAddShoppingTask: (recipeTitle: string) => void;
 }
 
-const INFO_COPY: Record<string, { title: string; body: string }> = {
+const INFO_COPY: Record<string, { title: { my: string; en: string }; body: { my: string; en: string } }> = {
   'About Us': {
-    title: 'Eain Shin Ma (အိမ်ရှင်မ) အကြောင်း',
-    body: 'Eain Shin Ma သည် မြန်မာမိသားစုများ နေ့စဉ်အိမ်မှုဘဝအတွေ့အကြုံများကို မျှဝေသင်ယူနိုင်ပြီး မိသားစုဝင်အားလုံး တာဝန်များကို မျှတစွာ ခွဲဝေဆောင်ရွက်နိုင်ရန် ဖန်တီးထားသော နွေးထွေးသည့် အသိုင်းအဝိုင်း ပလက်ဖောင်း ဖြစ်ပါသည်။',
+    title: { my: 'Eain Shin Ma (အိမ်ရှင်မ) အကြောင်း', en: 'About Eain Shin Ma' },
+    body: {
+      my: 'Eain Shin Ma သည် မြန်မာမိသားစုများ နေ့စဉ်အိမ်မှုဘဝအတွေ့အကြုံများကို မျှဝေသင်ယူနိုင်ပြီး မိသားစုဝင်အားလုံး တာဝန်များကို မျှတစွာ ခွဲဝေဆောင်ရွက်နိုင်ရန် ဖန်တီးထားသော နွေးထွေးသည့် အသိုင်းအဝိုင်း ပလက်ဖောင်း ဖြစ်ပါသည်။',
+      en: 'Eain Shin Ma is a warm community platform built to help Myanmar families share everyday home wisdom and coordinate household responsibilities fairly together.',
+    },
   },
   'Community Guidelines': {
-    title: 'အသိုင်းအဝိုင်း စည်းမျဉ်းများ',
-    body: 'တစ်ဦးကိုတစ်ဦး လေးစားစွာ ဆွေးနွေးပါ။ အပြုသဘောဆောင်သော အကြံဉာဏ်များသာ မျှဝေပါ။ ကိုယ်ရေးကိုယ်တာ အချက်အလက်များကို ကာကွယ်ပါ။',
+    title: { my: 'အသိုင်းအဝိုင်း စည်းမျဉ်းများ', en: 'Community Guidelines' },
+    body: {
+      my: 'တစ်ဦးကိုတစ်ဦး လေးစားစွာ ဆွေးနွေးပါ။ အပြုသဘောဆောင်သော အကြံဉာဏ်များသာ မျှဝေပါ။ ကိုယ်ရေးကိုယ်တာ အချက်အလက်များကို ကာကွယ်ပါ။',
+      en: 'Treat every member with respect, share constructive support, and protect everyone’s personal privacy.',
+    },
   },
   'Privacy Policy': {
-    title: 'ကိုယ်ရေးအချက်အလက် မူဝါဒ',
-    body: 'သင်၏ မိသားစုတာဝန်များနှင့် အမည်မဖော်ဘဲ မေးမြန်းထားသော ဆွေးနွေးမှုများကို လျှို့ဝှက်လုံခြုံစွာ ထိန်းသိမ်းထားပါသည်။',
+    title: { my: 'ကိုယ်ရေးအချက်အလက် မူဝါဒ', en: 'Privacy Policy' },
+    body: {
+      my: 'သင်၏ မိသားစုတာဝန်များနှင့် အမည်မဖော်ဘဲ မေးမြန်းထားသော ဆွေးနွေးမှုများကို လျှို့ဝှက်လုံခြုံစွာ ထိန်းသိမ်းထားပါသည်။',
+      en: 'Your household records and anonymous forum posts are stored securely in your private Supabase database.',
+    },
   },
   'Terms of Service': {
-    title: 'အသုံးပြုမှု စည်းကမ်းချက်များ',
-    body: 'Eain Shin Ma ကို မိသားစုနှင့် အသိုင်းအဝိုင်းအတွက် ဘေးကင်းပျော်ရွှင်သော နေရာအဖြစ် အတူတကွ ထိန်းသိမ်းကြပါစို့။',
+    title: { my: 'အသုံးပြုမှု စည်းကမ်းချက်များ', en: 'Terms of Service' },
+    body: {
+      my: 'Eain Shin Ma ကို မိသားစုနှင့် အသိုင်းအဝိုင်းအတွက် ဘေးကင်းပျော်ရွှင်သော နေရာအဖြစ် အတူတကွ ထိန်းသိမ်းကြပါစို့။',
+      en: 'Let us keep Eain Shin Ma a safe, welcoming, and supportive place for families and communities.',
+    },
   },
   Contact: {
-    title: 'ဆက်သွယ်ရန်',
-    body: 'အကြံပြုချက်များနှင့် အကူအညီလိုအပ်ပါက community@eainshinma.mm သို့ ဆက်သွယ်နိုင်ပါသည်။',
+    title: { my: 'ဆက်သွယ်ရန်', en: 'Contact Us' },
+    body: {
+      my: 'အကြံပြုချက်များနှင့် အကူအညီလိုအပ်ပါက community@eainshinma.mm သို့ ဆက်သွယ်နိုင်ပါသည်။',
+      en: 'Reach out anytime at community@eainshinma.mm for feedback or community support.',
+    },
   },
 };
 
@@ -287,9 +463,11 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   recipe,
   article,
   infoTopic,
+  language,
   onClose,
   onAddShoppingTask,
 }) => {
+  const t = TRANSLATIONS[language];
   if (!recipe && !article && !infoTopic) return null;
 
   return (
@@ -301,7 +479,10 @@ export const DetailModal: React.FC<DetailModalProps> = ({
       <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-2xl w-full p-gutter-xl flex flex-col gap-gutter-lg shadow-lg max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
           <h2 className="font-headline text-headline-sm text-light-on-surface">
-            {recipe?.title ?? article?.title ?? INFO_COPY[infoTopic ?? '']?.title ?? infoTopic}
+            {recipe?.title ??
+              article?.title ??
+              INFO_COPY[infoTopic ?? '']?.title[language] ??
+              infoTopic}
           </h2>
           <button
             type="button"
@@ -322,12 +503,15 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               fallbackIcon="skillet"
             />
             <p className="text-label-md text-light-primary tabular-nums">
-              {recipe.categoryLabel} · ကြာချိန် {toMyanmarDigits(recipe.durationMinutes)} မိနစ် ·{' '}
-              {formatMmk(recipe.estimatedCostMmk)}
+              {recipe.categoryLabel} · {t.durationLabel}{' '}
+              {formatDigits(recipe.durationMinutes, language)} {t.minutesUnit} ·{' '}
+              {formatMmk(recipe.estimatedCostMmk, language)}
             </p>
             <p className="text-body-md text-light-on-surface">{recipe.description}</p>
             <div className="flex flex-col gap-gutter-xs">
-              <h3 className="font-title text-title-md text-light-on-surface">ပါဝင်ပစ္စည်းများ</h3>
+              <h3 className="font-title text-title-md text-light-on-surface">
+                {t.ingredientsHeading}
+              </h3>
               <ul className="list-disc pl-6 text-body-md text-light-on-surface-variant space-y-1">
                 {recipe.ingredients.map((ing, i) => (
                   <li key={i}>{ing}</li>
@@ -335,7 +519,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               </ul>
             </div>
             <div className="flex flex-col gap-gutter-xs">
-              <h3 className="font-title text-title-md text-light-on-surface">ချက်ပြုတ်ပုံအဆင့်ဆင့်</h3>
+              <h3 className="font-title text-title-md text-light-on-surface">{t.stepsHeading}</h3>
               <ol className="list-decimal pl-6 text-body-md text-light-on-surface-variant space-y-1">
                 {recipe.steps.map((step, i) => (
                   <li key={i}>{step}</li>
@@ -351,7 +535,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 }}
                 className="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
               >
-                ဈေးဝယ်စာရင်းသို့ ထည့်မယ်
+                {t.addShoppingBtn}
               </button>
             </div>
           </div>
@@ -366,8 +550,8 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               fallbackIcon="menu_book"
             />
             <p className="text-label-md text-light-secondary">
-              {article.categoryLabel} · ဖတ်ရှုချိန် {toMyanmarDigits(article.readMinutes)} မိနစ် ·{' '}
-              {article.authorName}
+              {article.categoryLabel} · {t.readTimeLabel}{' '}
+              {formatDigits(article.readMinutes, language)} {t.minutesUnit} · {article.authorName}
             </p>
             <div className="flex flex-col gap-gutter-md">
               {article.paragraphs.map((p, i) => (
@@ -381,7 +565,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
 
         {infoTopic && (
           <p className="text-body-lg text-light-on-surface">
-            {INFO_COPY[infoTopic]?.body ?? ''}
+            {INFO_COPY[infoTopic]?.body[language] ?? ''}
           </p>
         )}
       </div>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { IMAGES } from '../data/initialData';
+import { IMAGES } from '../data/images';
 import type { AvatarKey } from '../types';
 
 interface AvatarProps {

@@ -1,5 +1,13 @@
 import React from 'react';
-import { IMAGES } from '../data/initialData';
+import { IMAGES } from '../data/images';
+import {
+  CATEGORY_LABELS,
+  TRANSLATIONS,
+  formatDigits,
+  formatMmk,
+  localizeTimeLabel,
+  type Language,
+} from '../i18n/translations';
 import type {
   AppView,
   ArticleItem,
@@ -9,8 +17,8 @@ import type {
   HouseholdTask,
   RecipeItem,
 } from '../types';
-import { formatMmk, toMyanmarDigits } from '../utils/myanmar';
 import { Avatar, ResilientImage } from './Avatar';
+import { LanguageSwitcher } from './LanguageSwitcher';
 
 interface LandingViewProps {
   posts: ForumPost[];
@@ -18,7 +26,9 @@ interface LandingViewProps {
   members: FamilyMember[];
   recipes: RecipeItem[];
   articles: ArticleItem[];
-  currentUser: FamilyMember;
+  currentUser: FamilyMember | null;
+  language: Language;
+  onChangeLanguage: (lang: Language) => void;
   onNavigate: (view: AppView) => void;
   onOpenCommunityCategory: (category: ForumCategoryId) => void;
   onOpenLogin: () => void;
@@ -28,60 +38,89 @@ interface LandingViewProps {
 }
 
 const COMMUNITY_CATEGORIES: {
-  id: ForumCategoryId;
+  id: Exclude<ForumCategoryId, 'all'>;
   icon: string;
   containerClass: string;
-  countLabel: string;
-  title: string;
-  description: string;
+  title: { my: string; en: string };
+  description: { my: string; en: string };
 }[] = [
   {
     id: 'cooking',
     icon: 'skillet',
     containerClass: 'bg-light-primary-container text-light-on-primary-container',
-    countLabel: 'ဆွေးနွေးမှု ၁,၂၄၀',
-    title: 'အစားအသောက်နှင့် ချက်ပြုတ်ခြင်း',
-    description: 'နေ့စဉ်ဟင်းလျာအကြံဉာဏ်များ၊ ရိုးရာအစားအစာနှင့် စရိတ်သက်သာ ချက်ပြုတ်နည်းများ။',
+    title: {
+      my: 'အစားအသောက်နှင့် ချက်ပြုတ်ခြင်း',
+      en: 'Cooking & Food',
+    },
+    description: {
+      my: 'နေ့စဉ်ဟင်းလျာအကြံဉာဏ်များ၊ ရိုးရာအစားအစာနှင့် စရိတ်သက်သာ ချက်ပြုတ်နည်းများ။',
+      en: 'Daily meal inspiration, traditional home dishes, and budget-smart cooking tips.',
+    },
   },
   {
     id: 'parenting',
     icon: 'child_care',
     containerClass: 'bg-light-secondary-container text-light-on-secondary-container',
-    countLabel: 'ဆွေးနွေးမှု ၉၈၀',
-    title: 'သားသမီးပြုစုပျိုးထောင်ခြင်း',
-    description: 'ကလေးကျန်းမာရေး၊ ပညာရေးနှင့် ဆယ်ကျော်သက်သားသမီးများနှင့် နားလည်မှုတည်ဆောက်ခြင်း။',
+    title: {
+      my: 'သားသမီးပြုစုပျိုးထောင်ခြင်း',
+      en: 'Parenting & Children',
+    },
+    description: {
+      my: 'ကလေးကျန်းမာရေး၊ ပညာရေးနှင့် ဆယ်ကျော်သက်သားသမီးများနှင့် နားလည်မှုတည်ဆောက်ခြင်း။',
+      en: 'Child health, school routines, and building warm communication with kids.',
+    },
   },
   {
     id: 'household',
     icon: 'home_work',
     containerClass: 'bg-light-primary-container text-light-on-primary-container',
-    countLabel: 'ဆွေးနွေးမှု ၈၅၀',
-    title: 'အိမ်မှုကိစ္စနှင့် အိမ်တွင်းဘဝ',
-    description: 'အိမ်သန့်ရှင်းသပ်ရပ်ရေး၊ ပစ္စည်းသိုလှောင်နည်းနှင့် မိသားစုတာဝန် မျှဝေထမ်းဆောင်ခြင်း။',
+    title: {
+      my: 'အိမ်မှုကိစ္စနှင့် အိမ်တွင်းဘဝ',
+      en: 'Household Management',
+    },
+    description: {
+      my: 'အိမ်သန့်ရှင်းသပ်ရပ်ရေး၊ ပစ္စည်းသိုလှောင်နည်းနှင့် မိသားစုတာဝန် မျှဝေထမ်းဆောင်ခြင်း။',
+      en: 'Home organization, cleaning routines, and fair chore coordination.',
+    },
   },
   {
     id: 'finance',
     icon: 'savings',
     containerClass: 'bg-warning-container text-on-warning-container',
-    countLabel: 'ဆွေးနွေးမှု ၆၄၀',
-    title: 'ငွေကြေးနှင့် စီးပွားရေး',
-    description: 'မိသားစုလစဉ်ဘတ်ဂျက်စီမံခန့်ခွဲမှု၊ စုဆောင်းနည်းနှင့် အိမ်တွင်းတစ်နိုင်တစ်ပိုင်စီးပွားရေး။',
+    title: {
+      my: 'ငွေကြေးနှင့် စီးပွားရေး',
+      en: 'Family Finance',
+    },
+    description: {
+      my: 'မိသားစုလစဉ်ဘတ်ဂျက်စီမံခန့်ခွဲမှု၊ စုဆောင်းနည်းနှင့် အိမ်တွင်းတစ်နိုင်တစ်ပိုင်စီးပွားရေး။',
+      en: 'Monthly household budgets, emergency savings, and smart expense tracking.',
+    },
   },
   {
-    id: 'wellness',
-    icon: 'family_restroom',
+    id: 'business',
+    icon: 'storefront',
     containerClass: 'bg-info-container text-on-info-container',
-    countLabel: 'ဆွေးနွေးမှု ၇၁၀',
-    title: 'အိမ်ထောင်ရေးနှင့် မိသားစု',
-    description: 'ဇနီးမောင်နှံ နားလည်မှု၊ မိဘဆွေမျိုး ဆက်ဆံရေးနှင့် အပြန်အလှန်လေးစားမှု။',
+    title: {
+      my: 'အိမ်တွင်းတစ်နိုင်တစ်ပိုင် စီးပွားရေး',
+      en: 'Home Business',
+    },
+    description: {
+      my: 'အိမ်မှနေ၍ ဝင်ငွေရှာဖွေနိုင်မည့် လက်မှုပညာ၊ အွန်လိုင်းရောင်းဝယ်ရေးနှင့် အကြံဉာဏ်များ။',
+      en: 'Ideas and encouragement for crafts, small shops, and home-based income.',
+    },
   },
   {
     id: 'wellness',
     icon: 'spa',
     containerClass: 'bg-success-container text-on-success-container',
-    countLabel: 'ဆွေးနွေးမှု ၅၃၀',
-    title: 'ကျန်းမာရေးနှင့် ကိုယ်ပိုင်ဘဝ',
-    description: 'ကိုယ်စိတ်ကျန်းမာရေး၊ အနားယူချိန်စီမံခြင်းနှင့် မိမိကိုယ်ကို ဂရုစိုက်ခြင်း။',
+    title: {
+      my: 'ကျန်းမာရေးနှင့် ကိုယ်ပိုင်ဘဝ',
+      en: "Women's Wellness",
+    },
+    description: {
+      my: 'ကိုယ်စိတ်ကျန်းမာရေး၊ အနားယူချိန်စီမံခြင်းနှင့် မိမိကိုယ်ကို ဂရုစိုက်ခြင်း။',
+      en: 'Physical & mental wellbeing, rest days, and sustainable self-care.',
+    },
   },
 ];
 
@@ -91,6 +130,9 @@ export const LandingView: React.FC<LandingViewProps> = ({
   members,
   recipes,
   articles,
+  currentUser,
+  language,
+  onChangeLanguage,
   onNavigate,
   onOpenCommunityCategory,
   onOpenLogin,
@@ -98,9 +140,9 @@ export const LandingView: React.FC<LandingViewProps> = ({
   onOpenArticle,
   onOpenInfoModal,
 }) => {
-  const completedCount = tasks.filter((t) => t.status === 'completed').length;
-  const completionPct = tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 82;
-  const displayPct = Math.max(completionPct, tasks.length === 6 && completedCount === 2 ? 82 : completionPct);
+  const t = TRANSLATIONS[language];
+  const completedCount = tasks.filter((item) => item.status === 'completed').length;
+  const displayPct = tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 0;
 
   const featuredPosts = posts.slice(0, 2);
   const featuredRecipe = recipes[0];
@@ -112,7 +154,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
     <div className="min-h-screen bg-light-surface text-light-on-surface flex flex-col">
       {/* Top Marketing & Site Header */}
       <header className="sticky top-0 z-30 bg-light-surface-container-low border-b border-light-outline-variant">
-        <div className="max-w-7xl mx-auto px-gutter-lg md:px-page-margin h-16 flex items-center justify-between gap-gutter-lg">
+        <div className="max-w-7xl mx-auto px-gutter-lg md:px-page-margin h-16 flex items-center justify-between gap-gutter-md">
           <a href="#top" className="flex items-center gap-gutter-md shrink-0">
             <div className="w-10 h-10 rounded-sm bg-light-primary flex items-center justify-center text-light-on-primary">
               <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
@@ -121,61 +163,63 @@ export const LandingView: React.FC<LandingViewProps> = ({
             </div>
             <div className="flex flex-col">
               <span className="font-headline text-title-md text-light-on-surface leading-tight whitespace-nowrap">
-                <span className="hidden sm:inline">Eain Shin Ma • </span>အိမ်ရှင်မ
+                <span className="hidden sm:inline">{t.brandFull}</span>
+                <span className="sm:hidden">{t.brandName}</span>
               </span>
               <span className="text-label-md text-light-on-surface-variant hidden sm:block whitespace-nowrap">
-                A Community That Feels Like Home
+                {t.brandTagline}
               </span>
             </div>
           </a>
 
-          <nav aria-label="Landing navigation" className="hidden lg:flex items-center gap-gutter-xl">
+          <nav aria-label="Landing navigation" className="hidden lg:flex items-center gap-gutter-lg">
             <a
               href="#community-categories"
               className="font-label text-label-lg text-light-on-surface-variant hover:text-light-primary transition-colors whitespace-nowrap"
             >
-              အသိုင်းအဝိုင်း
+              {t.landingNavCommunity}
             </a>
             <a
               href="#how-it-helps"
               className="font-label text-label-lg text-light-on-surface-variant hover:text-light-primary transition-colors whitespace-nowrap"
             >
-              အသုံးပြုပုံ
+              {t.landingNavHowItHelps}
             </a>
             <a
               href="#popular-discussions"
               className="font-label text-label-lg text-light-on-surface-variant hover:text-light-primary transition-colors whitespace-nowrap"
             >
-              ဆွေးနွေးမှုများ
+              {t.landingNavDiscussions}
             </a>
             <a
               href="#household-preview"
               className="font-label text-label-lg text-light-on-surface-variant hover:text-light-primary transition-colors whitespace-nowrap"
             >
-              အိမ်မှုစီမံခန့်ခွဲမှု
+              {t.landingNavHousehold}
             </a>
             <a
               href="#recipes-resources"
               className="font-label text-label-lg text-light-on-surface-variant hover:text-light-primary transition-colors whitespace-nowrap"
             >
-              ဟင်းချက်နည်းများ
+              {t.landingNavRecipes}
             </a>
           </nav>
 
-          <div className="flex items-center gap-gutter-sm sm:gap-gutter-md shrink-0">
+          <div className="flex items-center gap-gutter-sm shrink-0">
+            <LanguageSwitcher language={language} onChangeLanguage={onChangeLanguage} />
             <button
               type="button"
               onClick={onOpenLogin}
-              className="hidden sm:inline-flex items-center justify-center px-gutter-lg py-gutter-sm rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-lg hover:bg-light-surface-container transition-colors whitespace-nowrap cursor-pointer"
+              className="hidden sm:inline-flex items-center justify-center px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container transition-colors whitespace-nowrap cursor-pointer"
             >
-              အကောင့်ဝင်မယ်
+              {currentUser ? currentUser.name : t.landingLogin}
             </button>
             <button
               type="button"
               onClick={() => onNavigate('community')}
-              className="inline-flex items-center justify-center gap-gutter-sm px-gutter-md sm:px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center justify-center gap-gutter-sm px-gutter-md sm:px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md sm:text-label-lg hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
             >
-              Community ထဲဝင်မယ်
+              {t.landingEnterCommunity}
             </button>
           </div>
         </div>
@@ -190,17 +234,15 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 <span className="material-symbols-outlined text-body-md" aria-hidden="true">
                   diversity_3
                 </span>
-                <span className="font-label text-label-md">
-                  မျှဝေကြမယ်၊ သင်ယူကြမယ်၊ အတူတူတိုးတက်ကြမယ်။
-                </span>
+                <span className="font-label text-label-md">{t.heroBadge}</span>
               </div>
 
               <h1 className="font-display text-display-lg-mobile md:text-display-lg text-light-on-surface text-balance">
-                အိမ်တစ်အိမ်ရဲ့ ပျော်ရွှင်မှုတွေကို အတူတူဖန်တီးကြမယ်။
+                {t.heroTitle}
               </h1>
 
               <p className="text-body-lg text-light-on-surface-variant max-w-prose text-pretty">
-                မိသားစုဘဝ၊ အိမ်မှုကိစ္စ၊ ချက်ပြုတ်ခြင်းနဲ့ နေ့စဉ်အတွေ့အကြုံတွေကို မျှဝေသင်ယူနိုင်မယ့် နွေးထွေးတဲ့ အသိုင်းအဝိုင်းလေး။
+                {t.heroBody}
               </p>
 
               <div className="flex flex-wrap items-center gap-gutter-md pt-gutter-xs">
@@ -212,31 +254,33 @@ export const LandingView: React.FC<LandingViewProps> = ({
                   <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                     forum
                   </span>
-                  <span>Community ထဲဝင်မယ်</span>
+                  <span>{t.landingEnterCommunity}</span>
                 </button>
                 <a
                   href="#how-it-helps"
                   className="inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-gutter-md rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-lg hover:bg-light-surface-container transition-colors"
                 >
-                  ပိုမိုလေ့လာမယ်
+                  {t.heroLearnMore}
                 </a>
               </div>
 
               <div className="flex flex-wrap items-center gap-gutter-xl pt-gutter-md border-t border-light-outline-variant">
                 <div className="flex items-center gap-gutter-sm">
                   <span className="font-headline text-title-lg text-light-primary tabular-nums">
-                    ၁၈,၄၀၀+
+                    {formatDigits(members.length, language)}
+                    {t.heroMembersUnit ? ` ${t.heroMembersUnit}` : ''}
                   </span>
                   <span className="text-body-md text-light-on-surface-variant">
-                    မိသားစုဝင်များ
+                    {t.heroMembersLabel}
                   </span>
                 </div>
                 <div className="flex items-center gap-gutter-sm">
                   <span className="font-headline text-title-lg text-light-secondary tabular-nums">
-                    {toMyanmarDigits(4250 + posts.length - 4)}+
+                    {formatDigits(posts.length, language)}
+                    {t.heroPostsUnit ? ` ${t.heroPostsUnit}` : ''}
                   </span>
                   <span className="text-body-md text-light-on-surface-variant">
-                    နေ့စဉ်ဆွေးနွေးမှုများ
+                    {t.heroPostsLabel}
                   </span>
                 </div>
               </div>
@@ -246,7 +290,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
               <div className="rounded-xl overflow-hidden border border-light-outline-variant bg-light-surface-container-lowest shadow-sm">
                 <ResilientImage
                   src={IMAGES.heroFamily}
-                  alt="နွေးထွေးစွာ အတူရှိနေသော မြန်မာမိသားစု"
+                  alt={language === 'my' ? 'နွေးထွေးစွာ အတူရှိနေသော မြန်မာမိသားစု' : 'Warm Myanmar family together at home'}
                   className="w-full h-80 md:h-96 object-cover"
                   fallbackIcon="cottage"
                 />
@@ -264,10 +308,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md">
               <div className="flex flex-col gap-gutter-sm">
                 <h2 className="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
-                  အသိုင်းအဝိုင်း ကဏ္ဍများကို ရှာဖွေပါ
+                  {t.categoriesTitle}
                 </h2>
                 <p className="text-body-lg text-light-on-surface-variant max-w-prose">
-                  မိသားစုနှင့် အိမ်တွင်းဘဝအတွက် စိတ်ဝင်စားဖွယ်ရာ ခေါင်းစဉ်အလိုက် ပါဝင်ဆွေးနွေးနိုင်ပါသည်။
+                  {t.categoriesSubtitle}
                 </p>
               </div>
               <button
@@ -275,7 +319,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 onClick={() => onOpenCommunityCategory('all')}
                 className="font-label text-label-lg text-light-primary hover:underline inline-flex items-center gap-gutter-xs shrink-0 cursor-pointer"
               >
-                <span>ကဏ္ဍအားလုံးကြည့်ရန်</span>
+                <span>{t.viewAllCategories}</span>
                 <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                   arrow_forward
                 </span>
@@ -283,29 +327,37 @@ export const LandingView: React.FC<LandingViewProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-xl items-stretch">
-              {COMMUNITY_CATEGORIES.map((cat, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => onOpenCommunityCategory(cat.id)}
-                  className="text-left h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl hover:border-terracotta transition-colors duration-150 flex flex-col gap-gutter-md cursor-pointer"
-                >
-                  <div className="flex items-center justify-between w-full">
-                    <div
-                      className={`w-11 h-11 rounded-sm ${cat.containerClass} flex items-center justify-center`}
-                    >
-                      <span className="material-symbols-outlined text-headline-sm" aria-hidden="true">
-                        {cat.icon}
+              {COMMUNITY_CATEGORIES.map((cat) => {
+                const count = posts.filter((p) => p.category === cat.id).length;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => onOpenCommunityCategory(cat.id)}
+                    className="text-left h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl hover:border-terracotta transition-colors duration-150 flex flex-col gap-gutter-md cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between w-full">
+                      <div
+                        className={`w-11 h-11 rounded-sm ${cat.containerClass} flex items-center justify-center`}
+                      >
+                        <span className="material-symbols-outlined text-headline-sm" aria-hidden="true">
+                          {cat.icon}
+                        </span>
+                      </div>
+                      <span className="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-label-md text-light-on-surface-variant tabular-nums">
+                        {t.discussionCountPrefix ? `${t.discussionCountPrefix} ` : ''}
+                        {formatDigits(count, language)} {t.discussionCountSuffix}
                       </span>
                     </div>
-                    <span className="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-label-md text-light-on-surface-variant tabular-nums">
-                      {cat.countLabel}
-                    </span>
-                  </div>
-                  <h3 className="font-title text-title-lg text-light-on-surface">{cat.title}</h3>
-                  <p className="text-body-md text-light-on-surface-variant">{cat.description}</p>
-                </button>
-              ))}
+                    <h3 className="font-title text-title-lg text-light-on-surface">
+                      {cat.title[language]}
+                    </h3>
+                    <p className="text-body-md text-light-on-surface-variant">
+                      {cat.description[language]}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </section>
@@ -315,11 +367,9 @@ export const LandingView: React.FC<LandingViewProps> = ({
           <div className="flex flex-col gap-gutter-2xl">
             <div className="flex flex-col gap-gutter-sm max-w-2xl">
               <h2 className="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
-                အိမ်ရှင်မက သင့်မိသားစုကို ဘယ်လိုကူညီပေးသလဲ
+                {t.howHelpsTitle}
               </h2>
-              <p className="text-body-lg text-light-on-surface-variant">
-                အိမ်မှုတာဝန်များသည် အမျိုးသမီးတစ်ဦးတည်းအတွက်မဟုတ်ဘဲ မိသားစုဝင်အားလုံး အတူတကွ ပူးပေါင်းဆောင်ရွက်နိုင်ရန် ဒီဇိုင်းထုတ်ထားပါသည်။
-              </p>
+              <p className="text-body-lg text-light-on-surface-variant">{t.howHelpsSubtitle}</p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-xl items-stretch">
@@ -333,12 +383,8 @@ export const LandingView: React.FC<LandingViewProps> = ({
                     groups
                   </span>
                 </div>
-                <h3 className="font-title text-title-lg text-light-on-surface">
-                  အခြားမိခင်များနှင့် ချိတ်ဆက်ပါ
-                </h3>
-                <p className="text-body-md text-light-on-surface-variant">
-                  Connect with other mothers — အတွေ့အကြုံတူ မိခင်များ၊ မိသားစုများထံမှ နွေးထွေးသော အကြံဉာဏ်နှင့် အားပေးမှုများ ရယူပါ။
-                </p>
+                <h3 className="font-title text-title-lg text-light-on-surface">{t.help1Title}</h3>
+                <p className="text-body-md text-light-on-surface-variant">{t.help1Desc}</p>
               </button>
 
               <button
@@ -351,12 +397,8 @@ export const LandingView: React.FC<LandingViewProps> = ({
                     handshake
                   </span>
                 </div>
-                <h3 className="font-title text-title-lg text-light-on-surface">
-                  အိမ်မှုတာဝန်များကို အတူတူစီမံပါ
-                </h3>
-                <p className="text-body-md text-light-on-surface-variant">
-                  Manage household responsibilities together — မိသားစုဝင်တိုင်း၏ အားလပ်ချိန်နှင့် အလုပ်ဝန်ပေါ်မူတည်၍ မျှတစွာ ခွဲဝေလုပ်ဆောင်ပါ။
-                </p>
+                <h3 className="font-title text-title-lg text-light-on-surface">{t.help2Title}</h3>
+                <p className="text-body-md text-light-on-surface-variant">{t.help2Desc}</p>
               </button>
 
               <button
@@ -369,12 +411,8 @@ export const LandingView: React.FC<LandingViewProps> = ({
                     menu_book
                   </span>
                 </div>
-                <h3 className="font-title text-title-lg text-light-on-surface">
-                  နေ့စဉ်အတွေ့အကြုံများ မျှဝေသင်ယူပါ
-                </h3>
-                <p className="text-body-md text-light-on-surface-variant">
-                  Learn and share everyday experiences — ဟင်းချက်နည်းများ၊ ဘတ်ဂျက်စီမံမှုနှင့် နေ့စဉ်ဘဝစွမ်းရည်များကို အတူတူတိုးတက်စေပါ။
-                </p>
+                <h3 className="font-title text-title-lg text-light-on-surface">{t.help3Title}</h3>
+                <p className="text-body-md text-light-on-surface-variant">{t.help3Desc}</p>
               </button>
             </div>
           </div>
@@ -390,67 +428,85 @@ export const LandingView: React.FC<LandingViewProps> = ({
             <div className="lg:col-span-7 flex flex-col gap-gutter-xl">
               <div className="flex items-center justify-between">
                 <h2 className="font-headline text-headline-md text-light-on-surface">
-                  လူကြိုက်များသော ဆွေးနွေးမှုများ
+                  {t.recentDiscussionsTitle}
                 </h2>
                 <button
                   type="button"
                   onClick={() => onNavigate('community')}
                   className="font-label text-label-md text-light-primary hover:underline cursor-pointer"
                 >
-                  Community Forum
+                  {t.navCommunity}
                 </button>
               </div>
 
               <div className="flex flex-col gap-gutter-lg">
-                {featuredPosts.map((post, i) => (
-                  <article
-                    key={post.id}
-                    onClick={() => onNavigate('community')}
-                    className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl flex flex-col gap-gutter-md hover:border-terracotta transition-colors cursor-pointer"
-                  >
-                    <header className="flex items-center justify-between gap-gutter-md">
-                      <div className="flex items-center gap-gutter-md">
-                        <Avatar avatarKey={post.avatarKey} alt={post.authorName} className="w-10 h-10" />
-                        <div className="flex flex-col">
-                          <span className="font-label text-label-lg text-light-on-surface">
-                            {post.authorName}
-                          </span>
-                          <span className="text-label-md text-light-on-surface-variant">
-                            {post.timeLabel}
-                          </span>
+                {featuredPosts.length === 0 ? (
+                  <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl flex flex-col gap-gutter-md">
+                    <h3 className="font-title text-title-md text-light-on-surface">
+                      {t.noDiscussionsYet}
+                    </h3>
+                    <p className="text-body-md text-light-on-surface-variant">
+                      {t.noDiscussionsHint}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('community')}
+                      className="self-start px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
+                    >
+                      {t.createFirstPost}
+                    </button>
+                  </div>
+                ) : (
+                  featuredPosts.map((post, i) => (
+                    <article
+                      key={post.id}
+                      onClick={() => onNavigate('community')}
+                      className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl flex flex-col gap-gutter-md hover:border-terracotta transition-colors cursor-pointer"
+                    >
+                      <header className="flex items-center justify-between gap-gutter-md">
+                        <div className="flex items-center gap-gutter-md">
+                          <Avatar avatarKey={post.avatarKey} alt={post.authorName} className="w-10 h-10" />
+                          <div className="flex flex-col">
+                            <span className="font-label text-label-lg text-light-on-surface">
+                              {post.authorName}
+                            </span>
+                            <span className="text-label-md text-light-on-surface-variant">
+                              {localizeTimeLabel(post.timeLabel, language)}
+                            </span>
+                          </div>
                         </div>
-                      </div>
-                      <span
-                        className={`px-gutter-md py-gutter-xs rounded-full font-label text-label-md ${
-                          i === 0
-                            ? 'bg-light-primary-container text-light-on-primary-container'
-                            : 'bg-light-secondary-container text-light-on-secondary-container'
-                        }`}
-                      >
-                        {post.categoryLabel}
-                      </span>
-                    </header>
-                    <h3 className="font-title text-title-lg text-light-on-surface">{post.title}</h3>
-                    <p className="text-body-md text-light-on-surface-variant">{post.body}</p>
-                    <footer className="flex items-center gap-gutter-xl pt-gutter-sm border-t border-light-outline-variant text-light-on-surface-variant">
-                      <span className="inline-flex items-center gap-gutter-xs text-label-md tabular-nums">
                         <span
-                          className="material-symbols-outlined text-body-lg text-light-primary"
-                          aria-hidden="true"
+                          className={`px-gutter-md py-gutter-xs rounded-full font-label text-label-md ${
+                            i === 0
+                              ? 'bg-light-primary-container text-light-on-primary-container'
+                              : 'bg-light-secondary-container text-light-on-secondary-container'
+                          }`}
                         >
-                          favorite
-                        </span>{' '}
-                        {toMyanmarDigits(post.likes)}
-                      </span>
-                      <span className="inline-flex items-center gap-gutter-xs text-label-md tabular-nums">
-                        <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
-                          chat_bubble
-                        </span>{' '}
-                        မှတ်ချက် {toMyanmarDigits(post.comments.length)} ခု
-                      </span>
-                    </footer>
-                  </article>
-                ))}
+                          {CATEGORY_LABELS[post.category]?.[language] ?? post.categoryLabel}
+                        </span>
+                      </header>
+                      <h3 className="font-title text-title-lg text-light-on-surface">{post.title}</h3>
+                      <p className="text-body-md text-light-on-surface-variant">{post.body}</p>
+                      <footer className="flex items-center gap-gutter-xl pt-gutter-sm border-t border-light-outline-variant text-light-on-surface-variant">
+                        <span className="inline-flex items-center gap-gutter-xs text-label-md tabular-nums">
+                          <span
+                            className="material-symbols-outlined text-body-lg text-light-primary"
+                            aria-hidden="true"
+                          >
+                            favorite
+                          </span>{' '}
+                          {formatDigits(post.likes, language)}
+                        </span>
+                        <span className="inline-flex items-center gap-gutter-xs text-label-md tabular-nums">
+                          <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
+                            chat_bubble
+                          </span>{' '}
+                          {formatDigits(post.comments.length, language)} {t.commentsWord}
+                        </span>
+                      </footer>
+                    </article>
+                  ))
+                )}
               </div>
             </div>
 
@@ -458,14 +514,14 @@ export const LandingView: React.FC<LandingViewProps> = ({
             <div id="household-preview" className="lg:col-span-5 flex flex-col gap-gutter-xl">
               <div className="flex items-center justify-between">
                 <h2 className="font-headline text-headline-md text-light-on-surface">
-                  မိသားစု တာဝန်ခွဲဝေမှု နမူနာ
+                  {t.householdPreviewTitle}
                 </h2>
                 <button
                   type="button"
                   onClick={() => onNavigate('smart')}
                   className="font-label text-label-md text-light-secondary hover:underline cursor-pointer"
                 >
-                  Smart Fairness
+                  {t.smartFairnessLink}
                 </button>
               </div>
 
@@ -476,14 +532,17 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 <div className="flex items-center justify-between">
                   <div className="flex flex-col">
                     <span className="font-title text-title-md text-light-on-surface">
-                      ဦးအောင်နှင့် မသီရိ မိသားစု
+                      {members.length > 0
+                        ? `${members[0].name} ${t.familySuffix}`
+                        : t.familyTasksDefaultTitle}
                     </span>
                     <span className="text-label-md text-light-on-surface-variant">
-                      ယခုအပတ် တာဝန်ပြီးစီးမှု
+                      {t.weeklyCompletion} ({formatDigits(tasks.length, language)}{' '}
+                      {t.discussionCountSuffix})
                     </span>
                   </div>
                   <span className="px-gutter-md py-gutter-xs rounded-full bg-success-container text-on-success-container font-label text-label-md tabular-nums">
-                    {toMyanmarDigits(displayPct)}% ပြီးစီး
+                    {formatDigits(displayPct, language)}% {t.completedBadge}
                   </span>
                 </div>
 
@@ -495,40 +554,46 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 </div>
 
                 <div className="flex flex-col gap-gutter-md">
-                  {tasks.slice(0, 2).map((task, idx) => {
-                    const member = getMember(task.assigneeId);
-                    return (
-                      <div
-                        key={task.id}
-                        className="flex items-center justify-between p-gutter-md rounded-sm bg-light-surface-container-low border border-light-outline-variant gap-gutter-sm"
-                      >
-                        <div className="flex items-center gap-gutter-md min-w-0">
-                          <Avatar
-                            avatarKey={member?.avatarKey ?? 'maungmaung'}
-                            alt={member?.name ?? 'Member'}
-                            className="w-9 h-9"
-                          />
-                          <div className="flex flex-col min-w-0">
-                            <span className="font-label text-label-lg text-light-on-surface truncate">
-                              {task.title}
-                            </span>
-                            <span className="text-label-md text-light-on-surface-variant truncate">
-                              {member?.name} • {task.timeLabel}
-                            </span>
-                          </div>
-                        </div>
-                        <span
-                          className={`px-gutter-sm py-gutter-xs rounded-full font-label text-label-md shrink-0 ${
-                            idx === 0
-                              ? 'bg-success-container text-on-success-container'
-                              : 'bg-warning-container text-on-warning-container'
-                          }`}
+                  {tasks.length === 0 ? (
+                    <p className="text-body-md text-light-on-surface-variant py-gutter-sm">
+                      {t.noTasksHint}
+                    </p>
+                  ) : (
+                    tasks.slice(0, 2).map((task) => {
+                      const member = getMember(task.assigneeId);
+                      return (
+                        <div
+                          key={task.id}
+                          className="flex items-center justify-between p-gutter-md rounded-sm bg-light-surface-container-low border border-light-outline-variant gap-gutter-sm"
                         >
-                          {idx === 0 ? 'Available' : '၆ နာရီနောက်ပိုင်း'}
-                        </span>
-                      </div>
-                    );
-                  })}
+                          <div className="flex items-center gap-gutter-md min-w-0">
+                            <Avatar
+                              avatarKey={member?.avatarKey ?? 'thiri'}
+                              alt={member?.name ?? 'Member'}
+                              className="w-9 h-9"
+                            />
+                            <div className="flex flex-col min-w-0">
+                              <span className="font-label text-label-lg text-light-on-surface truncate">
+                                {task.title}
+                              </span>
+                              <span className="text-label-md text-light-on-surface-variant truncate">
+                                {member?.name ?? 'Member'} • {localizeTimeLabel(task.timeLabel, language)}
+                              </span>
+                            </div>
+                          </div>
+                          <span
+                            className={`px-gutter-sm py-gutter-xs rounded-full font-label text-label-md shrink-0 ${
+                              task.status === 'completed'
+                                ? 'bg-success-container text-on-success-container'
+                                : 'bg-warning-container text-on-warning-container'
+                            }`}
+                          >
+                            {member?.availabilityLabel ?? task.status}
+                          </span>
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
               </div>
             </div>
@@ -543,15 +608,15 @@ export const LandingView: React.FC<LandingViewProps> = ({
           <div className="flex flex-col gap-gutter-2xl">
             <div className="flex flex-col gap-gutter-sm">
               <h2 className="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
-                လူကြိုက်များသော ဟင်းချက်နည်းနှင့် ဆောင်းပါးများ
+                {t.recipesResourcesTitle}
               </h2>
               <p className="text-body-lg text-light-on-surface-variant">
-                နေ့စဉ်မိသားစုထမင်းဝိုင်းအတွက် စိတ်ကူးသစ်များနှင့် အသုံးဝင်သော အိမ်တွင်းဗဟုသုတများ။
+                {t.recipesResourcesSubtitle}
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-xl items-stretch">
-              {featuredRecipe && (
+              {featuredRecipe ? (
                 <article
                   onClick={() => onOpenRecipe(featuredRecipe)}
                   className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden flex flex-col sm:flex-row hover:border-terracotta transition-colors cursor-pointer"
@@ -571,21 +636,44 @@ export const LandingView: React.FC<LandingViewProps> = ({
                         {featuredRecipe.title}
                       </h3>
                       <p className="text-body-md text-light-on-surface-variant">
-                        ကြာချိန် {toMyanmarDigits(featuredRecipe.durationMinutes)} မိနစ် • ခန့်မှန်းကုန်ကျစရိတ်{' '}
-                        {formatMmk(featuredRecipe.estimatedCostMmk)}
+                        {t.durationLabel} {formatDigits(featuredRecipe.durationMinutes, language)}{' '}
+                        {t.minutesUnit} • {t.estCostLabel}{' '}
+                        {formatMmk(featuredRecipe.estimatedCostMmk, language)}
                       </p>
                     </div>
                     <span className="font-label text-label-lg text-light-primary inline-flex items-center gap-gutter-xs">
-                      ချက်ပြုတ်နည်းကြည့်ရန်{' '}
+                      {t.viewRecipeLink}{' '}
                       <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
                         arrow_forward
                       </span>
                     </span>
                   </div>
                 </article>
+              ) : (
+                <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl flex flex-col justify-between gap-gutter-md">
+                  <div className="flex flex-col gap-gutter-xs">
+                    <span className="font-label text-label-md text-light-primary">{t.navRecipes}</span>
+                    <h3 className="font-title text-title-lg text-light-on-surface">
+                      {t.emptyRecipeTitle}
+                    </h3>
+                    <p className="text-body-md text-light-on-surface-variant">
+                      {t.emptyRecipeDesc}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('recipes')}
+                    className="self-start font-label text-label-lg text-light-primary inline-flex items-center gap-gutter-xs cursor-pointer"
+                  >
+                    {t.goToRecipes}
+                    <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
+                      arrow_forward
+                    </span>
+                  </button>
+                </div>
               )}
 
-              {featuredArticle && (
+              {featuredArticle ? (
                 <article
                   onClick={() => onOpenArticle(featuredArticle)}
                   className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden flex flex-col sm:flex-row hover:border-terracotta transition-colors cursor-pointer"
@@ -605,18 +693,42 @@ export const LandingView: React.FC<LandingViewProps> = ({
                         {featuredArticle.title}
                       </h3>
                       <p className="text-body-md text-light-on-surface-variant">
-                        ဖတ်ရှုချိန် {toMyanmarDigits(featuredArticle.readMinutes)} မိနစ် •{' '}
-                        {featuredArticle.authorName} ရေးသားသည်
+                        {t.readTimeLabel} {formatDigits(featuredArticle.readMinutes, language)}{' '}
+                        {t.minutesUnit} • {t.writtenBySuffix} {featuredArticle.authorName}
                       </p>
                     </div>
                     <span className="font-label text-label-lg text-light-secondary inline-flex items-center gap-gutter-xs">
-                      ဆောင်းပါးဖတ်ရန်{' '}
+                      {t.readArticleLink}{' '}
                       <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
                         arrow_forward
                       </span>
                     </span>
                   </div>
                 </article>
+              ) : (
+                <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl flex flex-col justify-between gap-gutter-md">
+                  <div className="flex flex-col gap-gutter-xs">
+                    <span className="font-label text-label-md text-light-secondary">
+                      {t.navResources}
+                    </span>
+                    <h3 className="font-title text-title-lg text-light-on-surface">
+                      {t.emptyArticleTitle}
+                    </h3>
+                    <p className="text-body-md text-light-on-surface-variant">
+                      {t.emptyArticleDesc}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('resources')}
+                    className="self-start font-label text-label-lg text-light-secondary inline-flex items-center gap-gutter-xs cursor-pointer"
+                  >
+                    {t.goToResources}
+                    <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
+                      arrow_forward
+                    </span>
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -627,18 +739,16 @@ export const LandingView: React.FC<LandingViewProps> = ({
           <div className="bg-light-primary-container border border-light-outline-variant rounded-xl p-gutter-2xl md:p-section flex flex-col md:flex-row items-center justify-between gap-gutter-xl">
             <div className="flex flex-col gap-gutter-sm max-w-xl">
               <h2 className="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-primary-container">
-                သင့်မိသားစုအတွက် နွေးထွေးတဲ့ အသိုင်းအဝိုင်းထဲ အခုပဲ ပါဝင်လိုက်ပါ
+                {t.ctaTitle}
               </h2>
-              <p className="text-body-lg text-light-on-primary-container">
-                အခမဲ့ အကောင့်ဖွင့်ပြီး နေ့စဉ်ဆွေးနွေးမှုများနှင့် မိသားစုတာဝန် မျှဝေစီမံခန့်ခွဲမှုများကို စတင်အသုံးပြုနိုင်ပါပြီ။
-              </p>
+              <p className="text-body-lg text-light-on-primary-container">{t.ctaBody}</p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('community')}
               className="inline-flex items-center justify-center gap-gutter-sm px-gutter-2xl py-gutter-lg rounded-sm bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-90 shrink-0 transition-opacity cursor-pointer"
             >
-              အခမဲ့ စတင်အသုံးပြုမယ်
+              {t.ctaButton}
             </button>
           </div>
         </section>

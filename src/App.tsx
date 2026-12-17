@@ -12,23 +12,13 @@ import {
   ProfileModal,
 } from './components/ModalsAndDrawers';
 import { SmartCoordinationView } from './components/SmartCoordinationView';
-import {
-  INITIAL_ARTICLES,
-  INITIAL_EXCHANGES,
-  INITIAL_FAMILY_MEMBERS,
-  INITIAL_FINANCE_ENTRIES,
-  INITIAL_MESSAGES,
-  INITIAL_NOTIFICATIONS,
-  INITIAL_POSTS,
-  INITIAL_RECIPES,
-  INITIAL_SUGGESTIONS,
-  INITIAL_TASKS,
-} from './data/initialData';
+import { CATEGORY_LABELS, TRANSLATIONS, type Language } from './i18n/translations';
 import { api } from './services/api';
 import type {
   AppView,
   ArticleItem,
   AvailabilityStatus,
+  AvatarKey,
   DirectMessage,
   ExchangeRequest,
   FamilyMember,
@@ -42,7 +32,10 @@ import type {
   TaskStatus,
 } from './types';
 
-function usePersistentState<T>(key: string, initialValue: T): [T, React.Dispatch<React.SetStateAction<T>>] {
+function useUiPreference<T>(
+  key: string,
+  initialValue: T
+): [T, React.Dispatch<React.SetStateAction<T>>] {
   const [state, setState] = React.useState<T>(() => {
     try {
       const saved = window.localStorage.getItem(key);
@@ -64,50 +57,30 @@ function usePersistentState<T>(key: string, initialValue: T): [T, React.Dispatch
   return [state, setState];
 }
 
-const CATEGORY_LABELS: Record<Exclude<ForumCategoryId, 'all'>, string> = {
-  cooking: 'Cooking & Food',
-  parenting: 'Parenting & Children',
-  household: 'Household Management',
-  finance: 'Family Finance',
-  wellness: "Women's Wellness",
-  business: 'Home Business',
-};
+type DbStatus = 'loading' | 'ready' | 'not-configured' | 'schema-error';
 
 export default function App() {
-  const [currentView, setCurrentView] = usePersistentState<AppView>('esm_view', 'landing');
-  const [currentUserId, setCurrentUserId] = usePersistentState<string>('esm_user_id', 'thiri');
+  const [language, setLanguage] = useUiPreference<Language>('esm_lang', 'my');
+  const [currentView, setCurrentView] = useUiPreference<AppView>('esm_view', 'landing');
+  const [currentUserId, setCurrentUserId] = useUiPreference<string>('esm_user_id', '');
+  const [followedAuthorIds, setFollowedAuthorIds] = useUiPreference<string[]>('esm_followed', []);
 
-  const [members, setMembers] = usePersistentState<FamilyMember[]>(
-    'esm_members',
-    INITIAL_FAMILY_MEMBERS
-  );
-  const [posts, setPosts] = usePersistentState<ForumPost[]>('esm_posts', INITIAL_POSTS);
-  const [followedAuthorIds, setFollowedAuthorIds] = usePersistentState<string[]>(
-    'esm_followed',
-    ['maymay']
-  );
-  const [tasks, setTasks] = usePersistentState<HouseholdTask[]>('esm_tasks', INITIAL_TASKS);
-  const [suggestions, setSuggestions] = usePersistentState<SmartSuggestion[]>(
-    'esm_suggestions',
-    INITIAL_SUGGESTIONS
-  );
-  const [exchanges, setExchanges] = usePersistentState<ExchangeRequest[]>(
-    'esm_exchanges',
-    INITIAL_EXCHANGES
-  );
-  const [recipes, setRecipes] = usePersistentState<RecipeItem[]>('esm_recipes', INITIAL_RECIPES);
-  const [financeEntries, setFinanceEntries] = usePersistentState<FinanceEntry[]>(
-    'esm_finance',
-    INITIAL_FINANCE_ENTRIES
-  );
-  const [notifications, setNotifications] = usePersistentState<NotificationItem[]>(
-    'esm_notifications',
-    INITIAL_NOTIFICATIONS
-  );
-  const [messages, setMessages] = usePersistentState<DirectMessage[]>(
-    'esm_messages',
-    INITIAL_MESSAGES
-  );
+  const t = TRANSLATIONS[language];
+
+  // Live Supabase state
+  const [members, setMembers] = React.useState<FamilyMember[]>([]);
+  const [posts, setPosts] = React.useState<ForumPost[]>([]);
+  const [tasks, setTasks] = React.useState<HouseholdTask[]>([]);
+  const [suggestions, setSuggestions] = React.useState<SmartSuggestion[]>([]);
+  const [exchanges, setExchanges] = React.useState<ExchangeRequest[]>([]);
+  const [recipes, setRecipes] = React.useState<RecipeItem[]>([]);
+  const [articles, setArticles] = React.useState<ArticleItem[]>([]);
+  const [financeEntries, setFinanceEntries] = React.useState<FinanceEntry[]>([]);
+  const [notifications, setNotifications] = React.useState<NotificationItem[]>([]);
+  const [messages, setMessages] = React.useState<DirectMessage[]>([]);
+
+  const [dbStatus, setDbStatus] = React.useState<DbStatus>('loading');
+  const [dbError, setDbError] = React.useState<string | null>(null);
 
   // Transient UI state
   const [searchQuery, setSearchQuery] = React.useState('');
@@ -125,38 +98,67 @@ export default function App() {
   const [activeInfoTopic, setActiveInfoTopic] = React.useState<string | null>(null);
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
 
-  const [isBackendConnected, setIsBackendConnected] = React.useState(false);
+  const currentUser = React.useMemo(
+    () => members.find((m) => m.id === currentUserId) ?? members[0] ?? null,
+    [members, currentUserId]
+  );
 
-  const currentUser = members.find((m) => m.id === currentUserId) ?? members[0];
   const unreadNotifications = notifications.filter((n) => !n.read).length;
 
   const showToast = React.useCallback((msg: string) => {
     setToastMessage(msg);
   }, []);
 
+  const pushNotification = React.useCallback(
+    (title: string, body: string, targetView: AppView) => {
+      const created: NotificationItem = {
+        id: `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        title,
+        body,
+        timeLabel: language === 'my' ? 'ယခုလေးတင်' : 'Just now',
+        read: false,
+        targetView,
+      };
+      setNotifications((prev) => [created, ...prev]);
+      api.createNotification(created).catch(() => {});
+    },
+    [language]
+  );
+
+  const loadDatabase = React.useCallback(async () => {
+    setDbStatus('loading');
+    setDbError(null);
+    const res = await api.bootstrap();
+    if (!res.configured) {
+      setDbStatus('not-configured');
+      setDbError(res.error ?? null);
+      return;
+    }
+    if (!res.schemaReady || !res.data) {
+      setDbStatus('schema-error');
+      setDbError(res.error ?? null);
+      return;
+    }
+    setDbStatus('ready');
+    setMembers(res.data.members);
+    setPosts(res.data.posts);
+    setTasks(res.data.tasks);
+    setSuggestions(res.data.suggestions);
+    setExchanges(res.data.exchanges);
+    setRecipes(res.data.recipes);
+    setArticles(res.data.articles);
+    setFinanceEntries(res.data.financeEntries);
+    setNotifications(res.data.notifications);
+    setMessages(res.data.messages);
+  }, []);
+
   React.useEffect(() => {
-    let active = true;
-    api.bootstrap().then((res) => {
-      if (!active) return;
-      if (res.configured && res.schemaReady && res.data) {
-        setIsBackendConnected(true);
-        setMembers(res.data.members);
-        setPosts(res.data.posts);
-        setTasks(res.data.tasks);
-        setSuggestions(res.data.suggestions);
-        setExchanges(res.data.exchanges);
-        setRecipes(res.data.recipes);
-        setFinanceEntries(res.data.financeEntries);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [setMembers, setPosts, setTasks, setSuggestions, setExchanges, setRecipes, setFinanceEntries]);
+    void loadDatabase();
+  }, [loadDatabase]);
 
   React.useEffect(() => {
     if (!toastMessage) return;
-    const timer = window.setTimeout(() => setToastMessage(null), 2800);
+    const timer = window.setTimeout(() => setToastMessage(null), 3200);
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
@@ -170,12 +172,67 @@ export default function App() {
     handleNavigate('community');
   };
 
-  const handleOpenComposer = (preset: 'default' | 'photo' | 'poll' | 'anonymous' = 'default') => {
+  const handleOpenComposer = (
+    preset: 'default' | 'photo' | 'poll' | 'anonymous' = 'default'
+  ) => {
     setComposerPreset(preset);
     if (currentView !== 'community') {
       setCurrentView('community');
     }
     setIsComposerOpen(true);
+  };
+
+  // Family Member Handler
+  const handleCreateMember = async (payload: {
+    name: string;
+    roleLabel: string;
+    avatarKey: AvatarKey;
+  }): Promise<boolean> => {
+    const id = `member-${Date.now()}`;
+    const handleBase = payload.name
+      .toLowerCase()
+      .replace(/[^a-z0-9_]/g, '')
+      .slice(0, 20);
+    const handle = `@${handleBase || `member_${id.slice(-4)}`}`;
+
+    const newMember: FamilyMember = {
+      id,
+      name: payload.name,
+      roleLabel: payload.roleLabel,
+      handle,
+      avatarKey: payload.avatarKey,
+      availability: 'available',
+      availabilityLabel: 'Available now',
+      weeklyHours: 0,
+      isRestDay: false,
+    };
+
+    try {
+      await api.createMember({
+        id,
+        name: payload.name,
+        roleLabel: payload.roleLabel,
+        handle,
+        avatarKey: payload.avatarKey,
+      });
+      setMembers((prev) => [...prev, newMember]);
+      setCurrentUserId(id);
+      showToast(
+        language === 'my'
+          ? `${payload.name} ကို မိသားစုဝင်အဖြစ် ထည့်သွင်းပြီးပါပြီ။`
+          : `${payload.name} added to your family profiles.`
+      );
+      return true;
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : language === 'my'
+          ? 'မိသားစုဝင် ထည့်သွင်း၍ မရပါ။'
+          : 'Could not add family member.'
+      );
+      return false;
+    }
   };
 
   // Forum Handlers
@@ -188,9 +245,16 @@ export default function App() {
     setPosts((prev) =>
       prev.map((p) => (p.id === postId ? { ...p, likedByMe: nextLiked, likes: nextLikes } : p))
     );
-    if (isBackendConnected) {
-      api.updatePostLike(postId, nextLikes, nextLiked).catch(() => {});
-    }
+    api.updatePostLike(postId, nextLikes, nextLiked).catch(() => {
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId ? { ...p, likedByMe: target.likedByMe, likes: target.likes } : p
+        )
+      );
+      showToast(
+        language === 'my' ? 'Database တွင် မှတ်တမ်းတင်၍ မရပါ။' : 'Failed to update like.'
+      );
+    });
   };
 
   const handleToggleSave = (postId: string) => {
@@ -201,9 +265,14 @@ export default function App() {
     setPosts((prev) =>
       prev.map((p) => (p.id === postId ? { ...p, savedByMe: nextSaved } : p))
     );
-    if (isBackendConnected) {
-      api.updatePostSave(postId, nextSaved).catch(() => {});
-    }
+    api.updatePostSave(postId, nextSaved).catch(() => {
+      setPosts((prev) =>
+        prev.map((p) => (p.id === postId ? { ...p, savedByMe: target.savedByMe } : p))
+      );
+      showToast(
+        language === 'my' ? 'Database တွင် သိမ်းဆည်း၍ မရပါ။' : 'Failed to update bookmark.'
+      );
+    });
   };
 
   const handleVotePoll = (postId: string, optionId: string) => {
@@ -224,31 +293,64 @@ export default function App() {
       options: updatedOptions,
     };
 
-    setPosts((prev) =>
-      prev.map((p) => (p.id === postId ? { ...p, poll: nextPoll } : p))
-    );
-    if (isBackendConnected) {
-      api.updatePostPoll(postId, nextPoll).catch(() => {});
-    }
+    setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, poll: nextPoll } : p)));
+    api.updatePostPoll(postId, nextPoll).catch(() => {
+      setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, poll: target.poll } : p)));
+      showToast(
+        language === 'my' ? 'မဲပေးမှုကို သိမ်းဆည်း၍ မရပါ။' : 'Could not save poll vote.'
+      );
+    });
   };
 
   const handleAddComment = (postId: string, text: string) => {
+    if (!currentUser) {
+      showToast(
+        language === 'my'
+          ? 'မှတ်ချက်ပေးရန် မိသားစုအကောင့်တစ်ခု ရွေးချယ်ပါ။'
+          : 'Select a family profile to comment.'
+      );
+      setIsProfileOpen(true);
+      return;
+    }
+    const targetPost = posts.find((p) => p.id === postId);
     const newComment = {
       id: `c-${Date.now()}`,
       authorId: currentUser.id,
       authorName: currentUser.name,
       avatarKey: currentUser.avatarKey,
-      timeLabel: 'ယခုလေးတင်',
+      timeLabel: language === 'my' ? 'ယခုလေးတင်' : 'Just now',
       text,
     };
     setPosts((prev) =>
-      prev.map((p) =>
-        p.id === postId ? { ...p, comments: [...p.comments, newComment] } : p
-      )
+      prev.map((p) => (p.id === postId ? { ...p, comments: [...p.comments, newComment] } : p))
     );
-    if (isBackendConnected) {
-      api.addComment(postId, newComment).catch(() => {});
-    }
+    api
+      .addComment(postId, newComment)
+      .then(() => {
+        if (targetPost) {
+          pushNotification(
+            language === 'my' ? 'မှတ်ချက်အသစ်' : 'New Comment',
+            language === 'my'
+              ? `${currentUser.name} မှ "${targetPost.title}" တွင် မှတ်ချက်ပေးခဲ့ပါသည်။`
+              : `${currentUser.name} commented on "${targetPost.title}".`,
+            'community'
+          );
+        }
+      })
+      .catch(() => {
+        setPosts((prev) =>
+          prev.map((p) =>
+            p.id === postId
+              ? { ...p, comments: p.comments.filter((c) => c.id !== newComment.id) }
+              : p
+          )
+        );
+        showToast(
+          language === 'my'
+            ? 'မှတ်ချက်ကို Database တွင် သိမ်းဆည်း၍ မရပါ။'
+            : 'Could not save comment.'
+        );
+      });
   };
 
   const handleCreatePost = (payload: {
@@ -257,26 +359,32 @@ export default function App() {
     body: string;
     isAnonymous: boolean;
     image?: string;
+    tags?: string[];
     pollOptions?: string[];
   }) => {
+    const authorId = currentUser?.id ?? 'anon';
     const newPost: ForumPost = {
       id: `post-${Date.now()}`,
-      authorId: currentUser.id,
-      authorName: payload.isAnonymous ? 'အမည်မဖော်လိုသူ မိသားစုဝင်' : currentUser.name,
-      authorHandle: payload.isAnonymous ? 'Anonymous' : currentUser.handle,
-      avatarKey: payload.isAnonymous ? 'anon' : currentUser.avatarKey,
+      authorId,
+      authorName: payload.isAnonymous
+        ? language === 'my'
+          ? 'အမည်မဖော်လိုသူ မိသားစုဝင်'
+          : 'Anonymous Member'
+        : currentUser?.name ?? (language === 'my' ? 'အိမ်ရှင်မ' : 'Eain Shin Ma'),
+      authorHandle: payload.isAnonymous ? 'Anonymous' : currentUser?.handle ?? '@member',
+      avatarKey: payload.isAnonymous ? 'anon' : currentUser?.avatarKey ?? 'thiri',
       isAnonymous: payload.isAnonymous,
-      timeLabel: 'ယခုလေးတင်',
+      timeLabel: language === 'my' ? 'ယခုလေးတင်' : 'Just now',
       minutesAgo: 0,
       category: payload.category,
-      categoryLabel: CATEGORY_LABELS[payload.category],
+      categoryLabel: CATEGORY_LABELS[payload.category][language],
       title: payload.title,
       body: payload.body,
       image: payload.image,
       imageAlt: payload.title,
-      tags: [],
-      likes: 1,
-      likedByMe: true,
+      tags: payload.tags ?? [],
+      likes: 0,
+      likedByMe: false,
       savedByMe: false,
       comments: [],
       poll:
@@ -291,18 +399,39 @@ export default function App() {
             }
           : undefined,
     };
-    setPosts((prev) => [newPost, ...prev]);
-    if (isBackendConnected) {
-      api.createPost(newPost).catch(() => {});
-    }
+
+    api
+      .createPost(newPost)
+      .then(() => {
+        setPosts((prev) => [newPost, ...prev]);
+      })
+      .catch((err) => {
+        showToast(
+          err instanceof Error
+            ? err.message
+            : language === 'my'
+            ? 'ပို့စ်တင်၍ မရပါ။'
+            : 'Could not publish discussion.'
+        );
+      });
   };
 
   const handleDeletePost = (postId: string) => {
+    const prevPosts = posts;
     setPosts((prev) => prev.filter((p) => p.id !== postId));
-    if (isBackendConnected) {
-      api.deletePost(postId).catch(() => {});
-    }
-    showToast('ပို့စ်ကို ဖျက်သိမ်းပြီးပါပြီ။');
+    api
+      .deletePost(postId)
+      .then(() => {
+        showToast(
+          language === 'my' ? 'ပို့စ်ကို ဖျက်သိမ်းပြီးပါပြီ။' : 'Discussion deleted.'
+        );
+      })
+      .catch(() => {
+        setPosts(prevPosts);
+        showToast(
+          language === 'my' ? 'ပို့စ်ကို ဖျက်သိမ်း၍ မရပါ။' : 'Could not delete discussion.'
+        );
+      });
   };
 
   const handleToggleFollow = (authorId: string) => {
@@ -313,14 +442,22 @@ export default function App() {
 
   // Household & Smart Coordination Handlers
   const handleUpdateTaskStatus = (taskId: string, status: TaskStatus) => {
+    const prevTasks = tasks;
     setTasks((prev) =>
-      prev.map((t) =>
-        t.id === taskId ? { ...t, status, isOverdue: status === 'completed' ? false : t.isOverdue } : t
+      prev.map((task) =>
+        task.id === taskId
+          ? { ...task, status, isOverdue: status === 'completed' ? false : task.isOverdue }
+          : task
       )
     );
-    if (isBackendConnected) {
-      api.updateTaskStatus(taskId, status).catch(() => {});
-    }
+    api.updateTaskStatus(taskId, status).catch(() => {
+      setTasks(prevTasks);
+      showToast(
+        language === 'my'
+          ? 'တာဝန်အခြေအနေ ပြောင်းလဲ၍ မရပါ။'
+          : 'Could not update task status.'
+      );
+    });
   };
 
   const handleCreateTask = (task: Omit<HouseholdTask, 'id'>) => {
@@ -328,18 +465,47 @@ export default function App() {
       ...task,
       id: `task-${Date.now()}`,
     };
-    setTasks((prev) => [created, ...prev]);
-    if (isBackendConnected) {
-      api.createTask(created).catch(() => {});
-    }
-    showToast('တာဝန်အသစ်ကို ထည့်သွင်းပြီးပါပြီ။');
+    const assignee = members.find((m) => m.id === created.assigneeId);
+    api
+      .createTask(created)
+      .then(() => {
+        setTasks((prev) => [created, ...prev]);
+        showToast(
+          language === 'my' ? 'တာဝန်အသစ်ကို ထည့်သွင်းပြီးပါပြီ။' : 'New task added.'
+        );
+        pushNotification(
+          language === 'my' ? 'အိမ်မှုတာဝန်အသစ်' : 'New Household Task',
+          language === 'my'
+            ? `${assignee?.name ?? 'မိသားစုဝင်'} အတွက် "${created.title}" တာဝန် ထည့်သွင်းပြီးပါပြီ။`
+            : `Assigned "${created.title}" to ${assignee?.name ?? 'Member'}.`,
+          'household'
+        );
+      })
+      .catch((err) => {
+        showToast(
+          err instanceof Error
+            ? err.message
+            : language === 'my'
+            ? 'တာဝန်အသစ် ထည့်သွင်း၍ မရပါ။'
+            : 'Could not add task.'
+        );
+      });
   };
 
   const handleDeleteTask = (taskId: string) => {
-    setTasks((prev) => prev.filter((t) => t.id !== taskId));
-    if (isBackendConnected) {
-      api.deleteTask(taskId).catch(() => {});
-    }
+    const prevTasks = tasks;
+    setTasks((prev) => prev.filter((task) => task.id !== taskId));
+    api
+      .deleteTask(taskId)
+      .then(() => {
+        showToast(language === 'my' ? 'တာဝန်ကို ဖျက်သိမ်းပြီးပါပြီ။' : 'Task deleted.');
+      })
+      .catch(() => {
+        setTasks(prevTasks);
+        showToast(
+          language === 'my' ? 'တာဝန်ကို ဖျက်သိမ်း၍ မရပါ။' : 'Could not delete task.'
+        );
+      });
   };
 
   const handleUpdateAvailability = (
@@ -347,6 +513,7 @@ export default function App() {
     status: AvailabilityStatus,
     label: string
   ) => {
+    const prevMembers = members;
     setMembers((prev) =>
       prev.map((m) =>
         m.id === memberId
@@ -354,44 +521,92 @@ export default function App() {
           : m
       )
     );
-    if (isBackendConnected) {
-      api
-        .updateMember(memberId, {
-          availability: status,
-          availabilityLabel: label,
-          isRestDay: status === 'rest',
-        })
-        .catch(() => {});
-    }
-    showToast('သင့်အားလပ်ချိန် အခြေအနေကို ပြောင်းလဲပြီးပါပြီ။');
+    api
+      .updateMember(memberId, {
+        availability: status,
+        availabilityLabel: label,
+        isRestDay: status === 'rest',
+      })
+      .then(() => {
+        showToast(
+          language === 'my'
+            ? 'သင့်အားလပ်ချိန် အခြေအနေကို ပြောင်းလဲပြီးပါပြီ။'
+            : 'Availability status updated.'
+        );
+      })
+      .catch(() => {
+        setMembers(prevMembers);
+        showToast(
+          language === 'my'
+            ? 'အားလပ်ချိန် ပြောင်းလဲ၍ မရပါ။'
+            : 'Could not update availability.'
+        );
+      });
+  };
+
+  const handleCreateSuggestion = (payload: Omit<SmartSuggestion, 'id' | 'status'>) => {
+    const created: SmartSuggestion = {
+      ...payload,
+      id: `sug-${Date.now()}`,
+      status: 'pending',
+    };
+    api
+      .createSuggestion(created)
+      .then(() => {
+        setSuggestions((prev) => [...prev, created]);
+        showToast(
+          language === 'my'
+            ? 'Smart အကြံပြုချက်အသစ် ထည့်သွင်းပြီးပါပြီ။'
+            : 'Smart suggestion created.'
+        );
+      })
+      .catch((err) => {
+        showToast(
+          err instanceof Error
+            ? err.message
+            : language === 'my'
+            ? 'အကြံပြုချက် ဖန်တီး၍ မရပါ။'
+            : 'Could not create suggestion.'
+        );
+      });
   };
 
   const handleAcceptSuggestion = (suggestionId: string, memberId: string) => {
     const target = suggestions.find((s) => s.id === suggestionId);
     if (!target || target.status === 'accepted') return;
 
+    const addedHours = Number((target.durationMinutes / 60).toFixed(1));
+    const targetMember = members.find((m) => m.id === memberId);
+    const nextHours = targetMember
+      ? Number((targetMember.weeklyHours + addedHours).toFixed(1))
+      : undefined;
+
     setSuggestions((prev) =>
       prev.map((s) =>
         s.id === suggestionId ? { ...s, status: 'accepted', recommendedMemberId: memberId } : s
       )
     );
-
-    const addedHours = Number((target.durationMinutes / 60).toFixed(1));
-    const currentMember = members.find((m) => m.id === memberId);
-    const nextHours = currentMember ? Number((currentMember.weeklyHours + addedHours).toFixed(1)) : undefined;
-
-    setMembers((prev) =>
-      prev.map((m) =>
-        m.id === memberId ? { ...m, weeklyHours: Number((m.weeklyHours + addedHours).toFixed(1)) } : m
-      )
-    );
-
-    if (isBackendConnected) {
-      api.updateSuggestion(suggestionId, 'accepted', memberId).catch(() => {});
-      if (nextHours !== undefined) {
-        api.updateMember(memberId, { weeklyHours: nextHours }).catch(() => {});
-      }
+    if (nextHours !== undefined) {
+      setMembers((prev) =>
+        prev.map((m) => (m.id === memberId ? { ...m, weeklyHours: nextHours } : m))
+      );
     }
+
+    api
+      .updateSuggestion(suggestionId, 'accepted', memberId)
+      .then(() => {
+        if (nextHours !== undefined) {
+          return api.updateMember(memberId, { weeklyHours: nextHours });
+        }
+        return undefined;
+      })
+      .catch(() => {
+        showToast(
+          language === 'my'
+            ? 'အကြံပြုချက်ကို သိမ်းဆည်း၍ မရပါ။'
+            : 'Could not update suggestion.'
+        );
+      });
 
     handleCreateTask({
       title: target.taskTitle,
@@ -409,9 +624,48 @@ export default function App() {
     setSuggestions((prev) =>
       prev.map((s) => (s.id === suggestionId ? { ...s, status: 'deferred' } : s))
     );
-    if (isBackendConnected) {
-      api.updateSuggestion(suggestionId, 'deferred').catch(() => {});
-    }
+    api.updateSuggestion(suggestionId, 'deferred').catch(() => {
+      showToast(
+        language === 'my' ? 'အကြံပြုချက်ကို ရွှေ့ဆိုင်း၍ မရပါ။' : 'Could not defer suggestion.'
+      );
+    });
+  };
+
+  const handleCreateExchange = (payload: Omit<ExchangeRequest, 'id' | 'timeAgo' | 'status'>) => {
+    const created: ExchangeRequest = {
+      ...payload,
+      id: `ex-${Date.now()}`,
+      timeAgo: language === 'my' ? 'ယခုလေးတင်' : 'Just now',
+      status: 'pending',
+    };
+    const fromMember = members.find((m) => m.id === created.fromMemberId);
+    const toMember = members.find((m) => m.id === created.toMemberId);
+    api
+      .createExchange(created)
+      .then(() => {
+        setExchanges((prev) => [created, ...prev]);
+        showToast(
+          language === 'my'
+            ? 'တာဝန်လဲလှယ်ရန် တောင်းဆိုမှု ပေးပို့ပြီးပါပြီ။'
+            : 'Task swap request sent.'
+        );
+        pushNotification(
+          language === 'my' ? 'တာဝန်လဲလှယ်ရန် တောင်းဆိုမှု' : 'Task Swap Request',
+          language === 'my'
+            ? `${fromMember?.name ?? 'မိသားစုဝင်'} မှ ${toMember?.name ?? 'မိသားစုဝင်'} ထံ "${created.taskTitle}" လဲလှယ်ရန် တောင်းဆိုထားပါသည်။`
+            : `${fromMember?.name ?? 'Member'} requested ${toMember?.name ?? 'Member'} to swap "${created.taskTitle}".`,
+          'smart'
+        );
+      })
+      .catch((err) => {
+        showToast(
+          err instanceof Error
+            ? err.message
+            : language === 'my'
+            ? 'တောင်းဆိုမှု ပေးပို့၍ မရပါ။'
+            : 'Could not send swap request.'
+        );
+      });
   };
 
   const handleApproveExchange = (exchangeId: string) => {
@@ -425,33 +679,58 @@ export default function App() {
     const toMember = members.find((m) => m.id === ex.toMemberId);
     const fromMember = members.find((m) => m.id === ex.fromMemberId);
     const toHours = toMember ? Number((toMember.weeklyHours + 0.5).toFixed(1)) : undefined;
-    const fromHours = fromMember ? Math.max(0, Number((fromMember.weeklyHours - 0.5).toFixed(1))) : undefined;
+    const fromHours = fromMember
+      ? Math.max(0, Number((fromMember.weeklyHours - 0.5).toFixed(1)))
+      : undefined;
 
     setMembers((prev) =>
       prev.map((m) => {
-        if (m.id === ex.toMemberId) return { ...m, weeklyHours: Number((m.weeklyHours + 0.5).toFixed(1)) };
-        if (m.id === ex.fromMemberId)
-          return { ...m, weeklyHours: Math.max(0, Number((m.weeklyHours - 0.5).toFixed(1))) };
+        if (m.id === ex.toMemberId && toHours !== undefined) return { ...m, weeklyHours: toHours };
+        if (m.id === ex.fromMemberId && fromHours !== undefined)
+          return { ...m, weeklyHours: fromHours };
         return m;
       })
     );
 
-    if (isBackendConnected) {
-      api.updateExchange(exchangeId, { status: 'approved' }).catch(() => {});
-      if (toHours !== undefined) api.updateMember(ex.toMemberId, { weeklyHours: toHours }).catch(() => {});
-      if (fromHours !== undefined) api.updateMember(ex.fromMemberId, { weeklyHours: fromHours }).catch(() => {});
-    }
-    showToast('တာဝန်လဲလှယ်မှုကို အတည်ပြုပြီးပါပြီ။');
+    api
+      .updateExchange(exchangeId, { status: 'approved' })
+      .then(async () => {
+        if (toHours !== undefined) await api.updateMember(ex.toMemberId, { weeklyHours: toHours });
+        if (fromHours !== undefined)
+          await api.updateMember(ex.fromMemberId, { weeklyHours: fromHours });
+        showToast(
+          language === 'my'
+            ? 'တာဝန်လဲလှယ်မှုကို အတည်ပြုပြီးပါပြီ။'
+            : 'Task swap approved.'
+        );
+      })
+      .catch(() => {
+        showToast(
+          language === 'my'
+            ? 'တာဝန်လဲလှယ်မှုကို အတည်ပြု၍ မရပါ။'
+            : 'Could not approve task swap.'
+        );
+      });
   };
 
   const handleAdjustExchangeTime = (exchangeId: string, newTime: string) => {
     setExchanges((prev) =>
       prev.map((e) => (e.id === exchangeId ? { ...e, proposedTime: newTime } : e))
     );
-    if (isBackendConnected) {
-      api.updateExchange(exchangeId, { proposedTime: newTime }).catch(() => {});
-    }
-    showToast('လဲလှယ်မည့်အချိန်ကို ညှိနှိုင်းပြီးပါပြီ။');
+    api
+      .updateExchange(exchangeId, { proposedTime: newTime })
+      .then(() =>
+        showToast(
+          language === 'my'
+            ? 'လဲလှယ်မည့်အချိန်ကို ညှိနှိုင်းပြီးပါပြီ။'
+            : 'Proposed time updated.'
+        )
+      )
+      .catch(() =>
+        showToast(
+          language === 'my' ? 'အချိန်ညှိနှိုင်း၍ မရပါ။' : 'Could not update proposed time.'
+        )
+      );
   };
 
   const handleToggleRestDay = (memberId: string) => {
@@ -473,40 +752,171 @@ export default function App() {
           : m
       )
     );
-    if (isBackendConnected) {
-      api
-        .updateMember(memberId, {
-          isRestDay: nextRest,
-          availability: nextAvailability,
-          availabilityLabel: nextLabel,
-        })
-        .catch(() => {});
-    }
+    api
+      .updateMember(memberId, {
+        isRestDay: nextRest,
+        availability: nextAvailability,
+        availabilityLabel: nextLabel,
+      })
+      .catch(() =>
+        showToast(
+          language === 'my' ? 'Rest Day ပြောင်းလဲ၍ မရပါ။' : 'Could not toggle Rest Day.'
+        )
+      );
+  };
+
+  const handleCreateRecipe = (payload: Omit<RecipeItem, 'id' | 'saved'>) => {
+    const created: RecipeItem = {
+      ...payload,
+      id: `rec-${Date.now()}`,
+      saved: false,
+    };
+    api
+      .createRecipe(created)
+      .then(() => {
+        setRecipes((prev) => [created, ...prev]);
+        showToast(
+          language === 'my' ? 'ဟင်းချက်နည်းအသစ်ကို သိမ်းဆည်းပြီးပါပြီ။' : 'Recipe saved.'
+        );
+      })
+      .catch((err) => {
+        showToast(
+          err instanceof Error
+            ? err.message
+            : language === 'my'
+            ? 'ဟင်းချက်နည်း သိမ်းဆည်း၍ မရပါ။'
+            : 'Could not save recipe.'
+        );
+      });
+  };
+
+  const handleDeleteRecipe = (recipeId: string) => {
+    const prevRecipes = recipes;
+    setRecipes((prev) => prev.filter((r) => r.id !== recipeId));
+    if (activeRecipe?.id === recipeId) setActiveRecipe(null);
+    api
+      .deleteRecipe(recipeId)
+      .then(() => {
+        showToast(
+          language === 'my' ? 'ဟင်းချက်နည်းကို ဖျက်သိမ်းပြီးပါပြီ။' : 'Recipe deleted.'
+        );
+      })
+      .catch(() => {
+        setRecipes(prevRecipes);
+        showToast(
+          language === 'my' ? 'ဟင်းချက်နည်း ဖျက်သိမ်း၍ မရပါ။' : 'Could not delete recipe.'
+        );
+      });
+  };
+
+  const handleCreateArticle = (payload: Omit<ArticleItem, 'id'>) => {
+    const created: ArticleItem = {
+      ...payload,
+      id: `art-${Date.now()}`,
+    };
+    api
+      .createArticle(created)
+      .then(() => {
+        setArticles((prev) => [created, ...prev]);
+        showToast(
+          language === 'my' ? 'ဆောင်းပါးအသစ်ကို သိမ်းဆည်းပြီးပါပြီ။' : 'Article saved.'
+        );
+      })
+      .catch((err) => {
+        showToast(
+          err instanceof Error
+            ? err.message
+            : language === 'my'
+            ? 'ဆောင်းပါး သိမ်းဆည်း၍ မရပါ။'
+            : 'Could not save article.'
+        );
+      });
+  };
+
+  const handleDeleteArticle = (articleId: string) => {
+    const prevArticles = articles;
+    setArticles((prev) => prev.filter((a) => a.id !== articleId));
+    if (activeArticle?.id === articleId) setActiveArticle(null);
+    api
+      .deleteArticle(articleId)
+      .then(() => {
+        showToast(language === 'my' ? 'ဆောင်းပါးကို ဖျက်သိမ်းပြီးပါပြီ။' : 'Article deleted.');
+      })
+      .catch(() => {
+        setArticles(prevArticles);
+        showToast(
+          language === 'my' ? 'ဆောင်းပါး ဖျက်သိမ်း၍ မရပါ။' : 'Could not delete article.'
+        );
+      });
   };
 
   const handleAddShoppingTask = (recipeTitle: string) => {
+    const targetMember = currentUser ?? members[0];
+    if (!targetMember) {
+      showToast(
+        language === 'my'
+          ? 'ဈေးဝယ်စာရင်းထည့်ရန် မိသားစုဝင်တစ်ဦးကို အရင်ထည့်သွင်းပေးပါ။'
+          : 'Add a family member first to create a shopping task.'
+      );
+      setIsProfileOpen(true);
+      return;
+    }
     handleCreateTask({
-      title: `${recipeTitle} — ပါဝင်ပစ္စည်းများ ဝယ်ရန်`,
+      title:
+        language === 'my'
+          ? `${recipeTitle} — ပါဝင်ပစ္စည်းများ ဝယ်ရန်`
+          : `Buy ingredients for ${recipeTitle}`,
       category: 'Shopping',
       priority: 'Medium',
       status: 'pending',
-      timeLabel: 'မနက်ဖြန် မနက်',
+      timeLabel: language === 'my' ? 'မနက်ဖြန် မနက်' : 'Tomorrow morning',
       durationMinutes: 30,
-      assigneeId: 'koaung',
+      assigneeId: targetMember.id,
       dayOfWeek: 'Tue',
     });
   };
 
   return (
     <div className="min-h-screen bg-light-surface text-light-on-surface font-body">
-      {currentView === 'landing' ? (
+      {(dbStatus === 'not-configured' || dbStatus === 'schema-error') && (
+        <div
+          role="alert"
+          className="bg-warning-container text-on-warning-container border-b border-light-outline-variant px-gutter-lg py-gutter-sm"
+        >
+          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
+            <span className="text-label-md">
+              {dbStatus === 'not-configured' ? t.dbNotConfigured : dbError ?? t.dbSchemaError}
+            </span>
+            <button
+              type="button"
+              onClick={() => void loadDatabase()}
+              className="self-start sm:self-auto px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest text-light-on-surface font-label text-label-md shrink-0 cursor-pointer"
+            >
+              {t.retryBtn}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {dbStatus === 'loading' ? (
+        <div className="min-h-screen flex flex-col items-center justify-center gap-gutter-md p-gutter-xl">
+          <div className="w-12 h-12 rounded-sm bg-light-primary flex items-center justify-center text-light-on-primary animate-pulse">
+            <span className="material-symbols-outlined text-headline-md" aria-hidden="true">
+              cottage
+            </span>
+          </div>
+          <p className="font-label text-label-lg text-light-on-surface-variant">{t.loadingDb}</p>
+        </div>
+      ) : currentView === 'landing' ? (
         <LandingView
           posts={posts}
           tasks={tasks}
           members={members}
           recipes={recipes}
-          articles={INITIAL_ARTICLES}
+          articles={articles}
           currentUser={currentUser}
+          language={language}
+          onChangeLanguage={setLanguage}
           onNavigate={handleNavigate}
           onOpenCommunityCategory={handleOpenCommunityCategory}
           onOpenLogin={() => setIsProfileOpen(true)}
@@ -527,11 +937,15 @@ export default function App() {
             onOpenProfile={() => setIsProfileOpen(true)}
             onOpenComposer={() => handleOpenComposer('default')}
             currentUser={currentUser}
+            language={language}
+            onChangeLanguage={setLanguage}
           />
 
           {currentView === 'community' && (
             <CommunityView
+              language={language}
               posts={posts}
+              members={members}
               currentUser={currentUser}
               activeCategory={activeCategory}
               onCategoryChange={setActiveCategory}
@@ -548,12 +962,14 @@ export default function App() {
               onOpenComposer={handleOpenComposer}
               onCloseComposer={() => setIsComposerOpen(false)}
               onCreatePost={handleCreatePost}
+              onOpenProfile={() => setIsProfileOpen(true)}
               onShowToast={showToast}
             />
           )}
 
           {currentView === 'household' && (
             <HouseholdView
+              language={language}
               tasks={tasks}
               members={members}
               searchQuery={searchQuery}
@@ -561,29 +977,37 @@ export default function App() {
               onUpdateTaskStatus={handleUpdateTaskStatus}
               onCreateTask={handleCreateTask}
               onDeleteTask={handleDeleteTask}
+              onOpenProfile={() => setIsProfileOpen(true)}
             />
           )}
 
           {currentView === 'smart' && (
             <SmartCoordinationView
+              language={language}
               members={members}
               currentUser={currentUser}
               suggestions={suggestions}
               exchanges={exchanges}
               onNavigate={handleNavigate}
               onUpdateAvailability={handleUpdateAvailability}
+              onCreateSuggestion={handleCreateSuggestion}
               onAcceptSuggestion={handleAcceptSuggestion}
               onDeferSuggestion={handleDeferSuggestion}
+              onCreateExchange={handleCreateExchange}
               onApproveExchange={handleApproveExchange}
               onAdjustExchangeTime={handleAdjustExchangeTime}
               onToggleRestDay={handleToggleRestDay}
+              onOpenProfile={() => setIsProfileOpen(true)}
             />
           )}
 
           {currentView === 'recipes' && (
             <RecipesView
+              language={language}
               recipes={recipes}
               searchQuery={searchQuery}
+              onCreateRecipe={handleCreateRecipe}
+              onDeleteRecipe={handleDeleteRecipe}
               onToggleSaveRecipe={(id) => {
                 const target = recipes.find((r) => r.id === id);
                 if (!target) return;
@@ -591,9 +1015,16 @@ export default function App() {
                 setRecipes((prev) =>
                   prev.map((r) => (r.id === id ? { ...r, saved: nextSaved } : r))
                 );
-                if (isBackendConnected) {
-                  api.updateRecipeSave(id, nextSaved).catch(() => {});
-                }
+                api.updateRecipeSave(id, nextSaved).catch(() => {
+                  setRecipes((prev) =>
+                    prev.map((r) => (r.id === id ? { ...r, saved: target.saved } : r))
+                  );
+                  showToast(
+                    language === 'my'
+                      ? 'ဟင်းချက်နည်း သိမ်းဆည်း၍ မရပါ။'
+                      : 'Could not save recipe.'
+                  );
+                });
               }}
               onOpenRecipe={(r) => setActiveRecipe(r)}
               onAddShoppingTask={handleAddShoppingTask}
@@ -602,26 +1033,52 @@ export default function App() {
 
           {currentView === 'finance' && (
             <FinanceView
+              language={language}
               entries={financeEntries}
               onAddEntry={(entry) => {
                 const created: FinanceEntry = { ...entry, id: `fin-${Date.now()}` };
-                setFinanceEntries((prev) => [created, ...prev]);
-                if (isBackendConnected) {
-                  api.createFinanceEntry(created).catch(() => {});
-                }
+                api
+                  .createFinanceEntry(created)
+                  .then(() => {
+                    setFinanceEntries((prev) => [created, ...prev]);
+                    showToast(
+                      language === 'my'
+                        ? 'ငွေစာရင်းမှတ်တမ်း ထည့်သွင်းပြီးပါပြီ။'
+                        : 'Finance entry saved.'
+                    );
+                  })
+                  .catch((err) => {
+                    showToast(
+                      err instanceof Error
+                        ? err.message
+                        : language === 'my'
+                        ? 'ငွေစာရင်း သိမ်းဆည်း၍ မရပါ။'
+                        : 'Could not save finance entry.'
+                    );
+                  });
               }}
               onDeleteEntry={(id) => {
-                setFinanceEntries((prev) => prev.filter((e) => e.id !== id));
-                if (isBackendConnected) {
-                  api.deleteFinanceEntry(id).catch(() => {});
-                }
+                const prev = financeEntries;
+                setFinanceEntries((list) => list.filter((e) => e.id !== id));
+                api.deleteFinanceEntry(id).catch(() => {
+                  setFinanceEntries(prev);
+                  showToast(
+                    language === 'my'
+                      ? 'ငွေစာရင်း ဖျက်သိမ်း၍ မရပါ။'
+                      : 'Could not delete finance entry.'
+                  );
+                });
               }}
             />
           )}
 
           {currentView === 'resources' && (
             <ResourcesView
-              articles={INITIAL_ARTICLES}
+              language={language}
+              articles={articles}
+              searchQuery={searchQuery}
+              onCreateArticle={handleCreateArticle}
+              onDeleteArticle={handleDeleteArticle}
               onOpenArticle={(a) => setActiveArticle(a)}
             />
           )}
@@ -632,6 +1089,7 @@ export default function App() {
             onOpenNotifications={() => setIsNotificationsOpen(true)}
             onOpenProfile={() => setIsProfileOpen(true)}
             unreadNotifications={unreadNotifications}
+            language={language}
           />
         </>
       )}
@@ -641,24 +1099,33 @@ export default function App() {
         open={isProfileOpen}
         members={members}
         currentUser={currentUser}
+        language={language}
         onSelectUser={(id) => {
           setCurrentUserId(id);
           const next = members.find((m) => m.id === id);
-          if (next) showToast(`${next.name} အဖြစ် အကောင့်ပြောင်းလဲပြီးပါပြီ။`);
+          if (next) {
+            showToast(
+              language === 'my'
+                ? `${next.name} အဖြစ် အကောင့်ပြောင်းလဲပြီးပါပြီ။`
+                : `Switched profile to ${next.name}.`
+            );
+          }
         }}
+        onCreateMember={handleCreateMember}
         onClose={() => setIsProfileOpen(false)}
       />
 
       <NotificationsModal
         open={isNotificationsOpen}
         notifications={notifications}
-        onMarkAllRead={() =>
-          setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
-        }
+        language={language}
+        onMarkAllRead={() => {
+          setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+          api.markAllNotificationsRead().catch(() => {});
+        }}
         onSelectNotification={(targetView, id) => {
-          setNotifications((prev) =>
-            prev.map((n) => (n.id === id ? { ...n, read: true } : n))
-          );
+          setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+          api.markNotificationRead(id).catch(() => {});
           setIsNotificationsOpen(false);
           handleNavigate(targetView);
         }}
@@ -667,20 +1134,38 @@ export default function App() {
 
       <MessagesModal
         open={isMessagesOpen}
+        currentUser={currentUser}
         messages={messages}
-        onSendMessage={(text) =>
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: `msg-${Date.now()}`,
+        language={language}
+        onOpenProfile={() => setIsProfileOpen(true)}
+        onSendMessage={(text) => {
+          if (!currentUser) return;
+          const created: DirectMessage = {
+            id: `msg-${Date.now()}`,
+            senderId: currentUser.id,
+            senderName: currentUser.name,
+            avatarKey: currentUser.avatarKey,
+            text,
+            timeLabel: language === 'my' ? 'ယခုလေးတင်' : 'Just now',
+            isMe: true,
+          };
+          api
+            .createMessage({
+              id: created.id,
+              senderId: currentUser.id,
               senderName: currentUser.name,
               avatarKey: currentUser.avatarKey,
               text,
-              timeLabel: 'ယခုလေးတင်',
-              isMe: true,
-            },
-          ])
-        }
+            })
+            .then(() => {
+              setMessages((prev) => [...prev, created]);
+            })
+            .catch(() => {
+              showToast(
+                language === 'my' ? 'စာတိုပေးပို့၍ မရပါ။' : 'Could not send message.'
+              );
+            });
+        }}
         onClose={() => setIsMessagesOpen(false)}
       />
 
@@ -688,6 +1173,7 @@ export default function App() {
         recipe={activeRecipe}
         article={activeArticle}
         infoTopic={activeInfoTopic}
+        language={language}
         onClose={() => {
           setActiveRecipe(null);
           setActiveArticle(null);

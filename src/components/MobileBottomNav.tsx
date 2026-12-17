@@ -1,4 +1,5 @@
 import React from 'react';
+import { TRANSLATIONS, type Language } from '../i18n/translations';
 import type { AppView } from '../types';
 
 interface MobileBottomNavProps {
@@ -7,6 +8,7 @@ interface MobileBottomNavProps {
   onOpenNotifications: () => void;
   onOpenProfile: () => void;
   unreadNotifications: number;
+  language: Language;
 }
 
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
@@ -15,7 +17,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   onOpenNotifications,
   onOpenProfile,
   unreadNotifications,
+  language,
 }) => {
+  const t = TRANSLATIONS[language];
   const isHousehold = currentView === 'household' || currentView === 'smart';
 
   return (
@@ -33,7 +37,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         <span className="material-symbols-outlined text-title-md" aria-hidden="true">
           home
         </span>
-        <span className="text-label-sm">Home</span>
+        <span className="text-label-sm truncate max-w-full px-1">{t.navHome}</span>
       </button>
 
       <button
@@ -46,7 +50,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         <span className="material-symbols-outlined text-title-md" aria-hidden="true">
           forum
         </span>
-        <span className="text-label-sm">Community</span>
+        <span className="text-label-sm truncate max-w-full px-1">{t.navCommunity}</span>
       </button>
 
       <button
@@ -59,7 +63,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         <span className="material-symbols-outlined text-title-md" aria-hidden="true">
           checklist
         </span>
-        <span className="text-label-sm">Household</span>
+        <span className="text-label-sm truncate max-w-full px-1">{t.navHousehold}</span>
       </button>
 
       <button
@@ -73,7 +77,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         {unreadNotifications > 0 && (
           <span className="absolute top-1 right-4 w-2 h-2 rounded-full bg-light-primary" />
         )}
-        <span className="text-label-sm">Alerts</span>
+        <span className="text-label-sm truncate max-w-full px-1">{t.navAlerts}</span>
       </button>
 
       <button
@@ -84,7 +88,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         <span className="material-symbols-outlined text-title-md" aria-hidden="true">
           person
         </span>
-        <span className="text-label-sm">Profile</span>
+        <span className="text-label-sm truncate max-w-full px-1">{t.navProfile}</span>
       </button>
     </nav>
   );

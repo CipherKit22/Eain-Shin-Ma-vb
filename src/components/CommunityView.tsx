@@ -1,5 +1,12 @@
 import React from 'react';
-import { IMAGES } from '../data/initialData';
+import { IMAGES } from '../data/images';
+import {
+  CATEGORY_LABELS,
+  TRANSLATIONS,
+  formatDigits,
+  localizeTimeLabel,
+  type Language,
+} from '../i18n/translations';
 import type {
   FamilyMember,
   ForumCategoryId,
@@ -7,12 +14,13 @@ import type {
   ForumPost,
   ForumSortTab,
 } from '../types';
-import { toMyanmarDigits } from '../utils/myanmar';
 import { Avatar, ResilientImage } from './Avatar';
 
 interface CommunityViewProps {
+  language: Language;
   posts: ForumPost[];
-  currentUser: FamilyMember;
+  members: FamilyMember[];
+  currentUser: FamilyMember | null;
   activeCategory: ForumCategoryId;
   onCategoryChange: (cat: ForumCategoryId) => void;
   searchQuery: string;
@@ -33,96 +41,79 @@ interface CommunityViewProps {
     body: string;
     isAnonymous: boolean;
     image?: string;
+    tags?: string[];
     pollOptions?: string[];
   }) => void;
+  onOpenProfile: () => void;
   onShowToast: (msg: string) => void;
 }
 
-const FEED_TABS: { id: ForumFeedTab; icon: string; label: string }[] = [
-  { id: 'home', icon: 'home', label: 'Community Home' },
-  { id: 'my-feed', icon: 'dynamic_feed', label: 'My Feed' },
-  { id: 'following', icon: 'group', label: 'Following' },
-  { id: 'saved', icon: 'bookmark', label: 'Saved Posts' },
-  { id: 'my-discussions', icon: 'forum', label: 'My Discussions' },
-];
-
-const CATEGORIES: {
+const CATEGORIES_META: {
   id: ForumCategoryId;
   icon: string;
   iconClass: string;
-  label: string;
   badgeClass: string;
 }[] = [
   {
     id: 'all',
     icon: 'apps',
     iconClass: 'text-light-primary',
-    label: 'အားလုံး',
     badgeClass: 'bg-light-surface-container text-light-on-surface',
   },
   {
     id: 'cooking',
     icon: 'skillet',
     iconClass: 'text-light-primary',
-    label: 'Cooking & Food',
     badgeClass: 'bg-light-primary-container text-light-on-primary-container',
   },
   {
     id: 'parenting',
     icon: 'child_care',
     iconClass: 'text-light-secondary',
-    label: 'Parenting & Children',
     badgeClass: 'bg-light-secondary-container text-light-on-secondary-container',
   },
   {
     id: 'household',
     icon: 'home_work',
     iconClass: 'text-light-primary',
-    label: 'Household Management',
     badgeClass: 'bg-light-secondary-container text-light-on-secondary-container',
   },
   {
     id: 'finance',
     icon: 'savings',
     iconClass: 'text-warning',
-    label: 'Family Finance',
     badgeClass: 'bg-light-surface-container text-light-on-surface',
   },
   {
     id: 'wellness',
     icon: 'spa',
     iconClass: 'text-success',
-    label: "Women's Wellness",
     badgeClass: 'bg-success-container text-on-success-container',
   },
   {
     id: 'business',
     icon: 'storefront',
     iconClass: 'text-information',
-    label: 'Home Business',
     badgeClass: 'bg-info-container text-on-info-container',
   },
 ];
 
-const TRENDING_TAGS = ['#ညစာဟင်းလျာ', '#မိသားစုတာဝန်', '#စုဆောင်းငွေ', '#ကလေးအာဟာရ'];
-
-const ACTIVE_MEMBERS = [
-  {
-    id: 'maymay',
-    name: 'မေမေတစ်ယောက်',
-    subtitle: 'ဟင်းချက်နည်း မျှဝေသူ',
-    avatarKey: 'maymay' as const,
-  },
-  {
-    id: 'koaung',
-    name: 'ကိုအောင်',
-    subtitle: 'အိမ်မှုကိစ္စ ကူညီသူ',
-    avatarKey: 'koaung' as const,
-  },
-];
+function isValidHttpsOrAssetUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/src/assets/')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 
 export const CommunityView: React.FC<CommunityViewProps> = ({
+  language,
   posts,
+  members,
   currentUser,
   activeCategory,
   onCategoryChange,
@@ -139,8 +130,11 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   onOpenComposer,
   onCloseComposer,
   onCreatePost,
+  onOpenProfile,
   onShowToast,
 }) => {
+  const t = TRANSLATIONS[language];
+
   const [feedTab, setFeedTab] = React.useState<ForumFeedTab>('home');
   const [sortTab, setSortTab] = React.useState<ForumSortTab>('popular');
   const [activeTag, setActiveTag] = React.useState<string | null>(null);
@@ -152,9 +146,11 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const [newCategory, setNewCategory] = React.useState<Exclude<ForumCategoryId, 'all'>>('cooking');
   const [newTitle, setNewTitle] = React.useState('');
   const [newBody, setNewBody] = React.useState('');
+  const [newTagsInput, setNewTagsInput] = React.useState('');
   const [isAnonymous, setIsAnonymous] = React.useState(false);
   const [includePhoto, setIncludePhoto] = React.useState(false);
-  const [selectedPhoto, setSelectedPhoto] = React.useState(IMAGES.chickenCurry);
+  const [selectedPhoto, setSelectedPhoto] = React.useState<string>(IMAGES.chickenCurry);
+  const [customPhotoUrl, setCustomPhotoUrl] = React.useState('');
   const [includePoll, setIncludePoll] = React.useState(false);
   const [pollOpt1, setPollOpt1] = React.useState('');
   const [pollOpt2, setPollOpt2] = React.useState('');
@@ -169,6 +165,34 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     }
   }, [isComposerOpen, composerPreset]);
 
+  const feedTabs: { id: ForumFeedTab; icon: string; label: string }[] = [
+    { id: 'home', icon: 'home', label: t.feedHome },
+    { id: 'my-feed', icon: 'dynamic_feed', label: t.feedMyFeed },
+    { id: 'following', icon: 'group', label: t.feedFollowing },
+    { id: 'saved', icon: 'bookmark', label: t.feedSaved },
+    { id: 'my-discussions', icon: 'forum', label: t.feedMyDiscussions },
+  ];
+
+  const getCategoryLabel = (id: ForumCategoryId) =>
+    id === 'all' ? t.allLabel : CATEGORY_LABELS[id][language];
+
+  const trendingTags = React.useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const post of posts) {
+      for (const tag of post.tags) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([tag]) => tag);
+  }, [posts]);
+
+  const activeMembers = React.useMemo(() => {
+    return members.filter((m) => m.id !== currentUser?.id);
+  }, [members, currentUser]);
+
   const filteredPosts = React.useMemo(() => {
     let list = [...posts];
 
@@ -177,12 +201,12 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     } else if (feedTab === 'saved') {
       list = list.filter((p) => p.savedByMe);
     } else if (feedTab === 'my-discussions') {
-      list = list.filter((p) => p.authorId === currentUser.id);
+      list = currentUser ? list.filter((p) => p.authorId === currentUser.id) : [];
     } else if (feedTab === 'my-feed') {
       list = list.filter(
         (p) =>
           followedAuthorIds.includes(p.authorId) ||
-          p.authorId === currentUser.id ||
+          (currentUser && p.authorId === currentUser.id) ||
           p.category === 'cooking' ||
           p.category === 'household'
       );
@@ -203,7 +227,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           p.title.toLowerCase().includes(q) ||
           p.body.toLowerCase().includes(q) ||
           p.authorName.toLowerCase().includes(q) ||
-          p.categoryLabel.toLowerCase().includes(q)
+          p.categoryLabel.toLowerCase().includes(q) ||
+          p.tags.some((tag) => tag.toLowerCase().includes(q))
       );
     }
 
@@ -216,12 +241,53 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     }
 
     return list;
-  }, [posts, feedTab, activeCategory, activeTag, searchQuery, sortTab, followedAuthorIds, currentUser.id]);
+  }, [posts, feedTab, activeCategory, activeTag, searchQuery, sortTab, followedAuthorIds, currentUser]);
+
+  const handleCopyPostLink = (postId: string) => {
+    const shareUrl = `${window.location.origin}${window.location.pathname}#${postId}`;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(shareUrl).catch(() => {});
+    }
+    onShowToast(
+      language === 'my' ? 'ဆွေးနွေးမှုလင့်ခ်ကို ကူးယူပြီးပါပြီ။' : 'Discussion link copied to clipboard.'
+    );
+  };
 
   const handlePublish = () => {
-    if (!newTitle.trim() || !newBody.trim()) {
-      setFormError('ခေါင်းစဉ်နှင့် အကြောင်းအရာကို ဖြည့်စွက်ပေးပါ။');
+    if (!currentUser && !isAnonymous) {
+      setFormError(
+        language === 'my'
+          ? 'မိသားစုအကောင့်တစ်ခု ရွေးချယ်ပါ သို့မဟုတ် "အမည်မဖော်ဘဲ တင်မည်" ကို ရွေးပါ။'
+          : 'Select a family profile or enable "Post Anonymously".'
+      );
       return;
+    }
+
+    if (!newTitle.trim() || !newBody.trim()) {
+      setFormError(
+        language === 'my'
+          ? 'ခေါင်းစဉ်နှင့် အကြောင်းအရာကို ဖြည့်စွက်ပေးပါ။'
+          : 'Please enter both a discussion title and details.'
+      );
+      return;
+    }
+
+    let finalPhoto: string | undefined;
+    if (includePhoto) {
+      const trimmedUrl = customPhotoUrl.trim();
+      if (trimmedUrl) {
+        if (!isValidHttpsOrAssetUrl(trimmedUrl)) {
+          setFormError(
+            language === 'my'
+              ? 'ဓာတ်ပုံ URL သည် https:// ဖြင့် စတင်ရပါမည်။'
+              : 'Custom image URL must start with https://'
+          );
+          return;
+        }
+        finalPhoto = trimmedUrl;
+      } else {
+        finalPhoto = selectedPhoto;
+      }
     }
 
     const validPollOpts = includePoll
@@ -229,32 +295,50 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       : undefined;
 
     if (includePoll && (!validPollOpts || validPollOpts.length < 2)) {
-      setFormError('မဲခွဲမေးခွန်းအတွက် ရွေးချယ်စရာ အနည်းဆုံး ၂ ခု ထည့်သွင်းပေးပါ။');
+      setFormError(
+        language === 'my'
+          ? 'မဲခွဲမေးခွန်းအတွက် ရွေးချယ်စရာ အနည်းဆုံး ၂ ခု ထည့်သွင်းပေးပါ။'
+          : 'Please provide at least 2 poll options.'
+      );
       return;
     }
+
+    const parsedTags = newTagsInput
+      .split(/[\s,]+/)
+      .map((tag) => tag.trim())
+      .filter(Boolean)
+      .map((tag) => (tag.startsWith('#') ? tag : `#${tag}`))
+      .slice(0, 6);
 
     onCreatePost({
       category: newCategory,
       title: newTitle.trim(),
       body: newBody.trim(),
       isAnonymous,
-      image: includePhoto ? selectedPhoto : undefined,
+      image: finalPhoto,
+      tags: parsedTags,
       pollOptions: validPollOpts,
     });
 
     setNewTitle('');
     setNewBody('');
+    setNewTagsInput('');
+    setCustomPhotoUrl('');
     setIsAnonymous(false);
     setIncludePhoto(false);
     setIncludePoll(false);
     setPollOpt1('');
     setPollOpt2('');
     onCloseComposer();
-    onShowToast('ဆွေးနွေးမှုအသစ်ကို အောင်မြင်စွာ တင်ပြီးပါပြီ။');
+    onShowToast(
+      language === 'my'
+        ? 'ဆွေးနွေးမှုအသစ်ကို အောင်မြင်စွာ တင်ပြီးပါပြီ။'
+        : 'New discussion published.'
+    );
   };
 
   const getCategoryBadgeClass = (catId: ForumCategoryId) =>
-    CATEGORIES.find((c) => c.id === catId)?.badgeClass ??
+    CATEGORIES_META.find((c) => c.id === catId)?.badgeClass ??
     'bg-light-surface-container text-light-on-surface';
 
   return (
@@ -265,7 +349,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           aria-label="Community feeds"
           className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-xs"
         >
-          {FEED_TABS.map((tab) => {
+          {feedTabs.map((tab) => {
             const active = feedTab === tab.id;
             return (
               <button
@@ -288,10 +372,14 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         </nav>
 
         <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
-          <h2 className="font-title text-title-md text-light-on-surface">ကဏ္ဍများ (Categories)</h2>
+          <h2 className="font-title text-title-md text-light-on-surface">{t.categoriesHeading}</h2>
           <div className="flex flex-col gap-gutter-xs">
-            {CATEGORIES.map((cat) => {
+            {CATEGORIES_META.map((cat) => {
               const active = activeCategory === cat.id;
+              const catCount =
+                cat.id === 'all'
+                  ? posts.length
+                  : posts.filter((p) => p.category === cat.id).length;
               return (
                 <button
                   key={cat.id}
@@ -310,13 +398,11 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     >
                       {cat.icon}
                     </span>
-                    <span>{cat.label}</span>
+                    <span>{getCategoryLabel(cat.id)}</span>
                   </span>
-                  {cat.id === 'all' && (
-                    <span className="text-label-md text-light-on-surface-variant tabular-nums">
-                      {toMyanmarDigits(4250 + posts.length - 4)}
-                    </span>
-                  )}
+                  <span className="text-label-md text-light-on-surface-variant tabular-nums">
+                    {formatDigits(catCount, language)}
+                  </span>
                 </button>
               );
             })}
@@ -326,9 +412,27 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
       {/* Center Main Discussion Feed */}
       <main className="lg:col-span-6 flex flex-col gap-gutter-lg">
+        {/* Mobile Feed Tabs Strip */}
+        <div className="flex lg:hidden items-center gap-gutter-sm overflow-x-auto pb-gutter-xs">
+          {feedTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setFeedTab(tab.id)}
+              className={`px-gutter-md py-gutter-xs rounded-sm font-label text-label-md whitespace-nowrap shrink-0 border cursor-pointer ${
+                feedTab === tab.id
+                  ? 'bg-light-secondary-container text-light-on-secondary-container border-light-secondary'
+                  : 'bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
         {/* Mobile Category Strip */}
         <div className="flex lg:hidden items-center gap-gutter-sm overflow-x-auto pb-gutter-xs">
-          {CATEGORIES.map((cat) => (
+          {CATEGORIES_META.map((cat) => (
             <button
               key={cat.id}
               type="button"
@@ -339,7 +443,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   : 'bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant'
               }`}
             >
-              {cat.label}
+              {getCategoryLabel(cat.id)}
             </button>
           ))}
         </div>
@@ -347,17 +451,21 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         {/* Quick Post Composer Trigger Card */}
         <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
           <div className="flex items-center gap-gutter-md">
-            <Avatar avatarKey={currentUser.avatarKey} alt={currentUser.name} className="w-10 h-10" />
+            <Avatar
+              avatarKey={currentUser?.avatarKey ?? 'anon'}
+              alt={currentUser?.name ?? 'Guest'}
+              className="w-10 h-10"
+            />
             <button
               type="button"
               onClick={() => onOpenComposer('default')}
               className="flex-1 text-left px-gutter-lg py-gutter-sm rounded-full bg-light-surface-container border border-light-outline-variant text-body-md text-light-on-surface-variant hover:bg-light-surface-container-high transition-colors cursor-pointer"
             >
-              ဒီနေ့ ဘာတွေ မျှဝေချင်ပါသလဲ၊ မေးမြန်းချင်ပါသလဲ...
+              {t.composerTriggerPlaceholder}
             </button>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
-            <div className="flex items-center gap-gutter-md">
+            <div className="flex flex-wrap items-center gap-gutter-md">
               <button
                 type="button"
                 onClick={() => onOpenComposer('photo')}
@@ -369,7 +477,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 >
                   image
                 </span>
-                <span>ဓာတ်ပုံ</span>
+                <span>{t.photoBtn}</span>
               </button>
               <button
                 type="button"
@@ -382,7 +490,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 >
                   poll
                 </span>
-                <span>မဲခွဲမေးခွန်း</span>
+                <span>{t.pollBtn}</span>
               </button>
               <button
                 type="button"
@@ -395,7 +503,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 >
                   visibility_off
                 </span>
-                <span>အမည်မဖော်ဘဲမေးရန်</span>
+                <span>{t.anonBtn}</span>
               </button>
             </div>
           </div>
@@ -405,25 +513,29 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         {activeTag && (
           <div className="flex items-center justify-between px-gutter-lg py-gutter-sm rounded-sm bg-light-secondary-container text-light-on-secondary-container">
             <span className="font-label text-label-md">
-              ခေါင်းစဉ်ဖြင့် စစ်ထုတ်ထားသည်: <strong>{activeTag}</strong>
+              {t.filteredByTag} <strong>{activeTag}</strong>
             </span>
             <button
               type="button"
               onClick={() => setActiveTag(null)}
               className="font-label text-label-md underline cursor-pointer"
             >
-              အားလုံးပြန်ပြမယ်
+              {t.showAllBtn}
             </button>
           </div>
         )}
 
         {/* Horizontal Sort Tabs */}
         <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md px-gutter-lg pt-gutter-md">
-          <div role="tablist" aria-label="Sort discussions" className="flex items-center gap-gutter-xl overflow-x-auto">
+          <div
+            role="tablist"
+            aria-label="Sort discussions"
+            className="flex items-center gap-gutter-xl overflow-x-auto"
+          >
             {[
-              { id: 'popular' as const, label: 'လူကြိုက်များသော' },
-              { id: 'latest' as const, label: 'နောက်ဆုံးတင်ထားသော' },
-              { id: 'unanswered' as const, label: 'မဖြေရသေးသော မေးခွန်းများ' },
+              { id: 'popular' as const, label: t.sortPopular },
+              { id: 'latest' as const, label: t.sortLatest },
+              { id: 'unanswered' as const, label: t.sortUnanswered },
             ].map((tab) => {
               const selected = sortTab === tab.id;
               return (
@@ -452,12 +564,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             <span className="material-symbols-outlined text-headline-lg text-light-on-surface-variant">
               forum
             </span>
-            <h3 className="font-title text-title-lg text-light-on-surface">
-              ရွေးချယ်ထားသော ကဏ္ဍတွင် ဆွေးနွေးမှု မရှိသေးပါ
-            </h3>
-            <p className="text-body-md text-light-on-surface-variant">
-              စစ်ထုတ်မှုများကို ပြန်လည်ဖယ်ရှားကြည့်ပါ သို့မဟုတ် ဆွေးနွေးမှုအသစ် စတင်လိုက်ပါ။
-            </p>
+            <h3 className="font-title text-title-lg text-light-on-surface">{t.emptyPostsTitle}</h3>
+            <p className="text-body-md text-light-on-surface-variant">{t.emptyPostsDesc}</p>
             <div className="flex items-center gap-gutter-md">
               <button
                 type="button"
@@ -469,14 +577,14 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 }}
                 className="px-gutter-lg py-gutter-sm rounded-sm border border-light-outline-variant text-light-on-surface font-label text-label-md cursor-pointer"
               >
-                အားလုံးပြန်ကြည့်မယ်
+                {t.resetFiltersBtn}
               </button>
               <button
                 type="button"
                 onClick={() => onOpenComposer('default')}
                 className="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
               >
-                ပို့စ်အသစ်တင်မယ်
+                {t.createFirstPost}
               </button>
             </div>
           </div>
@@ -486,6 +594,11 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         {filteredPosts.map((post) => {
           const commentsOpen = Boolean(expandedComments[post.id]);
           const commentDraft = commentDrafts[post.id] ?? '';
+          const canFollowAuthor =
+            !post.isAnonymous &&
+            post.authorId !== 'anon' &&
+            post.authorId !== currentUser?.id;
+          const isFollowingAuthor = followedAuthorIds.includes(post.authorId);
 
           return (
             <article
@@ -515,7 +628,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       )}
                     </div>
                     <span className="text-label-md text-light-on-surface-variant">
-                      {post.timeLabel}
+                      {localizeTimeLabel(post.timeLabel, language)}
                     </span>
                   </div>
                 </div>
@@ -526,7 +639,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       post.category
                     )}`}
                   >
-                    {post.categoryLabel}
+                    {CATEGORY_LABELS[post.category]?.[language] ?? post.categoryLabel}
                   </span>
                   <button
                     type="button"
@@ -541,7 +654,19 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     </span>
                   </button>
                   {openMenuPostId === post.id && (
-                    <div className="absolute right-0 top-9 z-20 w-44 bg-light-surface-container-lowest border border-light-outline-variant rounded-sm shadow-md py-1 flex flex-col">
+                    <div className="absolute right-0 top-9 z-20 w-48 bg-light-surface-container-lowest border border-light-outline-variant rounded-sm shadow-md py-1 flex flex-col">
+                      {canFollowAuthor && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onToggleFollow(post.authorId);
+                            setOpenMenuPostId(null);
+                          }}
+                          className="px-gutter-md py-gutter-sm text-left text-label-md text-light-on-surface hover:bg-light-surface-container cursor-pointer"
+                        >
+                          {isFollowingAuthor ? `${t.following} (${post.authorName})` : `${t.follow} ${post.authorName}`}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -550,19 +675,19 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                         }}
                         className="px-gutter-md py-gutter-sm text-left text-label-md text-light-on-surface hover:bg-light-surface-container cursor-pointer"
                       >
-                        {post.savedByMe ? 'သိမ်းဆည်းမှုမှ ဖယ်ရှားမည်' : 'ပို့စ်ကို သိမ်းဆည်းမည်'}
+                        {post.savedByMe ? t.unsavePost : t.savePost}
                       </button>
                       <button
                         type="button"
                         onClick={() => {
-                          onShowToast('လင့်ခ်ကို ကူးယူပြီးပါပြီ။');
+                          handleCopyPostLink(post.id);
                           setOpenMenuPostId(null);
                         }}
                         className="px-gutter-md py-gutter-sm text-left text-label-md text-light-on-surface hover:bg-light-surface-container cursor-pointer"
                       >
-                        လင့်ခ်ကူးယူမည်
+                        {t.copyLink}
                       </button>
-                      {post.authorId === currentUser.id && (
+                      {currentUser && post.authorId === currentUser.id && (
                         <button
                           type="button"
                           onClick={() => {
@@ -571,7 +696,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                           }}
                           className="px-gutter-md py-gutter-sm text-left text-label-md text-error hover:bg-error-container cursor-pointer"
                         >
-                          ပို့စ်ကို ဖျက်မည်
+                          {t.deletePost}
                         </button>
                       )}
                     </div>
@@ -582,6 +707,21 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               <div className="flex flex-col gap-gutter-sm">
                 <h3 className="font-title text-title-lg text-light-on-surface">{post.title}</h3>
                 <p className="text-body-md text-light-on-surface">{post.body}</p>
+
+                {post.tags.length > 0 && (
+                  <div className="flex flex-wrap gap-gutter-xs pt-gutter-xs">
+                    {post.tags.map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => setActiveTag(tag)}
+                        className="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-label-sm text-light-primary hover:underline cursor-pointer"
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 {post.image && (
                   <div className="rounded-sm overflow-hidden border border-light-outline-variant mt-gutter-xs">
@@ -626,13 +766,14 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                               isVoted ? 'text-light-primary' : 'text-light-on-surface-variant'
                             }`}
                           >
-                            {toMyanmarDigits(pct)}%
+                            {formatDigits(pct, language)}%
                           </span>
                         </button>
                       );
                     })}
                     <span className="text-label-md text-light-on-surface-variant tabular-nums">
-                      မဲပေးသူ စုစုပေါင်း {toMyanmarDigits(post.poll.totalVotes)} ဦး
+                      {t.totalVotesPrefix} {formatDigits(post.poll.totalVotes, language)}{' '}
+                      {t.totalVotesSuffix}
                     </span>
                   </div>
                 )}
@@ -657,7 +798,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     >
                       favorite
                     </span>
-                    <span className="tabular-nums">{toMyanmarDigits(post.likes)}</span>
+                    <span className="tabular-nums">{formatDigits(post.likes, language)}</span>
                   </button>
 
                   <button
@@ -671,7 +812,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       chat_bubble
                     </span>
                     <span className="tabular-nums">
-                      {toMyanmarDigits(post.comments.length)} မှတ်ချက်
+                      {formatDigits(post.comments.length, language)} {t.commentsWord}
                     </span>
                   </button>
                 </div>
@@ -679,7 +820,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 <div className="flex items-center gap-gutter-md">
                   <button
                     type="button"
-                    aria-label="Save post"
+                    aria-label={post.savedByMe ? t.unsavePost : t.savePost}
                     onClick={() => onToggleSave(post.id)}
                     className={`cursor-pointer transition-colors ${
                       post.savedByMe
@@ -698,8 +839,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   </button>
                   <button
                     type="button"
-                    aria-label="Share post"
-                    onClick={() => onShowToast('ဆွေးနွေးမှုလင့်ခ်ကို ကူးယူပြီးပါပြီ။')}
+                    aria-label={t.copyLink}
+                    onClick={() => handleCopyPostLink(post.id)}
                     className="text-light-on-surface-variant hover:text-light-primary cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -713,9 +854,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               {commentsOpen && (
                 <div className="pt-gutter-md border-t border-light-outline-variant flex flex-col gap-gutter-md">
                   {post.comments.length === 0 ? (
-                    <p className="text-body-md text-light-on-surface-variant">
-                      ပထမဆုံး မှတ်ချက်ပေးသူ ဖြစ်လိုက်ပါ။
-                    </p>
+                    <p className="text-body-md text-light-on-surface-variant">{t.beFirstComment}</p>
                   ) : (
                     <div className="flex flex-col gap-gutter-sm">
                       {post.comments.map((c) => (
@@ -730,7 +869,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                                 {c.authorName}
                               </span>
                               <span className="text-label-sm text-light-on-surface-variant">
-                                {c.timeLabel}
+                                {localizeTimeLabel(c.timeLabel, language)}
                               </span>
                             </div>
                             <p className="text-body-md text-light-on-surface">{c.text}</p>
@@ -740,31 +879,41 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     </div>
                   )}
 
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (!commentDraft.trim()) return;
-                      onAddComment(post.id, commentDraft.trim());
-                      setCommentDrafts((prev) => ({ ...prev, [post.id]: '' }));
-                    }}
-                    className="flex items-center gap-gutter-sm"
-                  >
-                    <input
-                      type="text"
-                      value={commentDraft}
-                      onChange={(e) =>
-                        setCommentDrafts((prev) => ({ ...prev, [post.id]: e.target.value }))
-                      }
-                      placeholder="မှတ်ချက် ရေးသားပါ..."
-                      className="flex-1 px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface focus:border-light-primary focus:outline-none"
-                    />
+                  {!currentUser ? (
                     <button
-                      type="submit"
-                      className="px-gutter-md py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90 cursor-pointer shrink-0"
+                      type="button"
+                      onClick={onOpenProfile}
+                      className="self-start px-gutter-md py-gutter-xs rounded-sm bg-light-secondary-container text-light-on-secondary-container font-label text-label-md cursor-pointer"
                     >
-                      ပေးပို့မယ်
+                      {t.commentNeedProfile}
                     </button>
-                  </form>
+                  ) : (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!commentDraft.trim()) return;
+                        onAddComment(post.id, commentDraft.trim());
+                        setCommentDrafts((prev) => ({ ...prev, [post.id]: '' }));
+                      }}
+                      className="flex items-center gap-gutter-sm"
+                    >
+                      <input
+                        type="text"
+                        value={commentDraft}
+                        onChange={(e) =>
+                          setCommentDrafts((prev) => ({ ...prev, [post.id]: e.target.value }))
+                        }
+                        placeholder={t.commentPlaceholder}
+                        className="flex-1 px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface focus:border-light-primary focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        className="px-gutter-md py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90 cursor-pointer shrink-0"
+                      >
+                        {t.sendBtn}
+                      </button>
+                    </form>
+                  )}
                 </div>
               )}
             </article>
@@ -775,65 +924,78 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       {/* Right Sidebar (Trending, Featured Members, Guidelines) */}
       <aside className="hidden lg:flex lg:col-span-3 flex-col gap-gutter-xl sticky top-20">
         <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
-          <h2 className="font-title text-title-md text-light-on-surface">
-            ရေပန်းစားနေသော ခေါင်းစဉ်များ
-          </h2>
-          <div className="flex flex-wrap gap-gutter-sm">
-            {TRENDING_TAGS.map((tag) => {
-              const selected = activeTag === tag;
-              return (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => setActiveTag((prev) => (prev === tag ? null : tag))}
-                  className={`px-gutter-md py-gutter-xs rounded-full font-label text-label-md transition-colors cursor-pointer ${
-                    selected
-                      ? 'bg-light-primary text-light-on-primary'
-                      : 'bg-light-surface-container text-light-on-surface hover:bg-light-surface-container-high'
-                  }`}
-                >
-                  {tag}
-                </button>
-              );
-            })}
-          </div>
+          <h2 className="font-title text-title-md text-light-on-surface">{t.trendingTagsTitle}</h2>
+          {trendingTags.length === 0 ? (
+            <p className="text-body-md text-light-on-surface-variant">{t.noTagsYet}</p>
+          ) : (
+            <div className="flex flex-wrap gap-gutter-sm">
+              {trendingTags.map((tag) => {
+                const selected = activeTag === tag;
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => setActiveTag((prev) => (prev === tag ? null : tag))}
+                    className={`px-gutter-md py-gutter-xs rounded-full font-label text-label-md transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-light-primary text-light-on-primary'
+                        : 'bg-light-surface-container text-light-on-surface hover:bg-light-surface-container-high'
+                    }`}
+                  >
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
-          <h2 className="font-title text-title-md text-light-on-surface">
-            တက်ကြွသော အဖွဲ့ဝင်များ
-          </h2>
-          <div className="flex flex-col gap-gutter-md">
-            {ACTIVE_MEMBERS.map((member) => {
-              const isFollowing = followedAuthorIds.includes(member.id);
-              return (
-                <div key={member.id} className="flex items-center justify-between gap-gutter-sm">
-                  <div className="flex items-center gap-gutter-sm min-w-0">
-                    <Avatar avatarKey={member.avatarKey} alt={member.name} className="w-9 h-9" />
-                    <div className="flex flex-col min-w-0">
-                      <span className="font-label text-label-md text-light-on-surface truncate">
-                        {member.name}
-                      </span>
-                      <span className="text-label-md text-light-on-surface-variant truncate">
-                        {member.subtitle}
-                      </span>
+          <h2 className="font-title text-title-md text-light-on-surface">{t.activeMembersTitle}</h2>
+          {activeMembers.length === 0 ? (
+            <div className="flex flex-col gap-gutter-sm">
+              <p className="text-body-md text-light-on-surface-variant">{t.noOtherMembersHint}</p>
+              <button
+                type="button"
+                onClick={onOpenProfile}
+                className="self-start px-gutter-md py-gutter-xs rounded-sm bg-light-primary-container text-light-on-primary-container font-label text-label-md cursor-pointer"
+              >
+                {t.addMemberBtn}
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-gutter-md">
+              {activeMembers.map((member) => {
+                const isFollowing = followedAuthorIds.includes(member.id);
+                return (
+                  <div key={member.id} className="flex items-center justify-between gap-gutter-sm">
+                    <div className="flex items-center gap-gutter-sm min-w-0">
+                      <Avatar avatarKey={member.avatarKey} alt={member.name} className="w-9 h-9" />
+                      <div className="flex flex-col min-w-0">
+                        <span className="font-label text-label-md text-light-on-surface truncate">
+                          {member.name}
+                        </span>
+                        <span className="text-label-md text-light-on-surface-variant truncate">
+                          {member.roleLabel}
+                        </span>
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => onToggleFollow(member.id)}
+                      className={`px-gutter-md py-gutter-xs rounded-sm font-label text-label-md shrink-0 transition-colors cursor-pointer ${
+                        isFollowing
+                          ? 'bg-light-secondary text-light-on-secondary'
+                          : 'bg-light-primary-container text-light-on-primary-container hover:opacity-90'
+                      }`}
+                    >
+                      {isFollowing ? t.following : t.follow}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onToggleFollow(member.id)}
-                    className={`px-gutter-md py-gutter-xs rounded-sm font-label text-label-md shrink-0 transition-colors cursor-pointer ${
-                      isFollowing
-                        ? 'bg-light-secondary text-light-on-secondary'
-                        : 'bg-light-primary-container text-light-on-primary-container hover:opacity-90'
-                    }`}
-                  >
-                    {isFollowing ? 'Following' : 'Follow'}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <div className="bg-light-secondary-container border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
@@ -841,11 +1003,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             <span className="material-symbols-outlined text-title-md" aria-hidden="true">
               verified_user
             </span>
-            <h2 className="font-title text-title-md">အသိုင်းအဝိုင်း စည်းမျဉ်းများ</h2>
+            <h2 className="font-title text-title-md">{t.guidelinesTitle}</h2>
           </div>
-          <p className="text-body-md text-light-on-secondary-container">
-            တစ်ဦးကိုတစ်ဦး လေးစားစွာ ဆွေးနွေးပါ။ ကိုယ်ရေးကိုယ်တာ အချက်အလက်များကို ကာကွယ်ပါ။
-          </p>
+          <p className="text-body-md text-light-on-secondary-container">{t.guidelinesBody}</p>
         </div>
       </aside>
 
@@ -859,8 +1019,11 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         >
           <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-xl w-full p-gutter-xl flex flex-col gap-gutter-lg shadow-lg max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
-              <h2 id="composer-modal-title" className="font-headline text-headline-sm text-light-on-surface">
-                ဆွေးနွေးမှုအသစ် တင်မယ်
+              <h2
+                id="composer-modal-title"
+                className="font-headline text-headline-sm text-light-on-surface"
+              >
+                {t.composerModalTitle}
               </h2>
               <button
                 type="button"
@@ -874,9 +1037,27 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               </button>
             </div>
 
+            {!currentUser && (
+              <div className="p-gutter-md rounded-sm bg-warning-container text-on-warning-container flex items-center justify-between gap-gutter-sm">
+                <span className="text-label-md">{t.composerNoUserAlert}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCloseComposer();
+                    onOpenProfile();
+                  }}
+                  className="px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest text-light-on-surface font-label text-label-md shrink-0 cursor-pointer"
+                >
+                  {t.addAccountBtn}
+                </button>
+              </div>
+            )}
+
             <div className="flex flex-col gap-gutter-md">
               <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-light-on-surface">ကဏ္ဍရွေးချယ်ပါ</span>
+                <span className="font-label text-label-md text-light-on-surface">
+                  {t.selectCategory}
+                </span>
                 <select
                   value={newCategory}
                   onChange={(e) =>
@@ -884,33 +1065,51 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   }
                   className="w-full px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface"
                 >
-                  <option value="cooking">Cooking &amp; Food</option>
-                  <option value="parenting">Parenting &amp; Children</option>
-                  <option value="household">Household Management</option>
-                  <option value="finance">Family Finance</option>
-                  <option value="wellness">Women's Wellness</option>
-                  <option value="business">Home Business</option>
+                  {(
+                    Object.keys(CATEGORY_LABELS) as Exclude<ForumCategoryId, 'all'>[]
+                  ).map((key) => (
+                    <option key={key} value={key}>
+                      {CATEGORY_LABELS[key][language]}
+                    </option>
+                  ))}
                 </select>
               </label>
 
               <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-light-on-surface">ခေါင်းစဉ်</span>
+                <span className="font-label text-label-md text-light-on-surface">
+                  {t.titleLabel}
+                </span>
                 <input
                   type="text"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="ဆွေးနွေးလိုသည့် ခေါင်းစဉ်..."
+                  placeholder={t.titlePlaceholder}
                   className="w-full px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface"
                 />
               </label>
 
               <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-light-on-surface">အကြောင်းအရာ</span>
+                <span className="font-label text-label-md text-light-on-surface">
+                  {t.bodyLabel}
+                </span>
                 <textarea
                   rows={4}
                   value={newBody}
                   onChange={(e) => setNewBody(e.target.value)}
-                  placeholder="သင့်အတွေ့အကြုံ သို့မဟုတ် မေးခွန်းကို ရေးသားပါ..."
+                  placeholder={t.bodyPlaceholder}
+                  className="w-full px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface"
+                />
+              </label>
+
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md text-light-on-surface">
+                  {t.tagsLabel}
+                </span>
+                <input
+                  type="text"
+                  value={newTagsInput}
+                  onChange={(e) => setNewTagsInput(e.target.value)}
+                  placeholder={t.tagsPlaceholder}
                   className="w-full px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface"
                 />
               </label>
@@ -926,7 +1125,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   }`}
                 >
                   <span className="material-symbols-outlined text-title-md">image</span>
-                  ဓာတ်ပုံထည့်မည်
+                  {t.addPhotoToggle}
                 </button>
                 <button
                   type="button"
@@ -938,27 +1137,30 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   }`}
                 >
                   <span className="material-symbols-outlined text-title-md">poll</span>
-                  မဲခွဲမေးခွန်းထည့်မည်
+                  {t.addPollToggle}
                 </button>
               </div>
 
               {includePhoto && (
                 <div className="p-gutter-md rounded-sm bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-sm">
                   <span className="font-label text-label-md text-light-on-surface">
-                    ဓာတ်ပုံရွေးချယ်ပါ
+                    {t.choosePhotoLabel}
                   </span>
                   <div className="grid grid-cols-3 gap-gutter-sm">
                     {[
-                      { src: IMAGES.chickenCurry, label: 'ဟင်းလျာ' },
-                      { src: IMAGES.fatherDaughter, label: 'မီးဖိုချောင်' },
-                      { src: IMAGES.heroFamily, label: 'မိသားစု' },
+                      { src: IMAGES.chickenCurry, label: language === 'my' ? 'ဟင်းလျာ' : 'Curry' },
+                      { src: IMAGES.fatherDaughter, label: language === 'my' ? 'မီးဖိုချောင်' : 'Kitchen' },
+                      { src: IMAGES.heroFamily, label: language === 'my' ? 'မိသားစု' : 'Family' },
                     ].map((opt) => (
                       <button
                         key={opt.src}
                         type="button"
-                        onClick={() => setSelectedPhoto(opt.src)}
+                        onClick={() => {
+                          setSelectedPhoto(opt.src);
+                          setCustomPhotoUrl('');
+                        }}
                         className={`rounded-sm overflow-hidden border-2 cursor-pointer ${
-                          selectedPhoto === opt.src
+                          selectedPhoto === opt.src && !customPhotoUrl.trim()
                             ? 'border-light-primary'
                             : 'border-light-outline-variant'
                         }`}
@@ -971,26 +1173,38 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       </button>
                     ))}
                   </div>
+                  <label className="flex flex-col gap-gutter-xs pt-gutter-xs">
+                    <span className="font-label text-label-sm text-light-on-surface-variant">
+                      {t.customImageUrlLabel}
+                    </span>
+                    <input
+                      type="url"
+                      value={customPhotoUrl}
+                      onChange={(e) => setCustomPhotoUrl(e.target.value)}
+                      placeholder="https://example.com/photo.jpg"
+                      className="w-full px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-body-md"
+                    />
+                  </label>
                 </div>
               )}
 
               {includePoll && (
                 <div className="p-gutter-md rounded-sm bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-sm">
                   <span className="font-label text-label-md text-light-on-surface">
-                    မဲပေးရန် ရွေးချယ်စရာများ
+                    {t.pollOptionsLabel}
                   </span>
                   <input
                     type="text"
                     value={pollOpt1}
                     onChange={(e) => setPollOpt1(e.target.value)}
-                    placeholder="ရွေးချယ်စရာ ၁"
+                    placeholder={t.pollOpt1Placeholder}
                     className="w-full px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-body-md"
                   />
                   <input
                     type="text"
                     value={pollOpt2}
                     onChange={(e) => setPollOpt2(e.target.value)}
-                    placeholder="ရွေးချယ်စရာ ၂"
+                    placeholder={t.pollOpt2Placeholder}
                     className="w-full px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-body-md"
                   />
                 </div>
@@ -998,7 +1212,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
               <label className="flex items-center justify-between p-gutter-md rounded-sm bg-light-surface-container-low border border-light-outline-variant cursor-pointer">
                 <span className="font-label text-label-md text-light-on-surface">
-                  အမည်မဖော်ဘဲ တင်မည် (Anonymous)
+                  {t.postAnonymouslyToggle}
                 </span>
                 <input
                   type="checkbox"
@@ -1021,14 +1235,14 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 onClick={onCloseComposer}
                 className="px-gutter-lg py-gutter-sm rounded-sm border border-light-outline-variant text-light-on-surface font-label text-label-lg cursor-pointer"
               >
-                ပယ်ဖျက်မယ်
+                {t.cancelBtn}
               </button>
               <button
                 type="button"
                 onClick={handlePublish}
                 className="px-gutter-xl py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-90 cursor-pointer"
               >
-                တင်မယ် (Publish)
+                {t.publishBtn}
               </button>
             </div>
           </div>

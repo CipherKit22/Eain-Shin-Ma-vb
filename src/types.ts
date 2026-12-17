@@ -163,6 +163,7 @@ export interface NotificationItem {
 
 export interface DirectMessage {
   id: string;
+  senderId?: string;
   senderName: string;
   avatarKey: AvatarKey;
   text: string;

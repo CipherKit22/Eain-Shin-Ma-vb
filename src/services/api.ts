@@ -1,10 +1,14 @@
 import type {
+  ArticleItem,
   AvailabilityStatus,
+  AvatarKey,
+  DirectMessage,
   ExchangeRequest,
   FamilyMember,
   FinanceEntry,
   ForumPost,
   HouseholdTask,
+  NotificationItem,
   RecipeItem,
   SmartSuggestion,
   TaskStatus,
@@ -21,7 +25,10 @@ export interface BootstrapResponse {
     suggestions: SmartSuggestion[];
     exchanges: ExchangeRequest[];
     recipes: RecipeItem[];
+    articles: ArticleItem[];
     financeEntries: FinanceEntry[];
+    notifications: NotificationItem[];
+    messages: DirectMessage[];
   };
 }
 
@@ -30,19 +37,53 @@ async function requestJson(url: string, options?: RequestInit) {
     headers: { 'Content-Type': 'application/json' },
     ...options,
   });
+  const payload = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new Error(`Request failed (${res.status})`);
+    throw new Error(payload?.error || `Request failed (${res.status})`);
   }
-  return res.json();
+  return payload;
 }
 
 export const api = {
   async bootstrap(): Promise<BootstrapResponse> {
     try {
-      return await requestJson('/api/bootstrap');
+      const res = await fetch('/api/bootstrap', {
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const payload = (await res.json().catch(() => null)) as BootstrapResponse | null;
+      if (payload) return payload;
+      return { configured: false, schemaReady: false, error: 'Unable to reach API server.' };
     } catch {
-      return { configured: false };
+      return { configured: false, schemaReady: false, error: 'Unable to reach API server.' };
     }
+  },
+
+  createMember(member: {
+    id: string;
+    name: string;
+    roleLabel: string;
+    handle?: string;
+    avatarKey: AvatarKey;
+  }) {
+    return requestJson('/api/members', {
+      method: 'POST',
+      body: JSON.stringify(member),
+    });
+  },
+
+  updateMember(
+    memberId: string,
+    updates: {
+      availability?: AvailabilityStatus;
+      availabilityLabel?: string;
+      weeklyHours?: number;
+      isRestDay?: boolean;
+    }
+  ) {
+    return requestJson(`/api/members/${encodeURIComponent(memberId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    });
   },
 
   createPost(post: ForumPost) {
@@ -109,18 +150,10 @@ export const api = {
     });
   },
 
-  updateMember(
-    memberId: string,
-    updates: {
-      availability?: AvailabilityStatus;
-      availabilityLabel?: string;
-      weeklyHours?: number;
-      isRestDay?: boolean;
-    }
-  ) {
-    return requestJson(`/api/members/${encodeURIComponent(memberId)}`, {
-      method: 'PATCH',
-      body: JSON.stringify(updates),
+  createSuggestion(suggestion: Omit<SmartSuggestion, 'status'>) {
+    return requestJson('/api/suggestions', {
+      method: 'POST',
+      body: JSON.stringify(suggestion),
     });
   },
 
@@ -135,6 +168,13 @@ export const api = {
     });
   },
 
+  createExchange(exchange: Omit<ExchangeRequest, 'timeAgo' | 'status'>) {
+    return requestJson('/api/exchanges', {
+      method: 'POST',
+      body: JSON.stringify(exchange),
+    });
+  },
+
   updateExchange(
     exchangeId: string,
     updates: { status?: 'pending' | 'approved' | 'adjusted'; proposedTime?: string }
@@ -145,10 +185,36 @@ export const api = {
     });
   },
 
+  createRecipe(recipe: Omit<RecipeItem, 'saved'>) {
+    return requestJson('/api/recipes', {
+      method: 'POST',
+      body: JSON.stringify(recipe),
+    });
+  },
+
   updateRecipeSave(recipeId: string, saved: boolean) {
     return requestJson(`/api/recipes/${encodeURIComponent(recipeId)}/save`, {
       method: 'PATCH',
       body: JSON.stringify({ saved }),
+    });
+  },
+
+  deleteRecipe(recipeId: string) {
+    return requestJson(`/api/recipes/${encodeURIComponent(recipeId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  createArticle(article: ArticleItem) {
+    return requestJson('/api/articles', {
+      method: 'POST',
+      body: JSON.stringify(article),
+    });
+  },
+
+  deleteArticle(articleId: string) {
+    return requestJson(`/api/articles/${encodeURIComponent(articleId)}`, {
+      method: 'DELETE',
     });
   },
 
@@ -162,6 +228,38 @@ export const api = {
   deleteFinanceEntry(entryId: string) {
     return requestJson(`/api/finance/${encodeURIComponent(entryId)}`, {
       method: 'DELETE',
+    });
+  },
+
+  createNotification(notification: NotificationItem) {
+    return requestJson('/api/notifications', {
+      method: 'POST',
+      body: JSON.stringify(notification),
+    });
+  },
+
+  markAllNotificationsRead() {
+    return requestJson('/api/notifications/read-all', {
+      method: 'PATCH',
+    });
+  },
+
+  markNotificationRead(notificationId: string) {
+    return requestJson(`/api/notifications/${encodeURIComponent(notificationId)}`, {
+      method: 'PATCH',
+    });
+  },
+
+  createMessage(message: {
+    id: string;
+    senderId: string;
+    senderName: string;
+    avatarKey: AvatarKey;
+    text: string;
+  }) {
+    return requestJson('/api/messages', {
+      method: 'POST',
+      body: JSON.stringify(message),
     });
   },
 };
