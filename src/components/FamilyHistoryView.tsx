@@ -120,7 +120,7 @@ export const FamilyHistoryView: React.FC<FamilyHistoryViewProps> = ({
           </button>
           <button
             type="button"
-            className="px-3 py-1.5 rounded-lg bg-white text-light-on-surface font-label text-label-md font-semibold shadow-xs"
+            className="px-3 py-1.5 rounded-lg bg-active-nav-pill font-label text-label-md font-semibold shadow-xs"
           >
             {t.tasksTabHistory}
           </button>
@@ -139,10 +139,10 @@ export const FamilyHistoryView: React.FC<FamilyHistoryViewProps> = ({
                 onClick={() =>
                   setSelectedMemberId((prev) => (prev === m.id ? 'all' : m.id))
                 }
-                className={`text-left bg-white border rounded-2xl p-3.5 flex items-center gap-3 transition-colors cursor-pointer ${
+                className={`text-left bg-white border rounded-2xl p-3.5 shadow-card flex items-center gap-3 transition-colors cursor-pointer ${
                   selectedMemberId === m.id
-                    ? 'border-light-primary bg-light-primary-container/30'
-                    : 'border-light-outline-variant hover:border-light-primary/60'
+                    ? 'bg-active-topic-row border-[#D96B83]/45'
+                    : 'border-light-outline-variant hover:border-[#D96B83]/50'
                 }`}
               >
                 <Avatar avatarKey={m.avatarKey} alt={m.name} className="w-9 h-9" />
@@ -174,7 +174,7 @@ export const FamilyHistoryView: React.FC<FamilyHistoryViewProps> = ({
               onClick={() => setActionFilter(tab.id)}
               className={`px-3 py-1.5 rounded-lg font-label text-label-md cursor-pointer ${
                 actionFilter === tab.id
-                  ? 'bg-white text-light-on-surface font-semibold shadow-xs'
+                  ? 'bg-active-nav-pill font-semibold shadow-xs'
                   : 'text-light-on-surface-variant'
               }`}
             >
@@ -203,7 +203,7 @@ export const FamilyHistoryView: React.FC<FamilyHistoryViewProps> = ({
           <h2 className="font-title text-title-lg text-light-on-surface">{t.historyEmptyTitle}</h2>
         </div>
       ) : (
-        <div className="bg-white border border-light-outline-variant rounded-2xl divide-y divide-light-outline-variant overflow-hidden">
+        <div className="bg-white border border-light-outline-variant rounded-2xl shadow-card divide-y divide-light-outline-variant overflow-hidden">
           {filtered.map((item) => {
             const meta = ACTION_META[item.actionType] ?? ACTION_META.task_created;
             const actorMember = members.find((m) => m.id === item.actorId);

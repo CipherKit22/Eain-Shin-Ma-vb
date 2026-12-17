@@ -937,9 +937,9 @@ export default function App() {
           <div className="relative w-16 h-16 flex items-center justify-center">
             <span
               aria-hidden="true"
-              className="absolute inset-0 rounded-full border-[3px] border-surf-spray border-t-light-primary border-r-aqua-splash animate-loader-ring"
+              className="absolute inset-0 rounded-full border-[3px] border-[#E4E8DA] border-t-[#265C52] border-r-[#D96B83] animate-loader-ring"
             />
-            <div className="w-11 h-11 rounded-2xl bg-light-primary flex items-center justify-center text-light-on-primary shadow-card">
+            <div className="w-11 h-11 rounded-2xl bg-[#265C52] flex items-center justify-center text-white shadow-card">
               <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
                 cottage
               </span>
@@ -951,15 +951,15 @@ export default function App() {
             </span>
             <div className="flex items-center gap-1.5" aria-hidden="true">
               <span
-                className="w-2 h-2 rounded-full bg-ocean-breeze animate-loader-wave"
+                className="w-2 h-2 rounded-full bg-[#265C52] animate-loader-wave"
                 style={{ animationDelay: '0ms' }}
               />
               <span
-                className="w-2 h-2 rounded-full bg-seaside-sky animate-loader-wave"
+                className="w-2 h-2 rounded-full bg-[#D96B83] animate-loader-wave"
                 style={{ animationDelay: '150ms' }}
               />
               <span
-                className="w-2 h-2 rounded-full bg-sunlit-glow animate-loader-wave"
+                className="w-2 h-2 rounded-full bg-[#E8B86B] animate-loader-wave"
                 style={{ animationDelay: '300ms' }}
               />
             </div>
@@ -1042,10 +1042,9 @@ export default function App() {
               entries={financeEntries}
               budgetPlan={budgetPlan}
               onSaveBudgetPlan={async (plan) => {
-                const prevPlan = budgetPlan;
-                setBudgetPlan(plan);
                 try {
-                  await withActionLoader(() => api.saveBudgetPlan(plan));
+                  const res = await withActionLoader(() => api.saveBudgetPlan(plan));
+                  setBudgetPlan(res?.budgetPlan ?? plan);
                   showToast(
                     language === 'my'
                       ? 'လစဉ်ဘတ်ဂျက်နှင့် ဦးစားပေးများ သိမ်းဆည်းပြီးပါပြီ။'
@@ -1053,7 +1052,6 @@ export default function App() {
                   );
                   return null;
                 } catch (err) {
-                  setBudgetPlan(prevPlan);
                   const errMsg =
                     err instanceof Error && err.message
                       ? err.message
@@ -1197,9 +1195,9 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 md:bottom-6 right-4 z-50 px-4 py-3 rounded-2xl bg-light-on-surface text-white shadow-xl font-label text-label-md flex items-center gap-2.5 max-w-[calc(100vw-2rem)]"
+          className="fixed bottom-20 md:bottom-6 right-4 z-50 px-4 py-3 rounded-2xl bg-[#1E2A26] text-white shadow-xl font-label text-label-md flex items-center gap-2.5 max-w-[calc(100vw-2rem)]"
         >
-          <span className="material-symbols-outlined text-title-md text-saffron shrink-0">
+          <span className="material-symbols-outlined text-title-md text-[#3F8A68] shrink-0">
             check_circle
           </span>
           <span className="break-words">{toastMessage}</span>

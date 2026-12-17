@@ -61,13 +61,13 @@ const CATEGORIES_META: {
   icon: string;
   iconClass: string;
 }[] = [
-  { id: 'all', icon: 'apps', iconClass: 'text-light-primary' },
-  { id: 'cooking', icon: 'skillet', iconClass: 'text-light-primary' },
-  { id: 'parenting', icon: 'child_care', iconClass: 'text-light-secondary' },
-  { id: 'household', icon: 'home_work', iconClass: 'text-light-primary' },
-  { id: 'finance', icon: 'savings', iconClass: 'text-warning' },
-  { id: 'wellness', icon: 'spa', iconClass: 'text-success' },
-  { id: 'business', icon: 'storefront', iconClass: 'text-information' },
+  { id: 'all', icon: 'apps', iconClass: 'text-[#265C52]' },
+  { id: 'cooking', icon: 'skillet', iconClass: 'text-[#D96B83]' },
+  { id: 'parenting', icon: 'child_care', iconClass: 'text-[#6A2B3E]' },
+  { id: 'household', icon: 'home_work', iconClass: 'text-[#265C52]' },
+  { id: 'finance', icon: 'savings', iconClass: 'text-[#E8B86B]' },
+  { id: 'wellness', icon: 'spa', iconClass: 'text-[#3F8A68]' },
+  { id: 'business', icon: 'storefront', iconClass: 'text-[#265C52]' },
 ];
 
 function isValidHttpsOrAssetUrl(url: string): boolean {
@@ -346,7 +346,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       {/* Main Feed */}
       <main className="lg:col-span-8 flex flex-col gap-5">
         {/* Prominent Forum Search Bar */}
-        <div className="bg-white border border-light-outline-variant rounded-2xl p-3 sm:p-3.5 flex flex-col gap-2">
+        <div className="bg-white border border-light-outline-variant rounded-2xl p-3 sm:p-3.5 shadow-card flex flex-col gap-2">
           <div className="relative flex items-center">
             <span
               className="material-symbols-outlined text-title-md text-light-on-surface-variant absolute left-3.5 pointer-events-none"
@@ -408,7 +408,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   onClick={() => setFeedTab(tab.id)}
                   className={`px-3.5 py-1.5 rounded-lg font-label text-label-md whitespace-nowrap transition-colors cursor-pointer ${
                     active
-                      ? 'bg-white text-light-on-surface font-semibold shadow-xs'
+                      ? 'bg-active-nav-pill font-semibold shadow-xs'
                       : 'text-light-on-surface-variant hover:text-light-on-surface'
                   }`}
                 >
@@ -422,7 +422,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         {feedTab === 'moms' ? (
           <section aria-label={otherMomsTitle} className="flex flex-col gap-4">
             {filteredMoms.length === 0 ? (
-              <div className="bg-white border border-light-outline-variant rounded-2xl p-10 flex flex-col items-center text-center gap-2.5">
+              <div className="bg-white border border-light-outline-variant rounded-2xl p-10 shadow-card flex flex-col items-center text-center gap-2.5">
                 <span className="material-symbols-outlined text-headline-lg text-light-on-surface-variant">
                   diversity_3
                 </span>
@@ -437,7 +437,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 {filteredMoms.map((mom) => (
                   <article
                     key={mom.id}
-                    className="bg-white border border-light-outline-variant rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3 hover:border-light-primary/60 transition-colors"
+                    className="bg-white border border-light-outline-variant rounded-2xl p-4 sm:p-5 shadow-card flex items-center justify-between gap-3 hover:border-[#D96B83]/50 transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="relative shrink-0">
@@ -465,7 +465,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                         setSelectedMomId(mom.id);
                         setFeedTab('home');
                       }}
-                      className="px-3 py-1.5 rounded-xl bg-light-primary-container/70 hover:bg-light-primary-container text-light-on-primary-container font-label text-label-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                      className="px-3 py-1.5 rounded-xl tag-pill hover:opacity-90 font-label text-label-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       {language === 'my' ? 'ပို့စ်များ' : 'Posts'}
                     </button>
@@ -485,7 +485,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   onClick={() => onCategoryChange(cat.id)}
                   className={`px-3 py-1.5 rounded-xl font-label text-label-md whitespace-nowrap shrink-0 border cursor-pointer transition-colors ${
                     activeCategory === cat.id
-                      ? 'bg-light-primary-container text-light-on-primary-container border-light-primary font-semibold'
+                      ? 'bg-active-topic-row border-[#D96B83]/40 font-semibold'
                       : 'bg-white text-light-on-surface-variant border-light-outline-variant'
                   }`}
                 >
@@ -495,7 +495,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             </div>
 
             {/* Quick Post Composer Card */}
-            <div className="bg-white border border-light-outline-variant rounded-2xl p-4 sm:p-5 flex flex-col gap-3.5">
+            <div className="bg-white border border-light-outline-variant rounded-2xl p-4 sm:p-5 shadow-card flex flex-col gap-3.5">
               <div className="flex items-center gap-3">
                 <Avatar
                   avatarKey={currentUser?.avatarKey ?? 'thiri'}
@@ -516,7 +516,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   onClick={() => onOpenComposer('photo')}
                   className="inline-flex items-center gap-1.5 text-label-md text-light-on-surface-variant hover:text-light-primary cursor-pointer"
                 >
-                  <span className="material-symbols-outlined text-title-md text-light-secondary" aria-hidden="true">
+                  <span className="material-symbols-outlined text-title-md text-[#D96B83]" aria-hidden="true">
                     image
                   </span>
                   <span>{t.photoBtn}</span>
@@ -526,7 +526,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   onClick={() => onOpenComposer('poll')}
                   className="inline-flex items-center gap-1.5 text-label-md text-light-on-surface-variant hover:text-light-primary cursor-pointer"
                 >
-                  <span className="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">
+                  <span className="material-symbols-outlined text-title-md text-[#265C52]" aria-hidden="true">
                     poll
                   </span>
                   <span>{t.pollBtn}</span>
@@ -536,7 +536,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   onClick={() => onOpenComposer('anonymous')}
                   className="inline-flex items-center gap-1.5 text-label-md text-light-on-surface-variant hover:text-light-primary cursor-pointer"
                 >
-                  <span className="material-symbols-outlined text-title-md text-information" aria-hidden="true">
+                  <span className="material-symbols-outlined text-title-md text-[#E8B86B]" aria-hidden="true">
                     visibility_off
                   </span>
                   <span>{t.anonBtn}</span>
@@ -546,7 +546,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
             {/* Active Mother Filter Banner */}
             {selectedMom && (
-              <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-light-primary-container text-light-on-primary-container">
+              <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-active-topic-row">
                 <span className="font-label text-label-md">
                   {language === 'my' ? 'မိခင်:' : 'Mother:'}{' '}
                   <strong>{selectedMom.name}</strong>
@@ -563,7 +563,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
             {/* Active Tag Banner */}
             {activeTag && (
-              <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-light-secondary-container text-light-on-secondary-container">
+              <div className="flex items-center justify-between px-4 py-2.5 rounded-xl tag-pill">
                 <span className="font-label text-label-md">
                   {t.filteredByTag} <strong>{activeTag}</strong>
                 </span>
@@ -610,7 +610,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
             {/* Empty State */}
             {filteredPosts.length === 0 && (
-              <div className="bg-white border border-light-outline-variant rounded-2xl p-10 flex flex-col items-center text-center gap-3">
+              <div className="bg-white border border-light-outline-variant rounded-2xl p-10 shadow-card flex flex-col items-center text-center gap-3">
                 <span className="material-symbols-outlined text-headline-lg text-light-on-surface-variant">
                   forum
                 </span>
@@ -633,7 +633,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenComposer('default')}
-                    className="px-4 py-2 rounded-xl bg-saffron text-on-saffron font-label text-label-md font-semibold cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-[#265C52] hover:bg-[#1B463E] text-white font-label text-label-md font-semibold cursor-pointer"
                   >
                     {t.createFirstPost}
                   </button>
@@ -649,7 +649,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           return (
             <article
               key={post.id}
-              className="bg-white border border-light-outline-variant rounded-2xl p-4 sm:p-5 flex flex-col gap-3.5"
+              className="bg-white border border-light-outline-variant rounded-2xl p-4 sm:p-5 shadow-card flex flex-col gap-3.5"
             >
               <header className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -738,13 +738,13 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 </p>
 
                 {post.tags.length > 0 && (
-                  <div className="flex flex-wrap gap-2.5 pt-0.5">
+                  <div className="flex flex-wrap gap-2 pt-0.5">
                     {post.tags.map((tag) => (
                       <button
                         key={tag}
                         type="button"
                         onClick={() => setActiveTag(tag)}
-                        className="text-label-md text-light-primary hover:underline cursor-pointer"
+                        className="px-2.5 py-0.5 rounded-full tag-pill text-label-sm font-label font-semibold hover:opacity-85 transition-opacity cursor-pointer"
                       >
                         {tag}
                       </button>
@@ -834,8 +834,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     onClick={() => onToggleLike(post.id)}
                     className={`inline-flex items-center gap-1.5 text-label-md transition-colors cursor-pointer ${
                       post.likedByMe
-                        ? 'text-light-primary font-semibold'
-                        : 'text-light-on-surface-variant hover:text-light-primary'
+                        ? 'text-[#D96B83] font-semibold'
+                        : 'text-light-on-surface-variant hover:text-[#D96B83]'
                     }`}
                   >
                     <span
@@ -972,7 +972,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
       {/* Clean Right Sidebar (Other Moms, Categories, Trending Topics) */}
       <aside className="hidden lg:flex lg:col-span-4 flex-col gap-5 sticky top-20">
-        <section className="bg-white border border-light-outline-variant rounded-2xl p-5 flex flex-col gap-3">
+        <section className="bg-white border border-light-outline-variant rounded-2xl p-5 shadow-card flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-title-md text-light-on-surface">{otherMomsTitle}</h2>
             {otherMoms.length > 0 && (
@@ -1003,7 +1003,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     }}
                     className={`flex items-center justify-between gap-2.5 p-2 rounded-xl text-left transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-light-primary-container text-light-on-primary-container'
+                        ? 'bg-active-topic-row font-semibold'
                         : 'hover:bg-light-surface-container-low'
                     }`}
                   >
@@ -1035,7 +1035,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           )}
         </section>
 
-        <section className="bg-white border border-light-outline-variant rounded-2xl p-5 flex flex-col gap-3">
+        <section className="bg-white border border-light-outline-variant rounded-2xl p-5 shadow-card flex flex-col gap-3">
           <h2 className="font-display text-title-md text-light-on-surface">{t.categoriesHeading}</h2>
           <div className="flex flex-col gap-1">
             {CATEGORIES_META.map((cat) => {
@@ -1051,7 +1051,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   onClick={() => onCategoryChange(cat.id)}
                   className={`flex items-center justify-between px-3 py-2 rounded-xl font-label text-label-md text-left transition-colors cursor-pointer ${
                     active
-                      ? 'bg-light-primary-container text-light-on-primary-container font-semibold'
+                      ? 'bg-active-topic-row font-semibold'
                       : 'text-light-on-surface-variant hover:bg-light-surface-container-low'
                   }`}
                 >
@@ -1071,7 +1071,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         </section>
 
         {trendingTags.length > 0 && (
-          <section className="bg-white border border-light-outline-variant rounded-2xl p-5 flex flex-col gap-3">
+          <section className="bg-white border border-light-outline-variant rounded-2xl p-5 shadow-card flex flex-col gap-3">
             <h2 className="font-display text-title-md text-light-on-surface">{t.trendingTagsTitle}</h2>
             <div className="flex flex-wrap gap-2">
               {trendingTags.map((tag) => {
@@ -1081,10 +1081,10 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     key={tag}
                     type="button"
                     onClick={() => setActiveTag((prev) => (prev === tag ? null : tag))}
-                    className={`px-3 py-1 rounded-xl font-label text-label-md transition-colors cursor-pointer border ${
+                    className={`px-3 py-1 rounded-full font-label text-label-md font-semibold transition-colors cursor-pointer border ${
                       selected
-                        ? 'bg-light-primary text-light-on-primary border-light-primary'
-                        : 'bg-light-surface-container-low text-light-on-surface border-light-outline-variant hover:border-light-primary'
+                        ? 'bg-[#265C52] text-white border-[#265C52]'
+                        : 'tag-pill border-transparent hover:border-[#D96B83]/40'
                     }`}
                   >
                     {tag}

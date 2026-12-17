@@ -77,7 +77,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 aria-current={active ? 'page' : undefined}
                 className={`px-3 py-1.5 rounded-xl font-label text-label-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   active
-                    ? 'bg-light-primary-container text-light-on-primary-container font-semibold'
+                    ? 'bg-active-nav-pill font-semibold'
                     : 'text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low'
                 }`}
               >
@@ -100,7 +100,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             aria-current={currentView === 'alerts' ? 'page' : undefined}
             className={`relative inline-flex items-center justify-center w-9 h-9 rounded-xl border transition-colors cursor-pointer shrink-0 ${
               currentView === 'alerts'
-                ? 'bg-light-primary-container border-light-primary text-light-on-primary-container'
+                ? 'bg-active-nav-pill border-[#D96B83]/40'
                 : 'bg-light-surface-container-low border-light-outline-variant text-light-on-surface hover:bg-light-surface-container'
             }`}
           >
@@ -108,7 +108,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               notifications
             </span>
             {unreadNotifications > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-light-primary text-light-on-primary text-[10px] font-label flex items-center justify-center tabular-nums">
+              <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-[#D96B83] text-white text-[10px] font-label flex items-center justify-center tabular-nums">
                 {formatDigits(unreadNotifications, language)}
               </span>
             )}
@@ -122,7 +122,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             title={displayName}
             className={`w-9 h-9 rounded-full shrink-0 cursor-pointer flex items-center justify-center transition-all ${
               currentView === 'profile'
-                ? 'ring-2 ring-light-primary ring-offset-2'
+                ? 'ring-2 ring-[#D96B83] ring-offset-2'
                 : 'hover:opacity-90'
             }`}
           >
@@ -138,7 +138,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               type="button"
               onClick={onOpenComposer}
               aria-label={t.newPostBtn}
-              className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 h-9 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron font-label text-label-md font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 h-9 rounded-xl bg-[#265C52] hover:bg-[#1B463E] text-white font-label text-label-md font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                 add
@@ -162,7 +162,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 onClick={() => onNavigate(item.id)}
                 className={`px-2.5 py-1 rounded-lg font-label text-label-sm whitespace-nowrap shrink-0 cursor-pointer ${
                   active
-                    ? 'bg-white text-light-primary font-semibold shadow-xs'
+                    ? 'bg-active-nav-pill font-semibold'
                     : 'text-light-on-surface-variant'
                 }`}
               >

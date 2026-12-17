@@ -8,11 +8,11 @@ interface AvatarProps {
 }
 
 const AVATAR_STYLES: Record<Exclude<AvatarKey, 'anon'>, string> = {
-  thiri: 'bg-light-primary-container text-light-on-primary-container border-light-primary/25',
-  koaung: 'bg-info-container text-on-info-container border-information/25',
-  maungmaung: 'bg-warning-container text-on-warning-container border-warning/30',
-  hinn: 'bg-light-secondary-container text-light-on-secondary-container border-light-secondary/25',
-  maymay: 'bg-success-container text-on-success-container border-success/25',
+  thiri: 'bg-[#F4D8DF] text-[#6E2B3F] border-[#D96B83]/25',
+  koaung: 'bg-[#F4D8DF] text-[#6E2B3F] border-[#D96B83]/25',
+  maungmaung: 'bg-[#F4D8DF] text-[#6E2B3F] border-[#D96B83]/25',
+  hinn: 'bg-[#F4D8DF] text-[#6E2B3F] border-[#D96B83]/25',
+  maymay: 'bg-[#F4D8DF] text-[#6E2B3F] border-[#D96B83]/25',
 };
 
 const FALLBACK_INITIALS: Record<Exclude<AvatarKey, 'anon'>, string> = {

@@ -115,6 +115,19 @@ async function compressImageToDataUrl(file: File): Promise<string> {
   });
 }
 
+const MYANMAR_DIGITS = ['၀', '၁', '၂', '၃', '၄', '၅', '၆', '၇', '၈', '၉'];
+
+function parseBudgetInput(raw: string): number {
+  let normalized = raw.trim();
+  for (let i = 0; i < MYANMAR_DIGITS.length; i++) {
+    normalized = normalized.replaceAll(MYANMAR_DIGITS[i], String(i));
+  }
+  normalized = normalized.replace(/[,\s_]/g, '');
+  if (!normalized) return 0;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : NaN;
+}
+
 const FINANCE_CATEGORIES: FinanceEntry['category'][] = [
   'Food',
   'Utilities',
@@ -164,7 +177,9 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
 
   React.useEffect(() => {
     if (budgetPlan) {
-      setDraftBudget(String(budgetPlan.monthlyBudgetMmk || 600000));
+      setDraftBudget(
+        String(budgetPlan.monthlyBudgetMmk > 0 ? budgetPlan.monthlyBudgetMmk : 600000)
+      );
       setDraftPriorities({
         Food: budgetPlan.priorities?.Food ?? 'high',
         Utilities: budgetPlan.priorities?.Utilities ?? 'high',
@@ -227,7 +242,10 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   const balance = totalIncome - totalExpenses;
 
   // Advisor calculations
-  const parsedBudget = Math.max(0, Math.round(Number(draftBudget) || 0));
+  const parsedRawBudget = parseBudgetInput(draftBudget);
+  const parsedBudget = Number.isFinite(parsedRawBudget)
+    ? Math.max(0, Math.round(parsedRawBudget))
+    : 0;
   const effectiveBudget = parsedBudget > 0 ? parsedBudget : totalIncome > 0 ? totalIncome : 600000;
   const budgetRemaining = effectiveBudget - totalExpenses;
   const budgetUsedPct =
@@ -403,7 +421,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
 
   const handleSaveBudgetSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const numericBudget = Number(draftBudget);
+    const numericBudget = parseBudgetInput(draftBudget);
     if (!Number.isFinite(numericBudget) || numericBudget <= 0) {
       setBudgetError(
         language === 'my'
@@ -414,13 +432,16 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     }
     setBudgetError('');
     setSavingBudget(true);
-    const errMsg = await onSaveBudgetPlan({
-      monthlyBudgetMmk: Math.round(numericBudget),
-      priorities: draftPriorities,
-    });
-    setSavingBudget(false);
-    if (typeof errMsg === 'string' && errMsg) {
-      setBudgetError(errMsg);
+    try {
+      const errMsg = await onSaveBudgetPlan({
+        monthlyBudgetMmk: Math.min(9_000_000_000, Math.round(numericBudget)),
+        priorities: draftPriorities,
+      });
+      if (typeof errMsg === 'string' && errMsg) {
+        setBudgetError(errMsg);
+      }
+    } finally {
+      setSavingBudget(false);
     }
   };
 
@@ -622,7 +643,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
 
       {/* Monthly KPI Strip */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white border border-light-outline-variant rounded-2xl p-4 flex flex-col gap-1">
+        <div className="bg-white border border-light-outline-variant rounded-2xl p-4 shadow-card flex flex-col gap-1">
           <span className="font-label text-label-md text-light-on-surface-variant">
             {t.monthlyBudget}
           </span>
@@ -630,36 +651,36 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
             {formatMmk(totalIncome, language)}
           </span>
         </div>
-        <div className="bg-white border border-light-outline-variant rounded-2xl p-4 flex flex-col gap-1">
+        <div className="bg-white border border-light-outline-variant rounded-2xl p-4 shadow-card flex flex-col gap-1">
           <span className="font-label text-label-md text-light-on-surface-variant">
             {t.totalExpenses}
           </span>
-          <span className="font-display text-headline-sm text-light-primary tabular-nums">
+          <span className="font-display text-headline-sm text-[#D96B83] tabular-nums">
             {formatMmk(totalExpenses, language)}
           </span>
         </div>
-        <div className="bg-white border border-light-outline-variant rounded-2xl p-4 flex flex-col gap-1">
+        <div className="bg-white border border-light-outline-variant rounded-2xl p-4 shadow-card flex flex-col gap-1">
           <span className="font-label text-label-md text-light-on-surface-variant">
             {t.savingsLabel}
           </span>
-          <span className="font-display text-headline-sm text-success tabular-nums">
+          <span className="font-display text-headline-sm text-[#3F8A68] tabular-nums">
             {formatMmk(savingsAmount, language)}
           </span>
         </div>
-        <div className="bg-light-secondary-container/70 border border-light-outline-variant rounded-2xl p-4 flex flex-col gap-1">
-          <span className="font-label text-label-md text-light-on-secondary-container">
+        <div className="bg-gradient-to-br from-[#FAD7DF]/55 to-[#F5E5D3]/85 border border-light-outline-variant rounded-2xl p-4 shadow-card flex flex-col gap-1">
+          <span className="font-label text-label-md text-[#6A2B3E]">
             {t.remainingBalance}
           </span>
-          <span className="font-display text-headline-sm text-light-on-secondary-container tabular-nums">
+          <span className="font-display text-headline-sm text-[#1E2A26] tabular-nums">
             {formatMmk(balance, language)}
           </span>
         </div>
       </section>
 
       {/* Housewife Budget & Priority Advisor */}
-      <section className="bg-white border border-light-outline-variant rounded-2xl p-5 sm:p-6 flex flex-col gap-5">
+      <section className="bg-white border border-light-outline-variant rounded-2xl p-5 sm:p-6 shadow-card flex flex-col gap-5">
         <div className="flex items-center gap-3 pb-3 border-b border-light-outline-variant">
-          <div className="w-9 h-9 rounded-xl bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-[#F4D8DF] text-[#6E2B3F] flex items-center justify-center shrink-0">
             <span className="material-symbols-outlined text-title-md" aria-hidden="true">
               assistant_navigation
             </span>
@@ -673,7 +694,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           {/* Left: Budget Target & Priority Settings */}
           <form
             onSubmit={(e) => void handleSaveBudgetSubmit(e)}
-            className="lg:col-span-5 flex flex-col gap-4 bg-light-surface-container-low border border-light-outline-variant rounded-2xl p-4"
+            className="lg:col-span-5 flex flex-col gap-4 bg-[#F2F5EC] border border-light-outline-variant rounded-2xl p-4"
           >
             <label className="flex flex-col gap-1.5">
               <span className="font-label text-label-md font-semibold text-light-on-surface">
@@ -684,8 +705,11 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 min={0}
                 step={5000}
                 value={draftBudget}
-                onChange={(e) => setDraftBudget(e.target.value)}
-                className="px-3.5 py-2.5 rounded-xl bg-white border border-light-outline-variant text-body-md font-semibold tabular-nums"
+                onChange={(e) => {
+                  setDraftBudget(e.target.value);
+                  if (budgetError) setBudgetError('');
+                }}
+                className="px-3.5 py-2.5 rounded-xl bg-white border border-light-outline-variant text-body-md font-semibold tabular-nums focus:border-[#265C52] focus:outline-none"
               />
             </label>
 
@@ -721,13 +745,14 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                           <button
                             key={opt.id}
                             type="button"
-                            onClick={() =>
-                              setDraftPriorities((prev) => ({ ...prev, [cat]: opt.id }))
-                            }
+                            onClick={() => {
+                              setDraftPriorities((prev) => ({ ...prev, [cat]: opt.id }));
+                              if (budgetError) setBudgetError('');
+                            }}
                             className={`px-2 py-1 rounded-lg border text-[11px] font-label cursor-pointer transition-colors ${
                               active
                                 ? PRIORITY_STYLES[opt.id]
-                                : 'bg-light-surface-container-low border-transparent text-light-on-surface-variant hover:text-light-on-surface'
+                                : 'bg-[#F2F5EC] border-transparent text-light-on-surface-variant hover:text-light-on-surface'
                             }`}
                           >
                             {opt.label}
@@ -749,7 +774,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
             <button
               type="submit"
               disabled={savingBudget}
-              className="w-full py-2.5 px-4 rounded-xl bg-light-primary hover:opacity-95 text-light-on-primary font-label text-label-md font-semibold disabled:opacity-60 cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-xl bg-[#265C52] hover:bg-[#1B463E] text-white font-label text-label-md font-semibold disabled:opacity-60 transition-colors cursor-pointer"
             >
               {savingBudget ? t.savingBtn : t.saveBudgetBtn}
             </button>
@@ -758,11 +783,11 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           {/* Right: Safe Daily Pace + Smart Recommendations */}
           <div className="lg:col-span-7 flex flex-col gap-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="p-4 rounded-2xl bg-light-secondary-container/60 border border-light-outline-variant flex flex-col gap-1">
-                <span className="font-label text-label-sm text-light-on-secondary-container">
+              <div className="p-4 rounded-2xl bg-gradient-to-br from-[#FAD7DF]/45 to-[#F5E5D3]/75 border border-light-outline-variant flex flex-col gap-1">
+                <span className="font-label text-label-sm text-[#6A2B3E]">
                   {t.financeSafeDailyLabel}
                 </span>
-                <span className="font-display text-headline-sm font-bold text-light-on-secondary-container tabular-nums">
+                <span className="font-display text-headline-sm font-bold text-[#1E2A26] tabular-nums">
                   {formatMmk(safeDailyBudget, language)}
                 </span>
               </div>
@@ -840,7 +865,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       {/* 1-Day Finance Summary (၁ရက်စာ) + Monthly Calendar */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Calendar Card */}
-        <section className="lg:col-span-7 bg-white border border-light-outline-variant rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
+        <section className="lg:col-span-7 bg-white border border-light-outline-variant rounded-2xl p-4 sm:p-5 shadow-card flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-title-lg text-light-on-surface">
               {t.financeCalendarTitle}
@@ -891,9 +916,9 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                   }}
                   className={`h-12 sm:h-14 rounded-xl border p-1 flex flex-col items-center justify-between transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-light-primary text-light-on-primary border-light-primary font-semibold'
+                      ? 'bg-[#265C52] text-white border-[#265C52] font-semibold'
                       : isToday
-                      ? 'bg-light-primary-container/60 border-light-primary/40 text-light-on-surface'
+                      ? 'bg-[#F9DDE4]/70 border-[#D96B83]/40 text-[#6A2B3E]'
                       : 'bg-light-surface-container-low border-transparent hover:border-light-outline-variant text-light-on-surface'
                   }`}
                 >
@@ -927,7 +952,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         </section>
 
         {/* 1-Day Summary (၁ရက်စာ) Card */}
-        <section className="lg:col-span-5 bg-white border border-light-outline-variant rounded-2xl p-5 flex flex-col gap-4">
+        <section className="lg:col-span-5 bg-white border border-light-outline-variant rounded-2xl p-5 shadow-card flex flex-col gap-4">
           <div className="flex items-start justify-between gap-2 pb-3 border-b border-light-outline-variant">
             <div className="flex flex-col gap-0.5">
               <span className="font-label text-label-md text-light-primary font-semibold">
@@ -981,7 +1006,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-5 bg-white border border-light-outline-variant rounded-2xl p-5 flex flex-col gap-4"
+          className="lg:col-span-5 bg-white border border-light-outline-variant rounded-2xl p-5 shadow-card flex flex-col gap-4"
         >
           <h2 className="font-display text-title-lg text-light-on-surface">{t.addFinanceTitle}</h2>
 
@@ -1115,7 +1140,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         </form>
 
         {/* Transactions List */}
-        <div className="lg:col-span-7 bg-white border border-light-outline-variant rounded-2xl overflow-hidden">
+        <div className="lg:col-span-7 bg-white border border-light-outline-variant rounded-2xl shadow-card overflow-hidden">
           <div className="p-4 sm:p-5 border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-title text-title-md text-light-on-surface">
               {t.recentFinanceTitle}
@@ -1126,7 +1151,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 onClick={() => setListFilterMode('day')}
                 className={`px-3 py-1 rounded-lg font-label text-label-sm cursor-pointer ${
                   listFilterMode === 'day'
-                    ? 'bg-white text-light-on-surface font-semibold shadow-xs'
+                    ? 'bg-active-nav-pill font-semibold shadow-xs'
                     : 'text-light-on-surface-variant'
                 }`}
               >
@@ -1137,7 +1162,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 onClick={() => setListFilterMode('month')}
                 className={`px-3 py-1 rounded-lg font-label text-label-sm cursor-pointer ${
                   listFilterMode === 'month'
-                    ? 'bg-white text-light-on-surface font-semibold shadow-xs'
+                    ? 'bg-active-nav-pill font-semibold shadow-xs'
                     : 'text-light-on-surface-variant'
                 }`}
               >

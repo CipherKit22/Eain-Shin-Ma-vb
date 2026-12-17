@@ -278,7 +278,7 @@ export const api = {
   },
 
   saveBudgetPlan(plan: FinanceBudgetPlan) {
-    return requestJson<{ ok: boolean }>('/api/finance/budget', {
+    return requestJson<{ ok: boolean; budgetPlan?: FinanceBudgetPlan }>('/api/finance/budget', {
       method: 'PUT',
       body: JSON.stringify(plan),
     });

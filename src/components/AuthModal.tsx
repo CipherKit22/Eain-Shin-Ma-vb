@@ -164,7 +164,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             aria-label={welcomeHeadline}
             className="lg:col-span-6 flex flex-col items-start gap-5 animate-fade-slide"
           >
-            <div className="w-12 h-12 rounded-2xl bg-aqua-whisper/60 border border-light-outline-variant flex items-center justify-center text-light-primary">
+            <div className="w-12 h-12 rounded-2xl bg-[#F4D8DF] border border-[#E4E8DA] flex items-center justify-center text-[#6E2B3F]">
               <span className="material-symbols-outlined text-headline-sm" aria-hidden="true">
                 cottage
               </span>
@@ -178,13 +178,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               {language === 'my' ? t.brandSubtitle : t.brandTagline}
             </p>
 
-            {/* Minimalist Poolside Bliss Palette Accent */}
+            {/* Botanical Linen & Rose Palette Accent */}
             <div className="flex items-center gap-2 pt-1" aria-hidden="true">
-              <span className="h-1.5 w-8 rounded-full bg-ocean-breeze" />
-              <span className="h-1.5 w-6 rounded-full bg-seaside-sky" />
-              <span className="h-1.5 w-5 rounded-full bg-aqua-whisper" />
-              <span className="h-1.5 w-5 rounded-full bg-poolside-calm" />
-              <span className="h-1.5 w-4 rounded-full bg-sunlit-glow border border-light-outline-variant" />
+              <span className="h-1.5 w-8 rounded-full bg-[#265C52]" />
+              <span className="h-1.5 w-6 rounded-full bg-[#3F8A68]" />
+              <span className="h-1.5 w-5 rounded-full bg-[#D96B83]" />
+              <span className="h-1.5 w-5 rounded-full bg-[#E8B86B]" />
+              <span className="h-1.5 w-4 rounded-full bg-[#F9DDE4] border border-[#E4E8DA]" />
             </div>
           </section>
 
@@ -216,7 +216,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 onClick={() => switchAuthMode('login')}
                 className={`py-2 rounded-lg font-label text-label-md font-semibold transition-all cursor-pointer whitespace-nowrap ${
                   mode === 'login'
-                    ? 'bg-white text-light-on-surface shadow-xs'
+                    ? 'bg-active-nav-pill shadow-xs'
                     : 'text-light-on-surface-variant hover:text-light-on-surface'
                 }`}
               >
@@ -229,7 +229,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 onClick={() => switchAuthMode('signup')}
                 className={`py-2 rounded-lg font-label text-label-md font-semibold transition-all cursor-pointer whitespace-nowrap ${
                   mode === 'signup'
-                    ? 'bg-white text-light-on-surface shadow-xs'
+                    ? 'bg-active-nav-pill shadow-xs'
                     : 'text-light-on-surface-variant hover:text-light-on-surface'
                 }`}
               >

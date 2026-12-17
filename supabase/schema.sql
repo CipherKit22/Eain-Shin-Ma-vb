@@ -173,6 +173,7 @@ create table if not exists public.finance_entries (
 
 alter table public.finance_entries add column if not exists household_id text;
 alter table public.finance_entries add column if not exists entry_date date not null default current_date;
+alter table public.finance_entries alter column amount_mmk type bigint;
 alter table public.finance_entries add column if not exists note text not null default '';
 alter table public.finance_entries add column if not exists image text;
 
@@ -257,5 +258,12 @@ alter table public.forum_comments enable row level security;
 alter table public.household_tasks enable row level security;
 alter table public.finance_entries enable row level security;
 alter table public.finance_budgets enable row level security;
+drop policy if exists "finance_budgets_household_policy" on public.finance_budgets;
+create policy "finance_budgets_household_policy"
+  on public.finance_budgets
+  for all
+  to authenticated
+  using (household_id = auth.uid()::text)
+  with check (household_id = auth.uid()::text);
 alter table public.family_history enable row level security;
 alter table public.notifications enable row level security;

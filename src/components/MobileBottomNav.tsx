@@ -34,7 +34,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           onClick={() => onNavigate('community')}
           className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-colors ${
             currentView === 'community'
-              ? 'text-light-primary font-semibold'
+              ? 'bg-active-nav-pill font-semibold'
               : 'text-light-on-surface-variant'
           }`}
         >
@@ -51,7 +51,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         type="button"
         onClick={() => onNavigate('household')}
         className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-colors ${
-          isHousehold ? 'text-light-primary font-semibold' : 'text-light-on-surface-variant'
+          isHousehold ? 'bg-active-nav-pill font-semibold' : 'text-light-on-surface-variant'
         }`}
       >
         <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -65,7 +65,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         onClick={() => onNavigate('history')}
         className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-colors ${
           currentView === 'history'
-            ? 'text-light-primary font-semibold'
+            ? 'bg-active-nav-pill font-semibold'
             : 'text-light-on-surface-variant'
         }`}
       >
@@ -81,7 +81,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           onClick={() => onNavigate('finance')}
           className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-colors ${
             currentView === 'finance'
-              ? 'text-light-primary font-semibold'
+              ? 'bg-active-nav-pill font-semibold'
               : 'text-light-on-surface-variant'
           }`}
         >
@@ -99,7 +99,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           aria-current={currentView === 'alerts' ? 'page' : undefined}
           className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-colors ${
             currentView === 'alerts'
-              ? 'text-light-primary font-semibold'
+              ? 'bg-active-nav-pill font-semibold'
               : 'text-light-on-surface-variant'
           }`}
         >
@@ -107,7 +107,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             notifications
           </span>
           {unreadNotifications > 0 && (
-            <span className="absolute top-1.5 right-6 w-2 h-2 rounded-full bg-light-primary" />
+            <span className="absolute top-1.5 right-6 w-2 h-2 rounded-full bg-[#D96B83]" />
           )}
           <span className="text-[11px] leading-tight truncate max-w-full px-1">{t.navAlerts}</span>
         </button>
@@ -119,7 +119,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         aria-current={currentView === 'profile' ? 'page' : undefined}
         className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-colors ${
           currentView === 'profile'
-            ? 'text-light-primary font-semibold'
+            ? 'bg-active-nav-pill font-semibold'
             : 'text-light-on-surface-variant'
         }`}
       >

@@ -1,89 +1,108 @@
 @import "tailwindcss";
 
+@import "tailwindcss";
+
 @theme {
-  /* Poolside Bliss Palette: Ocean Breeze, Seaside Sky, Aqua Whisper, Poolside Calm, Sunlit Glow, Pure White */
-  --color-ocean-breeze: #5EA6C9;
-  --color-seaside-sky: #9FCDE6;
-  --color-aqua-whisper: #B7DFE7;
-  --color-poolside-calm: #8FB7D6;
-  --color-sunlit-glow: #FFF2B5;
-  --color-pure-white: #FAFBFC;
+  /* Botanical Linen, Forest Emerald & Soft Sakura Rose Palette */
+  --color-canvas: #F7F6EF;
+  --color-card: #FFFFFF;
+  --color-card-border: #E4E8DA;
+  --color-primary-strong: #265C52;
+  --color-primary-hover: #1B463E;
+  --color-active-nav-text: #6A2B3E;
+  --color-composer-bg: #F2F5EC;
+  --color-tag-bg: #F9DDE4;
+  --color-tag-text: #7A3045;
+  --color-avatar-bg: #F4D8DF;
+  --color-avatar-text: #6E2B3F;
+  --color-accent-rose: #D96B83;
+  --color-soft-gold: #E8B86B;
+  --color-leaf-online: #3F8A68;
+  --color-text-primary: #1E2A26;
+  --color-text-muted: #62706A;
 
-  /* Compatibility Palette Aliases mapped to Poolside Bliss */
-  --color-foam-green: #B7DFE7;
-  --color-surf-spray: #9FCDE6;
-  --color-aqua-splash: #5EA6C9;
-  --color-niagara: #337DA3;
-  --color-seed-pearl: #E4F2F8;
-  --color-sun-kiss: #FFF2B5;
-  --color-cuban-sand: #8FB7D6;
-  --color-dolphin: #5D7B8E;
+  /* Compatibility Palette Aliases mapped to the new theme */
+  --color-ocean-breeze: #265C52;
+  --color-seaside-sky: #D96B83;
+  --color-aqua-whisper: #F9DDE4;
+  --color-poolside-calm: #3F8A68;
+  --color-sunlit-glow: #E8B86B;
+  --color-pure-white: #FFFFFF;
 
-  /* Primary Action Accent: Ocean Breeze */
-  --color-saffron: #5EA6C9;
-  --color-saffron-hover: #4B94B8;
-  --color-on-saffron: #09212E;
+  --color-foam-green: #EAEFE2;
+  --color-surf-spray: #E4E8DA;
+  --color-aqua-splash: #D96B83;
+  --color-niagara: #265C52;
+  --color-seed-pearl: #F2F5EC;
+  --color-sun-kiss: #E8B86B;
+  --color-cuban-sand: #F5E5D3;
+  --color-dolphin: #62706A;
 
-  /* Brand & Structural Aliases mapped to Poolside Bliss */
-  --color-terracotta: #337DA3;
-  --color-warm-beige: #F2F8FC;
-  --color-soft-brown: #10293A;
-  --color-sage-green: #4787AD;
-  --color-light-sage: #DDF1FA;
-  --color-cream: #FAFBFC;
-  --color-light-gray: #E4F2F8;
-  --color-border: #CAE3EE;
-  --color-muted-text: #4A6A7D;
+  /* Primary Action Accent: Primary strong (#265C52) & hover (#1B463E) */
+  --color-saffron: #265C52;
+  --color-saffron-hover: #1B463E;
+  --color-on-saffron: #FFFFFF;
 
-  --color-success: #2F7D5B;
-  --color-success-container: #DCF4E7;
-  --color-on-success-container: #123D2B;
+  /* Brand & Structural Aliases */
+  --color-terracotta: #D96B83;
+  --color-warm-beige: #F7F6EF;
+  --color-soft-brown: #1E2A26;
+  --color-sage-green: #3F8A68;
+  --color-light-sage: #EBF3EE;
+  --color-cream: #FFFFFF;
+  --color-light-gray: #F2F5EC;
+  --color-border: #E4E8DA;
+  --color-muted-text: #62706A;
 
-  --color-warning: #8C6E19;
-  --color-warning-container: #FFF2B5;
-  --color-on-warning-container: #3D3208;
+  --color-success: #3F8A68;
+  --color-success-container: #E6F3EC;
+  --color-on-success-container: #1B463E;
 
-  --color-error: #C23B35;
-  --color-error-container: #FEEAE8;
-  --color-on-error-container: #4E0D0A;
+  --color-warning: #B77D24;
+  --color-warning-container: #FCF0D8;
+  --color-on-warning-container: #5C3D0E;
 
-  --color-information: #337DA3;
-  --color-info-container: #DDF1FA;
-  --color-on-info-container: #11374D;
+  --color-error: #C4455E;
+  --color-error-container: #FDECEF;
+  --color-on-error-container: #6A2B3E;
+
+  --color-information: #265C52;
+  --color-info-container: #EBF3EE;
+  --color-on-info-container: #1E2A26;
 
   /* Semantic Availability Status (Green / Yellow / Red) */
-  --color-status-green: #16A34A;
-  --color-status-green-bg: #DCFCE7;
-  --color-status-green-text: #14532D;
-  --color-status-yellow: #EAB308;
-  --color-status-yellow-bg: #FFF2B5;
-  --color-status-yellow-text: #59470B;
-  --color-status-red: #DC2626;
-  --color-status-red-bg: #FEE2E2;
-  --color-status-red-text: #7F1D1D;
+  --color-status-green: #3F8A68;
+  --color-status-green-bg: #E6F3EC;
+  --color-status-green-text: #1B463E;
+  --color-status-yellow: #E8B86B;
+  --color-status-yellow-bg: #FCF0D8;
+  --color-status-yellow-text: #6E4A10;
+  --color-status-red: #D96B83;
+  --color-status-red-bg: #F9DDE4;
+  --color-status-red-text: #7A3045;
 
-  /* Primary: Deep Ocean Breeze (accessible white text contrast) */
-  --color-light-primary: #337DA3;
+  /* Primary: Forest Emerald (#265C52) */
+  --color-light-primary: #265C52;
   --color-light-on-primary: #FFFFFF;
-  --color-light-primary-container: #DDF1FA;
-  --color-light-on-primary-container: #11374D;
+  --color-light-primary-container: #F9DDE4;
+  --color-light-on-primary-container: #6A2B3E;
 
-  /* Secondary: Poolside Calm & Sunlit Glow */
-  --color-light-secondary: #4787AD;
+  /* Secondary: Leaf (#3F8A68) & Warm Rose-Sand */
+  --color-light-secondary: #3F8A68;
   --color-light-on-secondary: #FFFFFF;
-  --color-light-secondary-container: #FFF2B5;
-  --color-on-secondary-container: #3D3208;
+  --color-light-secondary-container: #F5E5D3;
+  --color-on-secondary-container: #1E2A26;
 
-  /* Surface Canvas: Pure White & Seaside Sky Wash */
-  --color-light-surface: #F2F8FC;
-  --color-light-on-surface: #10293A;
+  /* Surface Canvas & Borders */
+  --color-light-surface: #F7F6EF;
+  --color-light-on-surface: #1E2A26;
   --color-light-surface-container-lowest: #FFFFFF;
-  --color-light-surface-container-low: #FAFBFC;
-  --color-light-surface-container: #E4F2F8;
-  --color-light-surface-container-high: #D2E9F4;
-  --color-light-on-surface-variant: #4A6A7D;
-  --color-light-outline: #8FB7D6;
-  --color-light-outline-variant: #CAE3EE;
+  --color-light-surface-container-low: #F2F5EC;
+  --color-light-surface-container: #EAEFE2;
+  --color-light-surface-container-high: #E4E8DA;
+  --color-light-on-surface-variant: #62706A;
+  --color-light-outline: #C8D1BE;
+  --color-light-outline-variant: #E4E8DA;
 
   --radius-sm: 10px;
   --radius-md: 16px;
@@ -179,7 +198,22 @@
 }
 
 .shadow-card {
-  box-shadow: 0 8px 28px -10px rgba(26, 38, 46, 0.08);
+  box-shadow: 0 8px 24px rgba(60, 95, 80, 0.08);
+}
+
+.bg-active-nav-pill {
+  background: linear-gradient(135deg, #FADCE2, #F3C9D2);
+  color: #6A2B3E;
+}
+
+.bg-active-topic-row {
+  background: linear-gradient(90deg, #FAD7DF, #F5E5D3);
+  color: #6A2B3E;
+}
+
+.tag-pill {
+  background-color: #F9DDE4;
+  color: #7A3045;
 }
 
 .material-symbols-outlined {

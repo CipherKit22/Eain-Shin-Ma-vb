@@ -274,7 +274,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       </div>
 
       {/* Main Account & Stats Card */}
-      <section className="bg-white border border-light-outline-variant rounded-2xl p-5 sm:p-6 flex flex-col gap-6">
+      <section className="bg-white border border-light-outline-variant rounded-2xl p-5 sm:p-6 shadow-card flex flex-col gap-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="flex items-center gap-4 min-w-0">
             <Avatar avatarKey={activeAvatar} alt={activeName || 'Member'} className="w-16 h-16" />
@@ -502,7 +502,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <section
           className={`${
             isManager ? 'lg:col-span-7' : ''
-          } bg-white border border-light-outline-variant rounded-2xl p-5 sm:p-6 flex flex-col gap-4`}
+          } bg-white border border-light-outline-variant rounded-2xl p-5 sm:p-6 shadow-card flex flex-col gap-4`}
         >
           <h2 className="font-display text-title-lg text-light-on-surface">
             {t.profileModalTitle}
@@ -645,7 +645,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         {isManager && (
           <form
             onSubmit={handleAddMemberSubmit}
-            className="lg:col-span-5 bg-white border border-light-outline-variant rounded-2xl p-5 sm:p-6 flex flex-col gap-4"
+            className="lg:col-span-5 bg-white border border-light-outline-variant rounded-2xl p-5 sm:p-6 shadow-card flex flex-col gap-4"
           >
             <h2 className="font-display text-title-lg text-light-on-surface">
               {t.addNewMemberHeading}

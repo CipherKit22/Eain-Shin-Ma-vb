@@ -22,7 +22,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
         aria-pressed={language === 'my'}
         className={`px-2.5 py-1 rounded-lg font-label text-label-sm transition-colors cursor-pointer whitespace-nowrap ${
           language === 'my'
-            ? 'bg-white text-light-primary shadow-xs font-semibold'
+            ? 'bg-active-nav-pill shadow-xs font-semibold'
             : 'text-light-on-surface-variant hover:text-light-on-surface'
         }`}
       >
@@ -34,7 +34,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
         aria-pressed={language === 'en'}
         className={`px-2.5 py-1 rounded-lg font-label text-label-sm transition-colors cursor-pointer whitespace-nowrap ${
           language === 'en'
-            ? 'bg-white text-light-primary shadow-xs font-semibold'
+            ? 'bg-active-nav-pill shadow-xs font-semibold'
             : 'text-light-on-surface-variant hover:text-light-on-surface'
         }`}
       >

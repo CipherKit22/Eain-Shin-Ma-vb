@@ -24,6 +24,85 @@ function createSupabaseAdmin(): SupabaseClient | null {
   }
 }
 
+function createUserScopedSupabase(token: string): SupabaseClient | null {
+  const url = process.env.SUPABASE_URL?.trim();
+  const key = (
+    process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY
+  )?.trim();
+  if (!url || !key || !token) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+    return createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${token}` } },
+    });
+  } catch {
+    return null;
+  }
+}
+
+const MYANMAR_DIGITS = ['၀', '၁', '၂', '၃', '၄', '၅', '၆', '၇', '၈', '၉'];
+
+function parseBudgetAmount(raw: unknown): number | null {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw >= 0 ? Math.min(9_000_000_000, Math.round(raw)) : null;
+  }
+  if (typeof raw === 'string') {
+    let normalized = raw.trim();
+    for (let i = 0; i < MYANMAR_DIGITS.length; i++) {
+      normalized = normalized.replaceAll(MYANMAR_DIGITS[i], String(i));
+    }
+    normalized = normalized.replace(/[,\s_]/g, '');
+    if (!normalized) return null;
+    const num = Number(normalized);
+    return Number.isFinite(num) && num >= 0 ? Math.min(9_000_000_000, Math.round(num)) : null;
+  }
+  return null;
+}
+
+function sanitizePriorities(raw: unknown): Record<string, 'high' | 'medium' | 'low'> {
+  const allowedPrio = new Set(['high', 'medium', 'low']);
+  const source =
+    raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
+  const defaults: Record<string, 'high' | 'medium' | 'low'> = {
+    Food: 'high',
+    Utilities: 'high',
+    Education: 'high',
+    Household: 'medium',
+    Savings: 'medium',
+  };
+  const result: Record<string, 'high' | 'medium' | 'low'> = {};
+  for (const cat of ALLOWED_FINANCE_CATEGORIES) {
+    const val = source[cat];
+    result[cat] =
+      typeof val === 'string' && allowedPrio.has(val)
+        ? (val as 'high' | 'medium' | 'low')
+        : defaults[cat] ?? 'medium';
+  }
+  return result;
+}
+
+function normalizeBudgetPlan(raw: unknown): {
+  monthlyBudgetMmk: number;
+  priorities: Record<string, 'high' | 'medium' | 'low'>;
+  updatedAt?: string;
+} | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const amount = parseBudgetAmount(obj.monthlyBudgetMmk ?? obj.monthly_budget_mmk);
+  if (amount === null) return undefined;
+  return {
+    monthlyBudgetMmk: amount,
+    priorities: sanitizePriorities(obj.priorities),
+    updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt : undefined,
+  };
+}
+
 const SESSION_COOKIE_NAME = 'esm_session';
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
 
@@ -776,6 +855,8 @@ export function createApiApp(): Express {
         return res.status(401).json({ error: 'Session expired. Please log in again.' });
       }
       res.locals.authUser = toAuthUserDto(data.user);
+      res.locals.authToken = token;
+      res.locals.rawUserMetadata = (data.user.user_metadata ?? {}) as Record<string, unknown>;
       return next();
     } catch {
       return res.status(401).json({ error: 'Authentication verification failed.' });
@@ -855,8 +936,8 @@ export function createApiApp(): Express {
               .from('finance_budgets')
               .select('*')
               .eq('household_id', authUser.householdId)
-              .maybeSingle()
-          : Promise.resolve({ data: null, error: null }),
+              .limit(1)
+          : Promise.resolve({ data: [], error: null }),
         scopeHousehold(supabase.from('notifications').select('*')).order('created_at', { ascending: false }),
       ]);
 
@@ -1013,19 +1094,34 @@ export function createApiApp(): Express {
             note: f.note || undefined,
             image: f.image || undefined,
           })),
-          budgetPlan:
-            !budgetRes.error && budgetRes.data
+          budgetPlan: (() => {
+            const dbRow =
+              !budgetRes.error && Array.isArray(budgetRes.data) && budgetRes.data.length > 0
+                ? budgetRes.data[0]
+                : null;
+            const dbPlan = dbRow
               ? {
-                  monthlyBudgetMmk: Number(budgetRes.data.monthly_budget_mmk) || 0,
-                  priorities: budgetRes.data.priorities || {
-                    Food: 'high',
-                    Utilities: 'high',
-                    Education: 'high',
-                    Household: 'medium',
-                    Savings: 'medium',
-                  },
+                  monthlyBudgetMmk: Number(dbRow.monthly_budget_mmk) || 0,
+                  priorities: sanitizePriorities(dbRow.priorities),
+                  updatedAt: typeof dbRow.updated_at === 'string' ? dbRow.updated_at : undefined,
                 }
-              : undefined,
+              : undefined;
+            const metaPlan = normalizeBudgetPlan(
+              (res.locals.rawUserMetadata as Record<string, unknown> | undefined)?.budgetPlan
+            );
+            if (dbPlan && metaPlan) {
+              const dbTime = dbPlan.updatedAt ? new Date(dbPlan.updatedAt).getTime() : 0;
+              const metaTime = metaPlan.updatedAt ? new Date(metaPlan.updatedAt).getTime() : 0;
+              const chosen = !Number.isNaN(metaTime) && metaTime > (Number.isNaN(dbTime) ? 0 : dbTime)
+                ? metaPlan
+                : dbPlan;
+              return { monthlyBudgetMmk: chosen.monthlyBudgetMmk, priorities: chosen.priorities };
+            }
+            const resolved = dbPlan ?? metaPlan;
+            return resolved
+              ? { monthlyBudgetMmk: resolved.monthlyBudgetMmk, priorities: resolved.priorities }
+              : undefined;
+          })(),
           notifications: filteredNotifications.map((n: any) => ({
             id: n.id,
             householdId: n.household_id ?? undefined,
@@ -2104,69 +2200,100 @@ export function createApiApp(): Express {
     }
   });
 
-  app.put('/api/finance/budget', async (req, res) => {
+  const handleSaveBudgetPlan = async (req: Request, res: Response) => {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
     const authUser = res.locals.authUser as AuthUser;
+    const authToken = (res.locals.authToken as string | undefined) || '';
+    const rawUserMetadata = (res.locals.rawUserMetadata as Record<string, unknown> | undefined) ?? {};
     const { monthlyBudgetMmk, priorities } = req.body ?? {};
-    const parsedNum = Number(monthlyBudgetMmk);
-    if (!Number.isFinite(parsedNum) || parsedNum < 0) {
+    const cleanBudget = parseBudgetAmount(monthlyBudgetMmk);
+    if (cleanBudget === null) {
       return res.status(400).json({ error: 'Please enter a valid monthly budget amount.' });
     }
-    const cleanBudget = Math.min(9_000_000_000, Math.round(parsedNum));
-    const allowedPrio = new Set(['high', 'medium', 'low']);
-    const cleanPriorities: Record<string, string> = {};
-    for (const cat of ALLOWED_FINANCE_CATEGORIES) {
-      const val = priorities?.[cat];
-      cleanPriorities[cat] = allowedPrio.has(val) ? val : 'medium';
-    }
-    try {
-      const { data: existing, error: fetchErr } = await supabase
-        .from('finance_budgets')
-        .select('household_id')
-        .eq('household_id', authUser.householdId)
-        .maybeSingle();
+    const cleanPriorities = sanitizePriorities(priorities);
+    const nowIso = new Date().toISOString();
+    const cleanPlan = {
+      monthlyBudgetMmk: cleanBudget,
+      priorities: cleanPriorities,
+    };
 
-      if (fetchErr) throw fetchErr;
-
-      if (existing) {
-        const { error: updateErr } = await supabase
+    const persistToTable = async (client: SupabaseClient): Promise<{ ok: boolean; err?: unknown }> => {
+      try {
+        const { data: existingRows, error: fetchErr } = await client
           .from('finance_budgets')
-          .update({
+          .select('household_id')
+          .eq('household_id', authUser.householdId)
+          .limit(1);
+        if (fetchErr) return { ok: false, err: fetchErr };
+
+        if (Array.isArray(existingRows) && existingRows.length > 0) {
+          const { error: updateErr } = await client
+            .from('finance_budgets')
+            .update({
+              monthly_budget_mmk: cleanBudget,
+              priorities: cleanPriorities,
+            })
+            .eq('household_id', authUser.householdId);
+          if (updateErr) return { ok: false, err: updateErr };
+        } else {
+          const { error: insertErr } = await client.from('finance_budgets').insert({
+            household_id: authUser.householdId,
             monthly_budget_mmk: cleanBudget,
             priorities: cleanPriorities,
-          })
-          .eq('household_id', authUser.householdId);
-        if (updateErr) throw updateErr;
-      } else {
-        const { error: insertErr } = await supabase.from('finance_budgets').insert({
-          household_id: authUser.householdId,
-          monthly_budget_mmk: cleanBudget,
-          priorities: cleanPriorities,
-        });
-        if (insertErr) throw insertErr;
+          });
+          if (insertErr) return { ok: false, err: insertErr };
+        }
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, err };
       }
-      return res.json({ ok: true });
-    } catch (err) {
-      console.error('Save budget plan error:', err);
-      const { code, message } = extractErrorDetails(err);
-      if (code === '42P01' || code === 'PGRST205') {
-        return res.status(500).json({
-          error:
-            "Missing table 'finance_budgets'. Please run the SQL changes in Supabase SQL Editor first.",
+    };
+
+    let dbResult = await persistToTable(supabase);
+    const userClient = authToken ? createUserScopedSupabase(authToken) : null;
+    if (!dbResult.ok && userClient) {
+      const retryResult = await persistToTable(userClient);
+      if (retryResult.ok) dbResult = retryResult;
+    }
+
+    // Persist to Supabase Auth user_metadata as both sync & fallback so missing table/RLS never breaks budget saving
+    let metadataSaved = false;
+    const metadataBudget = { ...cleanPlan, updatedAt: nowIso };
+    try {
+      if (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+        const { error: adminMetaErr } = await supabase.auth.admin.updateUserById(authUser.id, {
+          user_metadata: { ...rawUserMetadata, budgetPlan: metadataBudget },
         });
-      }
-      if (code === '42703' || code === 'PGRST204') {
-        return res.status(500).json({
-          error: `Table 'finance_budgets' is missing a column (${message}). Please run the SQL migration.`,
+        metadataSaved = !adminMetaErr;
+      } else if (userClient) {
+        const { error: userMetaErr } = await userClient.auth.updateUser({
+          data: { budgetPlan: metadataBudget },
         });
+        metadataSaved = !userMetaErr;
       }
-      return res.status(500).json({
-        error: message
-          ? `Failed to save monthly budget plan: ${message}`
-          : 'Failed to save monthly budget plan.',
+    } catch {
+      metadataSaved = false;
+    }
+
+    if (dbResult.ok || metadataSaved) {
+      return res.json({
+        ok: true,
+        budgetPlan: cleanPlan,
+        storage: dbResult.ok ? 'table' : 'metadata',
       });
     }
-  });
+
+    console.error('Save budget plan error:', dbResult.err);
+    const { message } = extractErrorDetails(dbResult.err);
+    return res.status(500).json({
+      error: message
+        ? `Failed to save monthly budget plan: ${message}`
+        : 'Failed to save monthly budget plan.',
+    });
+  };
+
+  app.put('/api/finance/budget', handleSaveBudgetPlan);
+  app.post('/api/finance/budget', handleSaveBudgetPlan);
 
   // Notifications
   app.post('/api/notifications', async (req, res) => {

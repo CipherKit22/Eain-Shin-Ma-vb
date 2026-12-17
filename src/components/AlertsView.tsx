@@ -89,7 +89,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
               {t.notificationsTitle}
             </h1>
             {unreadCount > 0 && (
-              <span className="px-2.5 py-0.5 rounded-lg bg-light-primary text-light-on-primary font-label text-label-sm font-semibold tabular-nums">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#D96B83] text-white font-label text-label-sm font-semibold tabular-nums">
                 {formatDigits(unreadCount, language)}
               </span>
             )}
@@ -130,7 +130,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
             onClick={() => setFilterTab('all')}
             className={`px-3.5 py-1.5 rounded-lg font-label text-label-md cursor-pointer ${
               filterTab === 'all'
-                ? 'bg-white text-light-on-surface font-semibold shadow-xs'
+                ? 'bg-active-nav-pill font-semibold shadow-xs'
                 : 'text-light-on-surface-variant hover:text-light-on-surface'
             }`}
           >
@@ -141,7 +141,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
             onClick={() => setFilterTab('unread')}
             className={`px-3.5 py-1.5 rounded-lg font-label text-label-md cursor-pointer ${
               filterTab === 'unread'
-                ? 'bg-white text-light-on-surface font-semibold shadow-xs'
+                ? 'bg-active-nav-pill font-semibold shadow-xs'
                 : 'text-light-on-surface-variant hover:text-light-on-surface'
             }`}
           >
@@ -167,10 +167,10 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
             return (
               <article
                 key={item.id}
-                className={`rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
+                className={`rounded-2xl border p-4 sm:p-5 shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
                   item.read
                     ? 'bg-white border-light-outline-variant'
-                    : 'bg-light-primary-container/25 border-light-primary/35'
+                    : 'bg-active-topic-row border-[#D96B83]/40'
                 }`}
               >
                 <div className="flex items-start gap-3.5 min-w-0">
@@ -178,7 +178,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                     className={`w-10 h-10 rounded-xl shrink-0 flex items-center justify-center ${
                       item.read
                         ? 'bg-light-surface-container-low text-light-on-surface-variant'
-                        : 'bg-light-primary text-light-on-primary'
+                        : 'bg-[#265C52] text-white'
                     }`}
                   >
                     <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -189,7 +189,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                     <div className="flex flex-wrap items-center gap-2">
                       {!item.read && (
                         <span
-                          className="w-2 h-2 rounded-full bg-saffron shrink-0"
+                          className="w-2 h-2 rounded-full bg-[#D96B83] shrink-0"
                           aria-label="Unread"
                         />
                       )}

@@ -61,10 +61,10 @@ const PRIORITY_LABELS: Record<TaskPriority, { my: string; en: string }> = {
 };
 
 const BAR_PALETTE = [
-  'bg-ocean-breeze',
-  'bg-poolside-calm',
-  'bg-seaside-sky',
-  'bg-aqua-whisper',
+  'bg-[#265C52]',
+  'bg-[#3F8A68]',
+  'bg-[#D96B83]',
+  'bg-[#E8B86B]',
 ];
 
 export const HouseholdView: React.FC<HouseholdViewProps> = ({
@@ -225,7 +225,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
           <div className="inline-flex flex-wrap items-center p-1 rounded-xl bg-light-surface-container border border-light-outline-variant max-w-full">
             <button
               type="button"
-              className="px-3 py-1.5 rounded-lg bg-white text-light-on-surface font-label text-label-md font-semibold shadow-xs"
+              className="px-3 py-1.5 rounded-lg bg-active-nav-pill font-label text-label-md font-semibold shadow-xs"
             >
               {t.tasksTabBoard}
             </button>
@@ -269,29 +269,29 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
         aria-label="Household summary"
         className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
       >
-        <div className="bg-white border border-light-outline-variant rounded-2xl p-4 flex flex-col gap-1">
+        <div className="bg-white border border-light-outline-variant rounded-2xl p-4 shadow-card flex flex-col gap-1">
           <span className="text-label-md text-light-on-surface-variant">{t.kpiTotalTasks}</span>
           <span className="font-display text-headline-md text-light-on-surface tabular-nums">
             {formatDigits(totalCount, language)}
           </span>
         </div>
-        <div className="bg-white border border-light-outline-variant rounded-2xl p-4 flex flex-col gap-1">
+        <div className="bg-white border border-light-outline-variant rounded-2xl p-4 shadow-card flex flex-col gap-1">
           <span className="text-label-md text-light-on-surface-variant">{t.kpiInProgress}</span>
-          <span className="font-display text-headline-md text-warning tabular-nums">
+          <span className="font-display text-headline-md text-[#B77D24] tabular-nums">
             {formatDigits(inProgressCount, language)}
           </span>
         </div>
-        <div className="bg-white border border-light-outline-variant rounded-2xl p-4 flex flex-col gap-1">
+        <div className="bg-white border border-light-outline-variant rounded-2xl p-4 shadow-card flex flex-col gap-1">
           <span className="text-label-md text-light-on-surface-variant">{t.kpiCompleted}</span>
-          <span className="font-display text-headline-md text-success tabular-nums">
+          <span className="font-display text-headline-md text-[#3F8A68] tabular-nums">
             {formatDigits(completedCount, language)}
           </span>
         </div>
-        <div className="bg-light-secondary-container/70 border border-light-outline-variant rounded-2xl p-4 flex flex-col gap-1">
-          <span className="text-label-md text-light-on-secondary-container">
+        <div className="bg-gradient-to-br from-[#FAD7DF]/55 to-[#F5E5D3]/85 border border-light-outline-variant rounded-2xl p-4 shadow-card flex flex-col gap-1">
+          <span className="text-label-md text-[#6A2B3E]">
             {t.kpiWeeklyRate}
           </span>
-          <span className="font-display text-headline-md text-light-on-secondary-container tabular-nums">
+          <span className="font-display text-headline-md text-[#1E2A26] tabular-nums">
             {formatDigits(weeklyPct, language)}%
           </span>
         </div>
@@ -320,7 +320,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                   onClick={() => setViewMode(tab.id)}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-label text-label-md whitespace-nowrap transition-colors cursor-pointer ${
                     active
-                      ? 'bg-white text-light-on-surface font-semibold shadow-xs'
+                      ? 'bg-active-nav-pill font-semibold shadow-xs'
                       : 'text-light-on-surface-variant hover:text-light-on-surface'
                   }`}
                 >
@@ -343,7 +343,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                   onClick={() => setSelectedCategory(cat)}
                   className={`px-3 py-1.5 rounded-xl font-label text-label-md transition-colors cursor-pointer border ${
                     active
-                      ? 'bg-light-primary-container border-light-primary text-light-on-primary-container font-semibold'
+                      ? 'tag-pill border-[#D96B83]/40 font-semibold'
                       : 'bg-white border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface'
                   }`}
                 >
@@ -367,7 +367,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={t.searchPlaceholder}
             aria-label={t.searchPlaceholder}
-            className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-light-outline-variant text-body-md text-light-on-surface focus:border-light-primary focus:outline-none"
+            className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#F2F5EC] border border-light-outline-variant text-body-md text-light-on-surface focus:bg-white focus:border-light-primary focus:outline-none"
           />
         </label>
       </div>
@@ -736,7 +736,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
         className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"
       >
         {/* Fair Workload Balance */}
-        <div className="lg:col-span-8 bg-white border border-light-outline-variant rounded-2xl p-5 flex flex-col gap-4">
+        <div className="lg:col-span-8 bg-white border border-light-outline-variant rounded-2xl p-5 shadow-card flex flex-col gap-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-light-outline-variant">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
@@ -810,7 +810,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
         </div>
 
         {/* Activate Rest Day Today */}
-        <div className="lg:col-span-4 bg-white border border-light-outline-variant rounded-2xl p-5 flex flex-col justify-between gap-4">
+        <div className="lg:col-span-4 bg-white border border-light-outline-variant rounded-2xl p-5 shadow-card flex flex-col justify-between gap-4">
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0">

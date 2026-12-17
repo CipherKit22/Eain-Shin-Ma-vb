@@ -453,13 +453,13 @@ export const TaskAssistantBubble: React.FC<TaskAssistantBubbleProps> = ({
           className="w-[calc(100vw-1.5rem)] sm:w-[376px] bg-white/95 backdrop-blur-md border border-light-outline-variant rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[76dvh]"
         >
           {/* Sleek Modern Header */}
-          <div className="px-4 py-3 bg-gradient-to-r from-light-primary to-light-secondary text-light-on-primary flex items-center justify-between gap-2">
+          <div className="px-4 py-3 bg-gradient-to-r from-[#265C52] to-[#1B463E] text-white flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="relative w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
                 <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                   auto_awesome
                 </span>
-                <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-saffron border-2 border-light-primary" />
+                <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#3F8A68] border-2 border-[#265C52]" />
               </div>
               <div className="min-w-0">
                 <h2 className="font-display text-title-md font-bold truncate leading-tight">
@@ -613,7 +613,7 @@ export const TaskAssistantBubble: React.FC<TaskAssistantBubbleProps> = ({
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-expanded={isOpen}
-        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-light-primary hover:opacity-95 text-light-on-primary shadow-xl font-label text-label-md font-semibold cursor-pointer transition-transform active:scale-95"
+        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#265C52] hover:bg-[#1B463E] text-white shadow-xl font-label text-label-md font-semibold cursor-pointer transition-transform active:scale-95"
       >
         <span className="material-symbols-outlined text-title-md" aria-hidden="true">
           {isOpen ? 'close' : 'auto_awesome'}
