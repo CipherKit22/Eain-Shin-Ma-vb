@@ -117,12 +117,12 @@
   --spacing-section: 56px;
   --spacing-page-margin: 32px;
 
-  /* 2+1 Font Pairing: Outfit display + Plus Jakarta Sans body + Noto Sans Myanmar + JetBrains Mono */
-  --font-display: "Outfit", "Noto Sans Myanmar", sans-serif;
-  --font-headline: "Outfit", "Noto Sans Myanmar", sans-serif;
-  --font-title: "Outfit", "Noto Sans Myanmar", sans-serif;
-  --font-body: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
-  --font-label: "Plus Jakarta Sans", "Noto Sans Myanmar", sans-serif;
+  /* Editorial Bilingual Font Pairing: Fraunces + Noto Serif Myanmar (display) & DM Sans + Padauk (body) + JetBrains Mono */
+  --font-display: "Fraunces", "Noto Serif Myanmar", Georgia, serif;
+  --font-headline: "Fraunces", "Noto Serif Myanmar", Georgia, serif;
+  --font-title: "Fraunces", "Noto Serif Myanmar", Georgia, serif;
+  --font-body: "DM Sans", "Padauk", "Noto Sans Myanmar", sans-serif;
+  --font-label: "DM Sans", "Padauk", "Noto Sans Myanmar", sans-serif;
   --font-mono: "JetBrains Mono", monospace;
 
   --text-display-lg: 3rem;
@@ -187,11 +187,21 @@
   }
 
   body {
+    font-family: var(--font-body);
+    text-rendering: optimizeLegibility;
     background-image:
       radial-gradient(at 8% 4%, rgba(217, 107, 131, 0.11) 0px, transparent 42%),
       radial-gradient(at 92% 10%, rgba(63, 138, 104, 0.11) 0px, transparent 44%),
       radial-gradient(at 50% 96%, rgba(232, 184, 107, 0.10) 0px, transparent 50%);
     background-attachment: fixed;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
   }
 
   [data-theme='dark'] body {
