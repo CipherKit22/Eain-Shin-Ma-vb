@@ -12,7 +12,6 @@ import type {
   GeneratedMemberCredentials,
   HouseholdTask,
   NotificationItem,
-  PostModerationResult,
   PublicSummary,
   TaskStatus,
   TimeSlot,
@@ -414,16 +413,5 @@ export const api = {
 
   getAdminOverview() {
     return requestJson<AdminOverviewData>('/api/admin/overview');
-  },
-
-  moderatePosts(payload: { postIds?: string[]; useAi?: boolean; language?: 'my' | 'en' }) {
-    return requestJson<{
-      scannedCount: number;
-      usedGemini: boolean;
-      results: Record<string, PostModerationResult>;
-    }>('/api/admin/moderate-posts', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
   },
 };

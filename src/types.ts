@@ -217,18 +217,6 @@ export interface GeneratedMemberCredentials {
   mode?: 'created' | 'reset';
 }
 
-export type PostModerationStatus = 'safe' | 'rude' | 'illegal';
-
-export interface PostModerationResult {
-  postId: string;
-  status: PostModerationStatus;
-  severity: 'none' | 'low' | 'medium' | 'high';
-  confidence: number;
-  reason: string;
-  source: 'gemini' | 'heuristic';
-  checkedAt: string;
-}
-
 export interface AdminUserRecord {
   id: string;
   authUserId?: string;

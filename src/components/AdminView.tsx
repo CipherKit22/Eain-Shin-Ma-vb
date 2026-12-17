@@ -1,11 +1,16 @@
 import React from 'react';
-import { formatDigits, formatRelativeTime, type Language } from '../i18n/translations';
+import {
+  CATEGORY_LABELS,
+  formatDigits,
+  formatRelativeTime,
+  type Language,
+} from '../i18n/translations';
 import { api } from '../services/api';
 import type {
   AdminOverviewData,
   AdminUserRecord,
+  ForumCategoryId,
   ForumPost,
-  PostModerationResult,
 } from '../types';
 import { Avatar } from './Avatar';
 
@@ -16,7 +21,6 @@ interface AdminViewProps {
 }
 
 type AdminTab = 'moderation' | 'users';
-type PostFilter = 'all' | 'flagged' | 'illegal' | 'rude' | 'safe';
 type UserRoleFilter = 'all' | 'mother' | 'member' | 'admin';
 
 function formatShortDate(iso: string | undefined, language: Language): string {
@@ -34,11 +38,10 @@ function formatShortDate(iso: string | undefined, language: Language): string {
 export const AdminView: React.FC<AdminViewProps> = ({
   language,
   onDeletePost,
-  onShowToast,
 }) => {
   const isMy = language === 'my';
   const [activeTab, setActiveTab] = React.useState<AdminTab>('moderation');
-  const [postFilter, setPostFilter] = React.useState<PostFilter>('all');
+  const [categoryFilter, setCategoryFilter] = React.useState<ForumCategoryId>('all');
   const [roleFilter, setRoleFilter] = React.useState<UserRoleFilter>('all');
   const [postSearch, setPostSearch] = React.useState('');
   const [userSearch, setUserSearch] = React.useState('');
@@ -47,63 +50,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [loading, setLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
 
-  const [moderationByPost, setModerationByPost] = React.useState<
-    Record<string, PostModerationResult>
-  >({});
-  const [scanningPosts, setScanningPosts] = React.useState(false);
-  const [scanningPostId, setScanningPostId] = React.useState<string | null>(null);
-  const [usedGemini, setUsedGemini] = React.useState<boolean | null>(null);
-
   const [confirmDeleteId, setConfirmDeleteId] = React.useState<string | null>(null);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
-
-  const scannedIdsRef = React.useRef<Set<string>>(new Set());
-
-  const runAiScan = React.useCallback(
-    async (postIds?: string[], announce = false) => {
-      if (postIds && postIds.length === 1) {
-        setScanningPostId(postIds[0]);
-      } else {
-        setScanningPosts(true);
-      }
-      try {
-        const res = await api.moderatePosts({
-          postIds,
-          useAi: true,
-          language,
-        });
-        setUsedGemini(res.usedGemini);
-        setModerationByPost((prev) => ({ ...prev, ...res.results }));
-        for (const id of Object.keys(res.results)) {
-          scannedIdsRef.current.add(id);
-        }
-        if (announce && onShowToast) {
-          const flagged = Object.values(res.results).filter(
-            (r) => r.status === 'illegal' || r.status === 'rude'
-          ).length;
-          onShowToast(
-            isMy
-              ? `AI စစ်ဆေးမှုပြီးစီးပါပြီ (${formatDigits(res.scannedCount, 'my')} ပို့စ်၊ သတိပေးချက် ${formatDigits(flagged, 'my')} ခု)`
-              : `AI scan finished (${res.scannedCount} posts checked, ${flagged} flagged).`
-          );
-        }
-      } catch (err) {
-        if (announce && onShowToast) {
-          onShowToast(
-            err instanceof Error
-              ? err.message
-              : isMy
-              ? 'AI စစ်ဆေးမှု မအောင်မြင်ပါ။'
-              : 'AI moderation scan failed.'
-          );
-        }
-      } finally {
-        setScanningPosts(false);
-        setScanningPostId(null);
-      }
-    },
-    [isMy, language, onShowToast]
-  );
 
   const loadOverview = React.useCallback(async () => {
     setLoading(true);
@@ -111,13 +59,6 @@ export const AdminView: React.FC<AdminViewProps> = ({
     try {
       const data = await api.getAdminOverview();
       setOverview(data);
-
-      const unscannedIds = data.posts
-        .map((p) => p.id)
-        .filter((id) => !scannedIdsRef.current.has(id));
-      if (unscannedIds.length > 0) {
-        void runAiScan(unscannedIds, false);
-      }
     } catch (err) {
       setLoadError(
         err instanceof Error
@@ -129,7 +70,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [isMy, runAiScan]);
+  }, [isMy]);
 
   React.useEffect(() => {
     void loadOverview();
@@ -177,63 +118,21 @@ export const AdminView: React.FC<AdminViewProps> = ({
     return map;
   }, [users]);
 
-  const flaggedCounts = React.useMemo(() => {
-    let illegal = 0;
-    let rude = 0;
-    let safe = 0;
-    for (const p of posts) {
-      const m = moderationByPost[p.id];
-      if (!m) continue;
-      if (m.status === 'illegal') illegal += 1;
-      else if (m.status === 'rude') rude += 1;
-      else safe += 1;
-    }
-    return {
-      illegal,
-      rude,
-      flagged: illegal + rude,
-      safe,
-    };
-  }, [moderationByPost, posts]);
-
   const filteredPosts = React.useMemo(() => {
     const q = postSearch.trim().toLowerCase();
-    const severityOrder: Record<string, number> = {
-      illegal: 0,
-      rude: 1,
-      unscanned: 2,
-      safe: 3,
-    };
-
-    return posts
-      .filter((p) => {
-        const mod = moderationByPost[p.id];
-        const status = mod?.status ?? 'unscanned';
-        if (postFilter === 'flagged' && status !== 'illegal' && status !== 'rude') return false;
-        if (postFilter === 'illegal' && status !== 'illegal') return false;
-        if (postFilter === 'rude' && status !== 'rude') return false;
-        if (postFilter === 'safe' && status !== 'safe') return false;
-
-        if (!q) return true;
-        return (
-          p.title.toLowerCase().includes(q) ||
-          p.body.toLowerCase().includes(q) ||
-          p.authorName.toLowerCase().includes(q) ||
-          p.authorHandle.toLowerCase().includes(q) ||
-          p.categoryLabel.toLowerCase().includes(q) ||
-          p.tags.some((tag) => tag.toLowerCase().includes(q))
-        );
-      })
-      .sort((a, b) => {
-        const sa = moderationByPost[a.id]?.status ?? 'unscanned';
-        const sb = moderationByPost[b.id]?.status ?? 'unscanned';
-        const diff = (severityOrder[sa] ?? 2) - (severityOrder[sb] ?? 2);
-        if (diff !== 0) return diff;
-        const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-        return tb - ta;
-      });
-  }, [moderationByPost, postFilter, postSearch, posts]);
+    return posts.filter((p) => {
+      if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
+      if (!q) return true;
+      return (
+        p.title.toLowerCase().includes(q) ||
+        p.body.toLowerCase().includes(q) ||
+        p.authorName.toLowerCase().includes(q) ||
+        p.authorHandle.toLowerCase().includes(q) ||
+        p.categoryLabel.toLowerCase().includes(q) ||
+        p.tags.some((tag) => tag.toLowerCase().includes(q))
+      );
+    });
+  }, [categoryFilter, postSearch, posts]);
 
   const filteredUsers = React.useMemo(() => {
     const q = userSearch.trim().toLowerCase();
@@ -253,61 +152,6 @@ export const AdminView: React.FC<AdminViewProps> = ({
       );
     });
   }, [householdOwnerById, roleFilter, userSearch, users]);
-
-  const renderModerationBadge = (postId: string) => {
-    const isScanningThis = scanningPostId === postId || (scanningPosts && !moderationByPost[postId]);
-    if (isScanningThis) {
-      return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant text-[11px] font-label font-semibold">
-          <span className="w-3 h-3 rounded-full border-2 border-[#265C52] border-t-transparent animate-loader-ring" />
-          {isMy ? 'AI စစ်ဆေးနေသည်...' : 'AI scanning...'}
-        </span>
-      );
-    }
-
-    const mod = moderationByPost[postId];
-    if (!mod) {
-      return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant text-[11px] font-label font-semibold">
-          <span className="material-symbols-outlined text-[14px]">schedule</span>
-          {isMy ? 'မစစ်ဆေးရသေး' : 'Pending scan'}
-        </span>
-      );
-    }
-
-    if (mod.status === 'illegal') {
-      return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-error/15 border border-error/30 text-error text-[11px] font-label font-bold">
-          <span className="material-symbols-outlined text-[14px]">gavel</span>
-          <span>
-            {isMy ? 'တရားမဝင် / အန္တရာယ်' : 'Illegal / Harmful'} (
-            {formatDigits(mod.confidence, language)}%)
-          </span>
-        </span>
-      );
-    }
-
-    if (mod.status === 'rude') {
-      return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-status-yellow-bg border border-status-yellow/40 text-status-yellow-text text-[11px] font-label font-bold">
-          <span className="material-symbols-outlined text-[14px]">report</span>
-          <span>
-            {isMy ? 'ရိုင်းစိုင်း / မသင့်လျော်' : 'Rude / Abusive'} (
-            {formatDigits(mod.confidence, language)}%)
-          </span>
-        </span>
-      );
-    }
-
-    return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-status-green-bg border border-status-green/30 text-status-green-text text-[11px] font-label font-semibold">
-        <span className="material-symbols-outlined text-[14px]">verified_user</span>
-        <span>
-          {isMy ? 'ဘေးကင်းသည်' : 'Safe'} ({formatDigits(mod.confidence, language)}%)
-        </span>
-      </span>
-    );
-  };
 
   const renderRoleBadge = (user: AdminUserRecord) => {
     if (user.systemRole === 'admin') {
@@ -335,6 +179,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
   };
 
   const stats = overview?.stats;
+  const categoryChips: { id: ForumCategoryId; label: string; count: number }[] = [
+    { id: 'all', label: isMy ? 'အားလုံး' : 'All', count: posts.length },
+    ...(Object.keys(CATEGORY_LABELS) as Exclude<ForumCategoryId, 'all'>[]).map((id) => ({
+      id,
+      label: CATEGORY_LABELS[id][language],
+      count: posts.filter((p) => p.category === id).length,
+    })),
+  ];
 
   return (
     <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 pb-24 md:pb-10 flex flex-col gap-5">
@@ -347,57 +199,26 @@ export const AdminView: React.FC<AdminViewProps> = ({
             </span>
           </div>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-display text-headline-sm sm:text-headline-md text-light-on-surface font-bold">
-                {isMy ? 'Admin စီမံခန့်ခွဲမှု ဒက်ရှ်ဘုတ်' : 'Admin Moderation Dashboard'}
-              </h1>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container text-[11px] font-label font-semibold">
-                <span className="material-symbols-outlined text-[13px]">auto_awesome</span>
-                {usedGemini === false
-                  ? isMy
-                    ? 'Safety Rules Active'
-                    : 'Safety Rules Active'
-                  : isMy
-                  ? 'Gemini AI အလိုအလျောက်စစ်ဆေးမှု'
-                  : 'Gemini AI Auto-Detection'}
-              </span>
-            </div>
+            <h1 className="font-display text-headline-sm sm:text-headline-md text-light-on-surface font-bold">
+              {isMy ? 'Admin စီမံခန့်ခွဲမှု ဒက်ရှ်ဘုတ်' : 'Admin Dashboard'}
+            </h1>
             <p className="text-body-sm text-light-on-surface-variant mt-0.5">
               {isMy
-                ? 'Forum ပို့စ်များကို AI ဖြင့် အလိုအလျောက်စစ်ဆေး၍ တရားမဝင်/ရိုင်းစိုင်းသောပို့စ်များကို ဖျက်ပစ်နိုင်ပြီး အသုံးပြုသူအားလုံးကို ကြည့်ရှုနိုင်ပါသည်။'
-                : 'Auto-detect illegal or rude forum posts with AI, delete policy violations, and view all registered users across households.'}
+                ? 'Forum ပို့စ်များကို စစ်ဆေး၍ တရားမဝင်/ရိုင်းစိုင်းသောပို့စ်များကို ဖျက်ပစ်နိုင်ပြီး အသုံးပြုသူအားလုံးကို ကြည့်ရှုနိုင်ပါသည်။'
+                : 'Manage forum posts, remove illegal or rude content, and view all registered users across households.'}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => void loadOverview()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-light-surface-container-low hover:bg-light-surface-container border border-light-outline-variant text-label-md font-label font-semibold text-light-on-surface cursor-pointer disabled:opacity-60"
-          >
-            <span className="material-symbols-outlined text-title-md">refresh</span>
-            <span>{isMy ? 'ပြန်ဖတ်မယ်' : 'Refresh'}</span>
-          </button>
-          <button
-            type="button"
-            disabled={scanningPosts || posts.length === 0}
-            onClick={() => void runAiScan(undefined, true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#265C52] hover:bg-[#1B463E] text-white text-label-md font-label font-semibold cursor-pointer disabled:opacity-60"
-          >
-            <span className="material-symbols-outlined text-title-md">auto_awesome</span>
-            <span>
-              {scanningPosts
-                ? isMy
-                  ? 'AI စစ်ဆေးနေသည်...'
-                  : 'Scanning...'
-                : isMy
-                ? 'AI ဖြင့် အားလုံးစစ်မယ်'
-                : 'AI Scan All Posts'}
-            </span>
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() => void loadOverview()}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-light-surface-container-low hover:bg-light-surface-container border border-light-outline-variant text-label-md font-label font-semibold text-light-on-surface cursor-pointer disabled:opacity-60 shrink-0 self-start sm:self-center"
+        >
+          <span className="material-symbols-outlined text-title-md">refresh</span>
+          <span>{isMy ? 'ပြန်ဖတ်မယ်' : 'Refresh'}</span>
+        </button>
       </section>
 
       {loadError && (
@@ -443,7 +264,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
           type="button"
           onClick={() => {
             setActiveTab('moderation');
-            setPostFilter('all');
+            setCategoryFilter('all');
           }}
           className="text-left rounded-2xl bg-white border border-light-outline-variant p-4 shadow-card hover:border-[#265C52]/40 cursor-pointer"
         >
@@ -457,41 +278,26 @@ export const AdminView: React.FC<AdminViewProps> = ({
             {formatDigits(stats?.totalPosts ?? posts.length, language)}
           </div>
           <p className="text-[11px] text-light-on-surface-variant mt-1">
-            {isMy
-              ? `မှတ်ချက် ${formatDigits(stats?.totalComments ?? 0, 'my')} ခု`
-              : `${stats?.totalComments ?? 0} total comments`}
+            {isMy ? 'ပို့စ်အားလုံး စီမံခန့်ခွဲရန်' : 'Manage & remove posts'}
           </p>
         </button>
 
         <button
           type="button"
-          onClick={() => {
-            setActiveTab('moderation');
-            setPostFilter('flagged');
-          }}
-          className={`text-left rounded-2xl border p-4 shadow-card cursor-pointer ${
-            flaggedCounts.flagged > 0
-              ? 'bg-error/10 border-error/45'
-              : 'bg-white border-light-outline-variant'
-          }`}
+          onClick={() => setActiveTab('moderation')}
+          className="text-left rounded-2xl bg-white border border-light-outline-variant p-4 shadow-card hover:border-[#265C52]/40 cursor-pointer"
         >
           <div className="flex items-center justify-between">
             <span className="text-label-md font-label text-light-on-surface-variant">
-              {isMy ? 'AI တွေ့ရှိသည့် ပြဿနာပို့စ်' : 'AI Flagged Posts'}
+              {isMy ? 'မှတ်ချက် စုစုပေါင်း' : 'Forum Comments'}
             </span>
-            <span className="material-symbols-outlined text-[#D96B83]">shield_with_heart</span>
+            <span className="material-symbols-outlined text-[#D96B83]">chat_bubble</span>
           </div>
-          <div
-            className={`font-display text-headline-sm font-bold tabular-nums mt-1 ${
-              flaggedCounts.flagged > 0 ? 'text-error' : 'text-light-on-surface'
-            }`}
-          >
-            {formatDigits(flaggedCounts.flagged, language)}
+          <div className="font-display text-headline-sm font-bold text-light-on-surface tabular-nums mt-1">
+            {formatDigits(stats?.totalComments ?? 0, language)}
           </div>
           <p className="text-[11px] text-light-on-surface-variant mt-1">
-            {isMy
-              ? `တရားမဝင် ${formatDigits(flaggedCounts.illegal, 'my')} • ရိုင်းစိုင်း ${formatDigits(flaggedCounts.rude, 'my')}`
-              : `${flaggedCounts.illegal} Illegal • ${flaggedCounts.rude} Rude`}
+            {isMy ? 'ဆွေးနွေးမှု မှတ်ချက်များ' : 'Across all discussions'}
           </p>
         </button>
 
@@ -534,12 +340,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
             }`}
           >
             <span className="material-symbols-outlined text-title-md">policy</span>
-            <span>{isMy ? 'Forum ပို့စ် စီမံခန့်ခွဲမှု' : 'Forum Moderation'}</span>
-            {flaggedCounts.flagged > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-error text-white text-[10px] font-bold tabular-nums">
-                {formatDigits(flaggedCounts.flagged, language)}
-              </span>
-            )}
+            <span>{isMy ? 'Forum ပို့စ် စီမံခန့်ခွဲမှု' : 'Manage Forum Posts'}</span>
+            <span className="px-1.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface text-[10px] font-bold tabular-nums">
+              {formatDigits(posts.length, language)}
+            </span>
           </button>
           <button
             type="button"
@@ -561,30 +365,18 @@ export const AdminView: React.FC<AdminViewProps> = ({
         </div>
       </div>
 
-      {/* TAB 1: FORUM MODERATION */}
+      {/* TAB 1: MANAGE FORUM POSTS */}
       {activeTab === 'moderation' && (
         <section className="flex flex-col gap-4">
-          <div className="rounded-2xl bg-white border border-light-outline-variant p-3.5 sm:p-4 shadow-card flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="rounded-2xl bg-white border border-light-outline-variant p-3.5 sm:p-4 shadow-card flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  { id: 'all', label: isMy ? 'အားလုံး' : 'All', count: posts.length },
-                  {
-                    id: 'flagged',
-                    label: isMy ? 'AI သတိပေး' : 'AI Flagged',
-                    count: flaggedCounts.flagged,
-                  },
-                  { id: 'illegal', label: isMy ? 'တရားမဝင်' : 'Illegal', count: flaggedCounts.illegal },
-                  { id: 'rude', label: isMy ? 'ရိုင်းစိုင်း' : 'Rude', count: flaggedCounts.rude },
-                  { id: 'safe', label: isMy ? 'ဘေးကင်း' : 'Safe', count: flaggedCounts.safe },
-                ] as const
-              ).map((chip) => {
-                const active = postFilter === chip.id;
+              {categoryChips.map((chip) => {
+                const active = categoryFilter === chip.id;
                 return (
                   <button
                     key={chip.id}
                     type="button"
-                    onClick={() => setPostFilter(chip.id)}
+                    onClick={() => setCategoryFilter(chip.id)}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-label-md font-label font-semibold cursor-pointer border transition-colors ${
                       active
                         ? 'bg-[#265C52] text-white border-[#265C52]'
@@ -604,7 +396,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
               })}
             </div>
 
-            <div className="relative w-full md:w-72">
+            <div className="relative w-full lg:w-72 shrink-0">
               <span className="material-symbols-outlined text-title-md text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2">
                 search
               </span>
@@ -633,21 +425,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
           ) : (
             <div className="flex flex-col gap-3.5">
               {filteredPosts.map((post) => {
-                const mod = moderationByPost[post.id];
-                const isViolation = mod?.status === 'illegal' || mod?.status === 'rude';
                 const isConfirming = confirmDeleteId === post.id;
                 const isDeleting = deletingId === post.id;
 
                 return (
                   <article
                     key={post.id}
-                    className={`rounded-2xl bg-white border p-4 sm:p-5 shadow-card flex flex-col gap-3 ${
-                      mod?.status === 'illegal'
-                        ? 'border-error/60 ring-1 ring-error/20'
-                        : mod?.status === 'rude'
-                        ? 'border-[#B77D24]/60 ring-1 ring-[#B77D24]/20'
-                        : 'border-light-outline-variant'
-                    }`}
+                    className="rounded-2xl bg-white border border-light-outline-variant p-4 sm:p-5 shadow-card flex flex-col gap-3"
                   >
                     {/* Header Row */}
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -682,34 +466,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                           </p>
                         </div>
                       </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        {renderModerationBadge(post.id)}
-                      </div>
                     </div>
-
-                    {/* AI Detection Explanation Box */}
-                    {mod && (
-                      <div
-                        className={`rounded-xl px-3.5 py-2.5 text-label-md flex items-start gap-2 ${
-                          mod.status === 'illegal'
-                            ? 'bg-error/10 border border-error/25 text-error'
-                            : mod.status === 'rude'
-                            ? 'bg-status-yellow-bg border border-status-yellow/35 text-status-yellow-text'
-                            : 'bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant'
-                        }`}
-                      >
-                        <span className="material-symbols-outlined text-title-md shrink-0 mt-0.5">
-                          {isViolation ? 'warning' : 'auto_awesome'}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <span className="font-semibold">
-                            {mod.source === 'gemini' ? 'Gemini AI: ' : isMy ? 'Safety Check: ' : 'Safety Check: '}
-                          </span>
-                          <span>{mod.reason}</span>
-                        </div>
-                      </div>
-                    )}
 
                     {/* Post Body */}
                     <div className="flex flex-col gap-1.5">
@@ -740,22 +497,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       )}
                     </div>
 
-                    {/* Moderation Action Bar */}
-                    <div className="pt-2.5 border-t border-light-outline-variant flex flex-wrap items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        disabled={scanningPostId === post.id || scanningPosts}
-                        onClick={() => void runAiScan([post.id], true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-light-surface-container-low hover:bg-light-surface-container border border-light-outline-variant text-label-md font-label font-semibold text-light-on-surface cursor-pointer disabled:opacity-60"
-                      >
-                        <span className="material-symbols-outlined text-[16px]">auto_awesome</span>
-                        <span>{isMy ? 'AI ဖြင့် ပြန်စစ်မယ်' : 'Re-scan with AI'}</span>
-                      </button>
-
+                    {/* Delete Action Bar */}
+                    <div className="pt-2.5 border-t border-light-outline-variant flex flex-wrap items-center justify-end gap-2">
                       {isConfirming ? (
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="text-label-sm font-semibold text-error">
-                            {isMy ? 'ဤပို့စ်ကို ဖျက်မှာ သေချာပါသလား?' : 'Delete this post?'}
+                            {isMy
+                              ? 'တရားမဝင်/ရိုင်းစိုင်းသောပို့စ်ဖြစ်၍ ဖျက်မှာ သေချာပါသလား?'
+                              : 'Delete this post?'}
                           </span>
                           <button
                             type="button"
@@ -787,11 +536,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(post.id)}
-                          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-label-md font-label font-semibold cursor-pointer border transition-colors ${
-                            isViolation
-                              ? 'bg-error text-white border-error hover:opacity-90'
-                              : 'bg-error/10 text-error border-error/25 hover:bg-error hover:text-white'
-                          }`}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-error/10 text-error border border-error/25 hover:bg-error hover:text-white text-label-md font-label font-semibold cursor-pointer transition-colors"
                         >
                           <span className="material-symbols-outlined text-[16px]">delete</span>
                           <span>{isMy ? 'ပို့စ်ဖျက်မယ်' : 'Delete Post'}</span>
