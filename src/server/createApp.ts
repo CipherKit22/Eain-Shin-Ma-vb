@@ -754,7 +754,6 @@ export function createApiApp(): Express {
       '/api/history',
       '/api/finance',
       '/api/notifications',
-      '/api/messages',
     ],
     requireAuth
   );
@@ -783,7 +782,6 @@ export function createApiApp(): Express {
         financeRes,
         budgetRes,
         notificationsRes,
-        messagesRes,
       ] = await Promise.all([
         scopeHousehold(supabase.from('family_members').select('*')).order('created_at', { ascending: true }),
         isMotherOrAdmin
@@ -807,7 +805,6 @@ export function createApiApp(): Express {
               .maybeSingle()
           : Promise.resolve({ data: null, error: null }),
         scopeHousehold(supabase.from('notifications').select('*')).order('created_at', { ascending: false }),
-        scopeHousehold(supabase.from('direct_messages').select('*')).order('created_at', { ascending: true }),
       ]);
 
       const anyError =
@@ -819,8 +816,7 @@ export function createApiApp(): Express {
         exchangesRes.error ||
         historyRes.error ||
         financeRes.error ||
-        notificationsRes.error ||
-        messagesRes.error;
+        notificationsRes.error;
 
       if (anyError) throw anyError;
 
@@ -983,15 +979,6 @@ export function createApiApp(): Express {
             timeLabel: n.time_label,
             read: Boolean(n.read),
             targetView: ALLOWED_NOTIF_VIEWS.has(n.target_view) ? n.target_view : 'household',
-          })),
-          messages: (messagesRes.data ?? []).map((m: any) => ({
-            id: m.id,
-            householdId: m.household_id ?? undefined,
-            senderId: m.sender_id,
-            senderName: m.sender_name,
-            avatarKey: m.avatar_key,
-            text: m.text,
-            timeLabel: m.time_label,
           })),
         },
       });
@@ -1988,6 +1975,73 @@ export function createApiApp(): Express {
     }
   });
 
+  app.patch('/api/finance/:id', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const authUser = res.locals.authUser as AuthUser;
+    const { id } = req.params;
+    if (!isValidId(id)) return res.status(400).json({ error: 'Invalid entry id.' });
+
+    const { title, category, type, amountMmk, entryDate, dateLabel, note, image } = req.body ?? {};
+    if (
+      typeof title !== 'string' ||
+      !title.trim() ||
+      title.length > 200 ||
+      !ALLOWED_FINANCE_CATEGORIES.has(category) ||
+      (type !== 'expense' && type !== 'income') ||
+      typeof amountMmk !== 'number' ||
+      !Number.isFinite(amountMmk) ||
+      amountMmk <= 0
+    ) {
+      return res.status(400).json({ error: 'Invalid finance entry payload.' });
+    }
+
+    const cleanDate = isValidDateString(entryDate)
+      ? entryDate.trim()
+      : new Date().toISOString().slice(0, 10);
+    const cleanNote = typeof note === 'string' ? note.trim().slice(0, 1000) : '';
+
+    let safeImage: string | null = null;
+    if (typeof image === 'string' && image.trim()) {
+      safeImage = sanitizeFinanceImage(image);
+      if (!safeImage) {
+        return res.status(400).json({
+          error: 'Image must be a PNG/JPEG/WEBP file under 1.5MB or an https:// URL.',
+        });
+      }
+    }
+
+    try {
+      const { data: existing } = await supabase
+        .from('finance_entries')
+        .select('id, household_id')
+        .eq('id', id)
+        .maybeSingle();
+      if (!existing) return res.status(404).json({ error: 'Entry not found.' });
+      if (authUser.role !== 'admin' && existing.household_id && existing.household_id !== authUser.householdId) {
+        return res.status(403).json({ error: 'Access denied.' });
+      }
+
+      const { error } = await supabase
+        .from('finance_entries')
+        .update({
+          title: title.trim(),
+          category,
+          type,
+          amount_mmk: Math.round(amountMmk),
+          entry_date: cleanDate,
+          date_label: typeof dateLabel === 'string' ? dateLabel.slice(0, 40) : cleanDate,
+          note: cleanNote,
+          image: safeImage,
+        })
+        .eq('id', id);
+      if (error) throw error;
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('Update finance entry error:', err);
+      return res.status(500).json({ error: 'Failed to update finance entry.' });
+    }
+  });
+
   app.delete('/api/finance/:id', async (req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
     const authUser = res.locals.authUser as AuthUser;
@@ -2043,7 +2097,7 @@ export function createApiApp(): Express {
     }
   });
 
-  // Notifications & Family Group Chat
+  // Notifications
   app.post('/api/notifications', async (req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
     const authUser = res.locals.authUser as AuthUser;
@@ -2109,39 +2163,6 @@ export function createApiApp(): Express {
     } catch (err) {
       console.error('Update notification error:', err);
       return res.status(500).json({ error: 'Failed to update notification.' });
-    }
-  });
-
-  app.post('/api/messages', async (req, res) => {
-    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
-    const authUser = res.locals.authUser as AuthUser;
-    const { id, senderId, senderName, avatarKey, text } = req.body ?? {};
-    if (
-      !isValidId(id) ||
-      !isValidId(senderId) ||
-      typeof senderName !== 'string' ||
-      !senderName.trim() ||
-      typeof text !== 'string' ||
-      !text.trim() ||
-      text.length > 2000
-    ) {
-      return res.status(400).json({ error: 'Invalid message payload.' });
-    }
-    try {
-      const { error } = await supabase.from('direct_messages').insert({
-        id,
-        household_id: authUser.householdId,
-        sender_id: senderId,
-        sender_name: senderName.trim().slice(0, 100),
-        avatar_key: ALLOWED_AVATAR_KEYS.has(avatarKey) ? avatarKey : 'thiri',
-        text: text.trim(),
-        time_label: 'ယခုလေးတင်',
-      });
-      if (error) throw error;
-      return res.status(201).json({ ok: true });
-    } catch (err) {
-      console.error('Create message error:', err);
-      return res.status(500).json({ error: 'Failed to send message.' });
     }
   });
 

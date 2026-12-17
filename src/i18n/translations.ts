@@ -82,6 +82,7 @@ export const TRANSLATIONS = {
     brandSubtitle: 'မိသားစုနှင့် အိမ်မှုစီမံခန့်ခွဲမှု အသိုင်းအဝိုင်း',
     brandTagline: 'A Community That Feels Like Home',
     loadingDb: 'ခဏစောင့်ပါ...',
+    actionLoadingText: 'လုပ်ဆောင်နေပါသည်...',
     dbNotConfigured:
       'Supabase Database ချိတ်ဆက်ရန် SUPABASE_URL နှင့် SUPABASE_SERVICE_ROLE_KEY ကို Server Environment Variables တွင် သတ်မှတ်ပေးပါ။',
     dbSchemaError:
@@ -314,6 +315,9 @@ export const TRANSLATIONS = {
     showSelectedDay: 'ရွေးချယ်ထားသောနေ့',
     showSelectedMonth: 'တစ်လလုံးစာ',
     addFinanceTitle: 'စာရင်းအသစ်ထည့်မယ်',
+    editFinanceTitle: 'ငွေစာရင်း ပြင်ဆင်မယ်',
+    editBtn: 'ပြင်မယ်',
+    updateFinanceBtn: 'ပြင်ဆင်မှု သိမ်းမယ်',
     descriptionLabel: 'အကြောင်းအရာ',
     entryDateLabel: 'နေ့စွဲ',
     entryTypeLabel: 'အမျိုးအစား',
@@ -350,6 +354,8 @@ export const TRANSLATIONS = {
     assistantSubtitle: 'မိသားစုဝင်များ၏ အားလပ်ချိန်နှင့် အလုပ်ဝန်ကို ချက်ချင်းစစ်ဆေးပေးပါသည်',
     assistantInputPlaceholder: 'မေးခွန်းရိုက်ထည့်ပါ (ဥပမာ - ဘယ်သူအားလဲ)...',
     assistantWelcome: 'မင်္ဂလာပါ။ မိသားစုဝင်တွေထဲက အခုဘယ်သူအားနေလဲ၊ တာဝန်ဘယ်လိုလွှဲမလဲ သိချင်ရင် အောက်ကမေးခွန်းတွေကို နှိပ်မေးနိုင်ပါတယ်။',
+    assistantThinking: 'စဉ်းစားနေပါသည်...',
+    assistantClearChat: 'စကားဝိုင်းရှင်းမယ်',
 
     // Profile & Modals
     profileTitle: 'ကျွန်ုပ်၏ ပရိုဖိုင်',
@@ -372,16 +378,12 @@ export const TRANSLATIONS = {
     generateCredsBtn: 'Login ID/Password ထုတ်မယ်',
     credentialsCardTitle: 'မိသားစုဝင် Login အချက်အလက်',
     credentialsCardHint: 'ဤ Login ID နှင့် စကားဝှက်ကို မိသားစုဝင်ထံ ပေးပို့၍ အကောင့်ဝင်ခိုင်းနိုင်ပါသည်။',
+    credentialsModalCloseBtn: 'သိမ်းဆည်းပြီး ပိတ်မယ်',
     copyBtn: 'ကူးယူမယ်',
     savingBtn: 'သိမ်းနေသည်...',
     notificationsTitle: 'အသိပေးချက်များ',
     markAllRead: 'အားလုံးဖတ်ပြီး',
     noNotificationsHint: 'အသိပေးချက် မရှိသေးပါ။',
-    messagesTitle: 'မိသားစု စကားဝိုင်း',
-    noMessagesHint: 'စာတို မရှိသေးပါ။',
-    messagesNeedProfile: 'စာပို့ရန် ပရိုဖိုင်စာမျက်နှာတွင် မိသားစုဝင် ထည့်ပါ',
-    messagePlaceholder: 'စာတို ရေးပါ...',
-    sendMsgBtn: 'ပို့မယ်',
 
     // Auth & Welcome Gate
     authLoginBtn: 'အကောင့်ဝင်မယ်',
@@ -411,6 +413,7 @@ export const TRANSLATIONS = {
     brandSubtitle: 'Home & Family Community',
     brandTagline: 'A Community That Feels Like Home',
     loadingDb: 'Loading live family and community data from Supabase...',
+    actionLoadingText: 'Updating...',
     dbNotConfigured:
       'Configure SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in server environment variables to connect your database.',
     dbSchemaError:
@@ -646,6 +649,9 @@ export const TRANSLATIONS = {
     showSelectedDay: 'Selected Day',
     showSelectedMonth: 'Full Month',
     addFinanceTitle: 'Add Entry',
+    editFinanceTitle: 'Edit Finance Entry',
+    editBtn: 'Edit',
+    updateFinanceBtn: 'Update Entry',
     descriptionLabel: 'Description',
     entryDateLabel: 'Date',
     entryTypeLabel: 'Type',
@@ -682,6 +688,8 @@ export const TRANSLATIONS = {
     assistantSubtitle: 'Checks real-time free slots & workload across your family',
     assistantInputPlaceholder: 'Ask a question (e.g. Who is free?)...',
     assistantWelcome: 'Hi! Tap a suggested question below or ask who is free right now to cover a chore.',
+    assistantThinking: 'Thinking...',
+    assistantClearChat: 'Clear chat',
 
     // Profile & Modals
     profileTitle: 'My Profile',
@@ -704,16 +712,12 @@ export const TRANSLATIONS = {
     generateCredsBtn: 'Generate / Reset Login',
     credentialsCardTitle: 'Member Login Credentials',
     credentialsCardHint: 'Share this Login ID and Password with the family member so they can sign in.',
+    credentialsModalCloseBtn: 'Done & Close',
     copyBtn: 'Copy',
     savingBtn: 'Saving...',
     notificationsTitle: 'Alerts',
     markAllRead: 'Mark all read',
     noNotificationsHint: 'No alerts yet.',
-    messagesTitle: 'Family Chat',
-    noMessagesHint: 'No messages yet.',
-    messagesNeedProfile: 'No profile linked yet',
-    messagePlaceholder: 'Type a message...',
-    sendMsgBtn: 'Send',
 
     // Auth & Welcome Gate
     authLoginBtn: 'Log In',

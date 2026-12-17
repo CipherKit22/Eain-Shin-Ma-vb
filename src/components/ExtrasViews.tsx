@@ -13,6 +13,7 @@ interface FinanceViewProps {
   entries: FinanceEntry[];
   budgetPlan: FinanceBudgetPlan;
   onAddEntry: (entry: Omit<FinanceEntry, 'id'>) => void;
+  onUpdateEntry: (id: string, updates: Omit<FinanceEntry, 'id'>) => Promise<boolean> | boolean;
   onDeleteEntry: (id: string) => void;
   onSaveBudgetPlan: (plan: FinanceBudgetPlan) => Promise<void> | void;
 }
@@ -133,6 +134,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   entries,
   budgetPlan,
   onAddEntry,
+  onUpdateEntry,
   onDeleteEntry,
   onSaveBudgetPlan,
 }) => {
@@ -184,7 +186,21 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   const [error, setError] = React.useState('');
   const [previewImage, setPreviewImage] = React.useState<string | null>(null);
 
+  // Edit entry modal state
+  const [editingEntry, setEditingEntry] = React.useState<FinanceEntry | null>(null);
+  const [editTitle, setEditTitle] = React.useState('');
+  const [editDate, setEditDate] = React.useState(todayIso);
+  const [editCategory, setEditCategory] = React.useState<FinanceEntry['category']>('Food');
+  const [editType, setEditType] = React.useState<'expense' | 'income'>('expense');
+  const [editAmount, setEditAmount] = React.useState('');
+  const [editNote, setEditNote] = React.useState('');
+  const [editImageData, setEditImageData] = React.useState('');
+  const [editImageLoading, setEditImageLoading] = React.useState(false);
+  const [editError, setEditError] = React.useState('');
+  const [savingEdit, setSavingEdit] = React.useState(false);
+
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const editFileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   React.useEffect(() => {
     setEntryDate(selectedDate);
@@ -566,6 +582,77 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     setError('');
   };
 
+  const openEditModal = (entry: FinanceEntry) => {
+    setEditingEntry(entry);
+    setEditTitle(entry.title);
+    setEditDate(entry.entryDate || todayIso);
+    setEditCategory(entry.category);
+    setEditType(entry.type);
+    setEditAmount(String(entry.amountMmk));
+    setEditNote(entry.note || '');
+    setEditImageData(entry.image || '');
+    setEditError('');
+    if (editFileInputRef.current) editFileInputRef.current.value = '';
+  };
+
+  const handleEditImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!/^image\/(png|jpeg|jpg|webp)$/i.test(file.type)) {
+      setEditError(
+        language === 'my'
+          ? 'PNG, JPG သို့မဟုတ် WEBP ဓာတ်ပုံများသာ ရွေးချယ်နိုင်ပါသည်။'
+          : 'Please choose a PNG, JPG, or WEBP image.'
+      );
+      return;
+    }
+    setEditError('');
+    setEditImageLoading(true);
+    try {
+      const compressed = await compressImageToDataUrl(file);
+      setEditImageData(compressed);
+    } catch {
+      setEditError(
+        language === 'my' ? 'ဓာတ်ပုံ ထည့်သွင်း၍ မရပါ။' : 'Could not process selected image.'
+      );
+    } finally {
+      setEditImageLoading(false);
+    }
+  };
+
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingEntry) return;
+    const numeric = Number(editAmount);
+    if (!editTitle.trim() || !Number.isFinite(numeric) || numeric <= 0) {
+      setEditError(
+        language === 'my'
+          ? 'အကြောင်းအရာနှင့် မှန်ကန်သော ငွေပမာဏကို ထည့်သွင်းပါ။'
+          : 'Please enter a description and valid positive amount.'
+      );
+      return;
+    }
+    const cleanDate = editDate || todayIso;
+    setSavingEdit(true);
+    const ok = await onUpdateEntry(editingEntry.id, {
+      title: editTitle.trim(),
+      category: editCategory,
+      type: editType,
+      amountMmk: Math.round(numeric),
+      entryDate: cleanDate,
+      dateLabel: cleanDate,
+      note: editNote.trim() || undefined,
+      image: editImageData || undefined,
+    });
+    setSavingEdit(false);
+    if (ok) {
+      setSelectedDate(cleanDate);
+      setCalendarYear(Number(cleanDate.slice(0, 4)));
+      setCalendarMonth(Number(cleanDate.slice(5, 7)) - 1);
+      setEditingEntry(null);
+    }
+  };
+
   return (
     <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-8 py-6 flex flex-col gap-6 pb-24 md:pb-12">
       {/* Page Title */}
@@ -684,7 +771,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                         {formatMmk(categorySpendMap[cat], language)}
                       </span>
                     </div>
-                    <div className="inline-flex items-center gap-1 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1 shrink-0">
                       {(
                         [
                           { id: 'high' as const, label: t.prioHigh },
@@ -807,7 +894,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Calendar Card */}
         <section className="lg:col-span-7 bg-white border border-light-outline-variant rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-title-lg text-light-on-surface">
               {t.financeCalendarTitle}
             </h2>
@@ -1130,7 +1217,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                         {formatReadableDate(entry.entryDate || entry.dateLabel, language)}
                       </span>
                     </div>
-                    <div className="flex items-center gap-3 shrink-0">
+                    <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
                       <span
                         className={`font-label text-label-lg tabular-nums font-semibold ${
                           entry.type === 'income' ? 'text-status-green' : 'text-status-red'
@@ -1139,14 +1226,25 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                         {entry.type === 'income' ? '+' : '-'}{' '}
                         {formatMmk(entry.amountMmk, language)}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteEntry(entry.id)}
-                        aria-label="Remove entry"
-                        className="p-1 text-light-on-surface-variant hover:text-error cursor-pointer"
-                      >
-                        <span className="material-symbols-outlined text-title-md">delete</span>
-                      </button>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(entry)}
+                          aria-label={t.editBtn}
+                          title={t.editBtn}
+                          className="p-1.5 rounded-lg text-light-on-surface-variant hover:text-light-primary hover:bg-light-surface-container-low cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-title-md">edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteEntry(entry.id)}
+                          aria-label="Remove entry"
+                          className="p-1.5 rounded-lg text-light-on-surface-variant hover:text-error hover:bg-error/10 cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-title-md">delete</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -1175,6 +1273,174 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           )}
         </div>
       </div>
+
+      {/* Edit Finance Entry Modal */}
+      {editingEntry && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-finance-title"
+          className="fixed inset-0 z-50 bg-light-on-surface/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+        >
+          <form
+            onSubmit={(e) => void handleEditSubmit(e)}
+            className="bg-white border border-light-outline-variant rounded-2xl max-w-lg w-full p-5 sm:p-6 flex flex-col gap-4 shadow-xl max-h-[90dvh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
+              <h2
+                id="edit-finance-title"
+                className="font-display text-headline-sm text-light-on-surface"
+              >
+                {t.editFinanceTitle}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditingEntry(null)}
+                aria-label="Close"
+                className="p-1 rounded-lg text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-title-lg">close</span>
+              </button>
+            </div>
+
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-md">{t.descriptionLabel}</span>
+              <input
+                type="text"
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
+              />
+            </label>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-md">{t.entryDateLabel}</span>
+                <input
+                  type="date"
+                  value={editDate}
+                  onChange={(e) => setEditDate(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md tabular-nums"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-md">{t.amountMmkLabel}</span>
+                <input
+                  type="number"
+                  min={1}
+                  value={editAmount}
+                  onChange={(e) => setEditAmount(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md tabular-nums"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-md">{t.entryTypeLabel}</span>
+                <select
+                  value={editType}
+                  onChange={(e) => setEditType(e.target.value as 'expense' | 'income')}
+                  className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                >
+                  <option value="expense">{t.expenseOption}</option>
+                  <option value="income">{t.incomeOption}</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-md">{t.categoryLabel}</span>
+                <select
+                  value={editCategory}
+                  onChange={(e) => setEditCategory(e.target.value as FinanceEntry['category'])}
+                  className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                >
+                  {(Object.keys(FINANCE_CATEGORY_LABELS) as FinanceEntry['category'][]).map(
+                    (cat) => (
+                      <option key={cat} value={cat}>
+                        {FINANCE_CATEGORY_LABELS[cat][language]}
+                      </option>
+                    )
+                  )}
+                </select>
+              </label>
+            </div>
+
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-md">{t.financeNoteLabel}</span>
+              <textarea
+                rows={3}
+                value={editNote}
+                onChange={(e) => setEditNote(e.target.value)}
+                placeholder={t.financeNotePlaceholder}
+                className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
+              />
+            </label>
+
+            <div className="flex flex-col gap-2">
+              <span className="font-label text-label-md">{t.financeImageLabel}</span>
+              <input
+                ref={editFileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={(e) => void handleEditImagePick(e)}
+                className="hidden"
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={editImageLoading}
+                  onClick={() => editFileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-label-md font-label text-light-on-surface hover:bg-light-surface-container cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-title-md">
+                    add_photo_alternate
+                  </span>
+                  <span>{t.financeChooseFile}</span>
+                </button>
+                {editImageData && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditImageData('');
+                      if (editFileInputRef.current) editFileInputRef.current.value = '';
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-label-md font-label text-error hover:bg-error/10 cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-title-md">delete</span>
+                    <span>{t.financeRemoveImage}</span>
+                  </button>
+                )}
+              </div>
+              {editImageData && (
+                <img
+                  src={editImageData}
+                  alt="Receipt preview"
+                  className="w-full h-36 object-cover rounded-xl border border-light-outline-variant"
+                />
+              )}
+            </div>
+
+            {editError && <p className="text-label-md text-error">{editError}</p>}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-light-outline-variant">
+              <button
+                type="button"
+                onClick={() => setEditingEntry(null)}
+                className="px-4 py-2 rounded-xl border border-light-outline-variant text-label-md font-label cursor-pointer"
+              >
+                {t.cancelBtn}
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit}
+                className="px-5 py-2 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron font-label text-label-md font-semibold disabled:opacity-60 cursor-pointer"
+              >
+                {savingEdit ? t.savingBtn : t.updateFinanceBtn}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Receipt Image Lightbox */}
       {previewImage && (

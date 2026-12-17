@@ -215,17 +215,6 @@ export interface NotificationItem {
   targetView: AppView;
 }
 
-export interface DirectMessage {
-  id: string;
-  householdId?: string;
-  senderId?: string;
-  senderName: string;
-  avatarKey: AvatarKey;
-  text: string;
-  timeLabel: string;
-  isMe?: boolean;
-}
-
 export interface GeneratedMemberCredentials {
   memberId: string;
   name: string;

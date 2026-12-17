@@ -2,7 +2,6 @@ import type {
   AuthUser,
   AvailabilityStatus,
   AvatarKey,
-  DirectMessage,
   ExchangeRequest,
   FamilyHistoryItem,
   FamilyMember,
@@ -33,7 +32,6 @@ export interface BootstrapResponse {
     financeEntries: FinanceEntry[];
     budgetPlan?: FinanceBudgetPlan;
     notifications: NotificationItem[];
-    messages: DirectMessage[];
   };
 }
 
@@ -297,6 +295,13 @@ export const api = {
     });
   },
 
+  updateFinanceEntry(entryId: string, updates: Omit<FinanceEntry, 'id'>) {
+    return requestJson(`/api/finance/${encodeURIComponent(entryId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    });
+  },
+
   deleteFinanceEntry(entryId: string) {
     return requestJson(`/api/finance/${encodeURIComponent(entryId)}`, {
       method: 'DELETE',
@@ -326,19 +331,6 @@ export const api = {
   markNotificationRead(notificationId: string) {
     return requestJson(`/api/notifications/${encodeURIComponent(notificationId)}`, {
       method: 'PATCH',
-    });
-  },
-
-  createMessage(message: {
-    id: string;
-    senderId: string;
-    senderName: string;
-    avatarKey: AvatarKey;
-    text: string;
-  }) {
-    return requestJson('/api/messages', {
-      method: 'POST',
-      body: JSON.stringify(message),
     });
   },
 };

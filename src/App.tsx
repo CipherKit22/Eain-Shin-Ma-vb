@@ -7,7 +7,7 @@ import { FinanceView } from './components/ExtrasViews';
 import { FamilyHistoryView } from './components/FamilyHistoryView';
 import { HouseholdView } from './components/HouseholdView';
 import { MobileBottomNav } from './components/MobileBottomNav';
-import { DetailModal, MessagesModal } from './components/ModalsAndDrawers';
+import { DetailModal } from './components/ModalsAndDrawers';
 import { ProfileView } from './components/ProfileView';
 import { SmartCoordinationView } from './components/SmartCoordinationView';
 import { CATEGORY_LABELS, TRANSLATIONS, type Language } from './i18n/translations';
@@ -17,7 +17,6 @@ import type {
   AuthUser,
   AvailabilityStatus,
   AvatarKey,
-  DirectMessage,
   ExchangeRequest,
   FamilyHistoryItem,
   FamilyMember,
@@ -102,13 +101,20 @@ export default function App() {
   const [financeEntries, setFinanceEntries] = React.useState<FinanceEntry[]>([]);
   const [budgetPlan, setBudgetPlan] = React.useState<FinanceBudgetPlan>(DEFAULT_BUDGET_PLAN);
   const [notifications, setNotifications] = React.useState<NotificationItem[]>([]);
-  const [messages, setMessages] = React.useState<DirectMessage[]>([]);
 
   const [generatedCredentials, setGeneratedCredentials] =
     React.useState<GeneratedMemberCredentials | null>(null);
+  const [sessionCredentials, setSessionCredentials] = React.useState<
+    Record<string, GeneratedMemberCredentials>
+  >({});
 
   const [dbStatus, setDbStatus] = React.useState<DbStatus>('idle');
   const [dbError, setDbError] = React.useState<string | null>(null);
+
+  // Global action & navigation loader animation counter
+  const [activeActions, setActiveActions] = React.useState(0);
+  const [navLoading, setNavLoading] = React.useState(false);
+  const navTimerRef = React.useRef<number | null>(null);
 
   // Transient UI state
   const [searchQuery, setSearchQuery] = React.useState('');
@@ -118,9 +124,10 @@ export default function App() {
     'default' | 'photo' | 'poll' | 'anonymous'
   >('default');
 
-  const [isMessagesOpen, setIsMessagesOpen] = React.useState(false);
   const [activeInfoTopic, setActiveInfoTopic] = React.useState<string | null>(null);
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
+
+  const isActionBusy = activeActions > 0 || navLoading;
 
   const canAccessFullApp = authUser?.role === 'admin' || authUser?.role === 'mother';
 
@@ -139,6 +146,23 @@ export default function App() {
 
   const showToast = React.useCallback((msg: string) => {
     setToastMessage(msg);
+  }, []);
+
+  const withActionLoader = React.useCallback(async <T,>(fn: () => Promise<T>): Promise<T> => {
+    setActiveActions((c) => c + 1);
+    try {
+      return await fn();
+    } finally {
+      setActiveActions((c) => Math.max(0, c - 1));
+    }
+  }, []);
+
+  React.useEffect(() => {
+    return () => {
+      if (navTimerRef.current !== null) {
+        window.clearTimeout(navTimerRef.current);
+      }
+    };
   }, []);
 
   const refreshHistory = React.useCallback(() => {
@@ -164,11 +188,10 @@ export default function App() {
     setFinanceEntries([]);
     setBudgetPlan(DEFAULT_BUDGET_PLAN);
     setNotifications([]);
-    setMessages([]);
     setGeneratedCredentials(null);
+    setSessionCredentials({});
     setDbStatus('idle');
     setCurrentView('community');
-    setIsMessagesOpen(false);
     setIsComposerOpen(false);
   }, [setCurrentView]);
 
@@ -218,7 +241,6 @@ export default function App() {
       setBudgetPlan(res.data.budgetPlan);
     }
     setNotifications(res.data.notifications);
-    setMessages(res.data.messages);
   }, [clearSessionData]);
 
   React.useEffect(() => {
@@ -281,13 +303,15 @@ export default function App() {
   };
 
   const handleLogout = async () => {
-    try {
-      await api.logout();
-    } catch {
-      // Ignore network errors and clear local session state
-    }
-    clearSessionData();
-    showToast(language === 'my' ? 'အကောင့်မှ ထွက်ပြီးပါပြီ။' : 'You have logged out.');
+    await withActionLoader(async () => {
+      try {
+        await api.logout();
+      } catch {
+        // Ignore network errors and clear local session state
+      }
+      clearSessionData();
+      showToast(language === 'my' ? 'အကောင့်မှ ထွက်ပြီးပါပြီ။' : 'You have logged out.');
+    });
   };
 
   const handleNavigate = (view: AppView) => {
@@ -299,10 +323,20 @@ export default function App() {
       showToast(
         language === 'my'
           ? 'မိသားစုဝင်များသည် အိမ်မှုတာဝန်နှင့် မိသားစုမှတ်တမ်းကိုသာ ကြည့်ရှုနိုင်ပါသည်။'
-          : 'Family members can only access Tasks, History, Chat, and Profile.'
+          : 'Family members can only access Tasks, History, Alerts, and Profile.'
       );
       setCurrentView('household');
       return;
+    }
+    if (view !== currentView) {
+      if (navTimerRef.current !== null) {
+        window.clearTimeout(navTimerRef.current);
+      }
+      setNavLoading(true);
+      navTimerRef.current = window.setTimeout(() => {
+        setNavLoading(false);
+        navTimerRef.current = null;
+      }, 240);
     }
     setCurrentView(view);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -337,17 +371,19 @@ export default function App() {
     const handle = `@${handleBase || `member_${id.slice(-4)}`}`;
 
     try {
-      const res = await api.createMember({
-        id,
-        name: payload.name,
-        roleLabel: payload.roleLabel,
-        occupationRole: payload.occupationRole,
-        availableSlots: payload.availableSlots,
-        handle,
-        avatarKey: payload.avatarKey,
-        loginId: payload.loginId,
-        password: payload.password,
-      });
+      const res = await withActionLoader(() =>
+        api.createMember({
+          id,
+          name: payload.name,
+          roleLabel: payload.roleLabel,
+          occupationRole: payload.occupationRole,
+          availableSlots: payload.availableSlots,
+          handle,
+          avatarKey: payload.avatarKey,
+          loginId: payload.loginId,
+          password: payload.password,
+        })
+      );
 
       const newMember: FamilyMember = {
         id,
@@ -368,6 +404,10 @@ export default function App() {
       };
       setMembers((prev) => [...prev, newMember]);
       setGeneratedCredentials(res.credentials);
+      setSessionCredentials((prev) => ({
+        ...prev,
+        [res.credentials.memberId]: res.credentials,
+      }));
       refreshHistory();
       showToast(
         language === 'my'
@@ -389,8 +429,12 @@ export default function App() {
 
   const handleResetCredentials = async (memberId: string) => {
     try {
-      const res = await api.resetMemberCredentials(memberId);
+      const res = await withActionLoader(() => api.resetMemberCredentials(memberId));
       setGeneratedCredentials(res.credentials);
+      setSessionCredentials((prev) => ({
+        ...prev,
+        [res.credentials.memberId]: res.credentials,
+      }));
       setMembers((prev) =>
         prev.map((m) =>
           m.id === memberId ? { ...m, loginId: res.credentials.loginId } : m
@@ -416,7 +460,12 @@ export default function App() {
     const prevMembers = members;
     setMembers((prev) => prev.filter((m) => m.id !== memberId));
     try {
-      await api.deleteMember(memberId);
+      await withActionLoader(() => api.deleteMember(memberId));
+      setSessionCredentials((prev) => {
+        const next = { ...prev };
+        delete next[memberId];
+        return next;
+      });
       showToast(
         language === 'my' ? 'မိသားစုဝင်ကို ဖယ်ရှားပြီးပါပြီ။' : 'Family member removed.'
       );
@@ -444,7 +493,7 @@ export default function App() {
       )
     );
     try {
-      await api.updateMember(memberId, { occupationRole, availableSlots });
+      await withActionLoader(() => api.updateMember(memberId, { occupationRole, availableSlots }));
       showToast(
         language === 'my'
           ? 'အားလပ်ချိန်ဇယားကို သိမ်းဆည်းပြီးပါပြီ။'
@@ -626,7 +675,7 @@ export default function App() {
     };
 
     try {
-      await api.createPost(newPost);
+      await withActionLoader(() => api.createPost(newPost));
       setPosts((prev) => [newPost, ...prev]);
       showToast(
         language === 'my'
@@ -649,8 +698,7 @@ export default function App() {
   const handleDeletePost = (postId: string) => {
     const prevPosts = posts;
     setPosts((prev) => prev.filter((p) => p.id !== postId));
-    api
-      .deletePost(postId)
+    withActionLoader(() => api.deletePost(postId))
       .then(() => {
         showToast(
           language === 'my' ? 'ပို့စ်ကို ဖျက်သိမ်းပြီးပါပြီ။' : 'Discussion deleted.'
@@ -674,8 +722,7 @@ export default function App() {
           : task
       )
     );
-    api
-      .updateTaskStatus(taskId, status)
+    withActionLoader(() => api.updateTaskStatus(taskId, status))
       .then(() => {
         refreshHistory();
       })
@@ -695,8 +742,7 @@ export default function App() {
       id: `task-${Date.now()}`,
     };
     const assignee = members.find((m) => m.id === created.assigneeId);
-    api
-      .createTask(created)
+    withActionLoader(() => api.createTask(created))
       .then(() => {
         setTasks((prev) => [created, ...prev]);
         refreshHistory();
@@ -725,8 +771,7 @@ export default function App() {
   const handleDeleteTask = (taskId: string) => {
     const prevTasks = tasks;
     setTasks((prev) => prev.filter((task) => task.id !== taskId));
-    api
-      .deleteTask(taskId)
+    withActionLoader(() => api.deleteTask(taskId))
       .then(() => {
         refreshHistory();
         showToast(language === 'my' ? 'တာဝန်ကို ဖျက်သိမ်းပြီးပါပြီ။' : 'Task deleted.');
@@ -752,12 +797,13 @@ export default function App() {
           : m
       )
     );
-    api
-      .updateMember(memberId, {
+    withActionLoader(() =>
+      api.updateMember(memberId, {
         availability: status,
         availabilityLabel: label,
         isRestDay: status === 'rest',
       })
+    )
       .then(() => {
         refreshHistory();
         showToast(
@@ -1001,7 +1047,29 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-light-surface text-light-on-surface font-body">
+    <div className="min-h-screen bg-light-surface text-light-on-surface font-body overflow-x-hidden">
+      {/* Whole-App Global Action & Navigation Loader */}
+      {isActionBusy && !authLoading && dbStatus !== 'loading' && (
+        <>
+          <div
+            aria-hidden="true"
+            className="fixed top-0 inset-x-0 z-50 h-1 bg-light-primary/20 overflow-hidden pointer-events-none"
+          >
+            <div className="h-full bg-saffron animate-loader-bar rounded-full" />
+          </div>
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed top-18 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-3.5 py-1.5 rounded-full bg-white/95 backdrop-blur-md border border-light-outline-variant shadow-lg flex items-center gap-2"
+          >
+            <span className="w-4 h-4 rounded-full border-2 border-light-primary border-t-transparent animate-spin" />
+            <span className="font-label text-label-sm text-light-on-surface font-semibold">
+              {t.actionLoadingText}
+            </span>
+          </div>
+        </>
+      )}
+
       {authUser && (dbStatus === 'not-configured' || dbStatus === 'schema-error') && (
         <div
           role="alert"
@@ -1024,10 +1092,13 @@ export default function App() {
 
       {authLoading || (authUser && dbStatus === 'loading') ? (
         <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-8">
-          <div className="w-12 h-12 rounded-2xl bg-light-primary flex items-center justify-center text-light-on-primary animate-pulse shadow-card">
-            <span className="material-symbols-outlined text-headline-md" aria-hidden="true">
-              cottage
-            </span>
+          <div className="relative w-14 h-14 flex items-center justify-center">
+            <span className="absolute inset-0 rounded-2xl border-2 border-light-primary/30 animate-ping" />
+            <div className="w-12 h-12 rounded-2xl bg-light-primary flex items-center justify-center text-light-on-primary shadow-card">
+              <span className="material-symbols-outlined text-headline-md" aria-hidden="true">
+                cottage
+              </span>
+            </div>
           </div>
           <p className="font-label text-label-lg text-light-on-surface-variant">{t.loadingDb}</p>
         </div>
@@ -1043,7 +1114,6 @@ export default function App() {
             currentView={currentView}
             onNavigate={handleNavigate}
             unreadNotifications={unreadNotifications}
-            onOpenMessages={() => setIsMessagesOpen(true)}
             onOpenComposer={() => handleOpenComposer('default')}
             authUser={authUser}
             currentUser={currentUser}
@@ -1129,7 +1199,7 @@ export default function App() {
               onSaveBudgetPlan={async (plan) => {
                 setBudgetPlan(plan);
                 try {
-                  await api.saveBudgetPlan(plan);
+                  await withActionLoader(() => api.saveBudgetPlan(plan));
                   showToast(
                     language === 'my'
                       ? 'လစဉ်ဘတ်ဂျက်နှင့် ဦးစားပေးများ သိမ်းဆည်းပြီးပါပြီ။'
@@ -1145,8 +1215,7 @@ export default function App() {
               }}
               onAddEntry={(entry) => {
                 const created: FinanceEntry = { ...entry, id: `fin-${Date.now()}` };
-                api
-                  .createFinanceEntry(created)
+                withActionLoader(() => api.createFinanceEntry(created))
                   .then(() => {
                     setFinanceEntries((prev) => [created, ...prev]);
                     showToast(
@@ -1165,10 +1234,35 @@ export default function App() {
                     );
                   });
               }}
+              onUpdateEntry={async (id, updates) => {
+                const prev = financeEntries;
+                setFinanceEntries((list) =>
+                  list.map((item) => (item.id === id ? { ...updates, id } : item))
+                );
+                try {
+                  await withActionLoader(() => api.updateFinanceEntry(id, updates));
+                  showToast(
+                    language === 'my'
+                      ? 'ငွေစာရင်း ပြင်ဆင်မှု သိမ်းဆည်းပြီးပါပြီ။'
+                      : 'Finance entry updated.'
+                  );
+                  return true;
+                } catch (err) {
+                  setFinanceEntries(prev);
+                  showToast(
+                    err instanceof Error
+                      ? err.message
+                      : language === 'my'
+                      ? 'ငွေစာရင်း ပြင်ဆင်၍ မရပါ။'
+                      : 'Could not update finance entry.'
+                  );
+                  return false;
+                }
+              }}
               onDeleteEntry={(id) => {
                 const prev = financeEntries;
                 setFinanceEntries((list) => list.filter((e) => e.id !== id));
-                api.deleteFinanceEntry(id).catch(() => {
+                withActionLoader(() => api.deleteFinanceEntry(id)).catch(() => {
                   setFinanceEntries(prev);
                   showToast(
                     language === 'my'
@@ -1187,7 +1281,7 @@ export default function App() {
               userRole={authUser?.role ?? 'member'}
               onMarkAllRead={() => {
                 setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-                api.markAllNotificationsRead().catch(() => {});
+                withActionLoader(() => api.markAllNotificationsRead()).catch(() => {});
               }}
               onSelectNotification={(targetView, id) => {
                 setNotifications((prev) =>
@@ -1216,6 +1310,7 @@ export default function App() {
               }
               savedPostsCount={canAccessFullApp ? posts.filter((p) => p.savedByMe).length : 0}
               generatedCredentials={generatedCredentials}
+              sessionCredentials={sessionCredentials}
               onDismissCredentials={() => setGeneratedCredentials(null)}
               onCreateMember={handleCreateMember}
               onUpdateAvailability={handleUpdateAvailability}
@@ -1238,52 +1333,6 @@ export default function App() {
         </>
       )}
 
-      {/* Authenticated Interactive Modals */}
-      {authUser && (
-        <>
-
-          <MessagesModal
-            open={isMessagesOpen}
-            currentUser={currentUser}
-            messages={messages}
-            language={language}
-            onOpenProfile={() => {
-              setIsMessagesOpen(false);
-              handleNavigate('profile');
-            }}
-            onSendMessage={(text) => {
-              if (!currentUser) return;
-              const created: DirectMessage = {
-                id: `msg-${Date.now()}`,
-                senderId: currentUser.id,
-                senderName: currentUser.name,
-                avatarKey: currentUser.avatarKey,
-                text,
-                timeLabel: language === 'my' ? 'ယခုလေးတင်' : 'Just now',
-                isMe: true,
-              };
-              api
-                .createMessage({
-                  id: created.id,
-                  senderId: currentUser.id,
-                  senderName: currentUser.name,
-                  avatarKey: currentUser.avatarKey,
-                  text,
-                })
-                .then(() => {
-                  setMessages((prev) => [...prev, created]);
-                })
-                .catch(() => {
-                  showToast(
-                    language === 'my' ? 'စာတိုပေးပို့၍ မရပါ။' : 'Could not send message.'
-                  );
-                });
-            }}
-            onClose={() => setIsMessagesOpen(false)}
-          />
-        </>
-      )}
-
       <DetailModal
         infoTopic={activeInfoTopic}
         language={language}
@@ -1297,12 +1346,12 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 md:bottom-6 right-4 z-50 px-4 py-3 rounded-2xl bg-light-on-surface text-white shadow-xl font-label text-label-md flex items-center gap-2.5"
+          className="fixed bottom-20 md:bottom-6 right-4 z-50 px-4 py-3 rounded-2xl bg-light-on-surface text-white shadow-xl font-label text-label-md flex items-center gap-2.5 max-w-[calc(100vw-2rem)]"
         >
-          <span className="material-symbols-outlined text-title-md text-saffron">
+          <span className="material-symbols-outlined text-title-md text-saffron shrink-0">
             check_circle
           </span>
-          <span>{toastMessage}</span>
+          <span className="break-words">{toastMessage}</span>
         </div>
       )}
     </div>

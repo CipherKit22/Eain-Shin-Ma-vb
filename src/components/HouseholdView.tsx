@@ -176,24 +176,24 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex items-center p-1 rounded-xl bg-light-surface-container border border-light-outline-variant">
+          <div className="inline-flex flex-wrap items-center p-1 rounded-xl bg-light-surface-container border border-light-outline-variant max-w-full">
             <button
               type="button"
-              className="px-3.5 py-1.5 rounded-lg bg-white text-light-on-surface font-label text-label-md font-semibold shadow-xs"
+              className="px-3 py-1.5 rounded-lg bg-white text-light-on-surface font-label text-label-md font-semibold shadow-xs"
             >
               {t.tasksTabBoard}
             </button>
             <button
               type="button"
               onClick={() => onNavigate('smart')}
-              className="px-3.5 py-1.5 rounded-lg text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md cursor-pointer"
+              className="px-3 py-1.5 rounded-lg text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md cursor-pointer"
             >
               {t.tasksTabFairShare}
             </button>
             <button
               type="button"
               onClick={() => onNavigate('history')}
-              className="px-3.5 py-1.5 rounded-lg text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md cursor-pointer"
+              className="px-3 py-1.5 rounded-lg text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md cursor-pointer"
             >
               {t.tasksTabHistory}
             </button>

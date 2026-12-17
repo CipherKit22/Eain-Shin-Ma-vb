@@ -26,6 +26,7 @@ interface ProfileViewProps {
   myTasksCount: number;
   savedPostsCount: number;
   generatedCredentials: GeneratedMemberCredentials | null;
+  sessionCredentials?: Record<string, GeneratedMemberCredentials>;
   onDismissCredentials: () => void;
   onCreateMember: (payload: {
     name: string;
@@ -98,6 +99,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   myTasksCount,
   savedPostsCount,
   generatedCredentials,
+  sessionCredentials = {},
   onDismissCredentials,
   onCreateMember,
   onUpdateAvailability,
@@ -705,9 +707,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             {formatDigits(m.weeklyHours, language)} {t.hoursPerWeek}
                           </span>
                           {m.loginId && (
-                            <span className="text-label-sm font-mono text-light-primary">
-                              Login ID: {m.loginId}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label-sm font-mono">
+                              <span className="text-light-primary break-all">
+                                Login ID: {m.loginId}
+                              </span>
+                              {sessionCredentials[m.id]?.password && (
+                                <span className="text-status-green-text bg-status-green-bg px-2 py-0.5 rounded-md font-semibold break-all">
+                                  {t.authPasswordLabel}: {sessionCredentials[m.id].password}
+                                </span>
+                              )}
+                            </div>
                           )}
                         </div>
                       </div>
@@ -726,7 +735,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
                     {/* Available Time Slots Chips */}
                     {m.availableSlots && m.availableSlots.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5 pl-14">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:pl-14">
                         <span className="text-label-sm text-light-on-surface-variant">
                           {language === 'my' ? 'အားလပ်ချိန်:' : 'Free:'}
                         </span>
@@ -743,7 +752,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
                     {/* Mother/Admin Account Management Buttons */}
                     {(canResetCreds || canDelete) && (
-                      <div className="flex flex-wrap items-center gap-2 pl-14">
+                      <div className="flex flex-wrap items-center gap-2 sm:pl-14">
                         {canResetCreds && (
                           <button
                             type="button"
@@ -866,7 +875,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 {slots.map((slot, idx) => (
                   <div
                     key={slot.id}
-                    className="flex items-center gap-2 bg-light-surface-container-low border border-light-outline-variant rounded-xl px-2.5 py-2"
+                    className="flex flex-wrap sm:flex-nowrap items-center gap-2 bg-light-surface-container-low border border-light-outline-variant rounded-xl px-2.5 py-2"
                   >
                     <span className="text-label-sm text-light-on-surface-variant shrink-0">
                       #{formatDigits(idx + 1, language)}
@@ -950,6 +959,118 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </form>
         )}
       </div>
+
+      {/* Immediate Member Credentials Dialog (Always Visible on Mobile & Desktop) */}
+      {generatedCredentials && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="creds-modal-title"
+          className="fixed inset-0 z-50 bg-light-on-surface/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+        >
+          <div className="bg-white border-2 border-status-green/50 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl flex flex-col gap-4 max-h-[90dvh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-status-green-bg text-status-green flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+                    key
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <h2
+                    id="creds-modal-title"
+                    className="font-display text-title-lg font-bold text-light-on-surface truncate"
+                  >
+                    {generatedCredentials.name}
+                  </h2>
+                  <p className="text-label-sm text-light-on-surface-variant">
+                    {t.credentialsCardTitle}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onDismissCredentials}
+                aria-label="Close"
+                className="p-1 rounded-lg text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer shrink-0"
+              >
+                <span className="material-symbols-outlined text-title-lg">close</span>
+              </button>
+            </div>
+
+            <p className="text-body-sm text-light-on-surface-variant">{t.credentialsCardHint}</p>
+
+            <div className="flex flex-col gap-3">
+              <div className="bg-light-surface-container-low border border-light-outline-variant rounded-xl px-4 py-3 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="block text-[11px] font-label text-light-on-surface-variant">
+                    Login ID
+                  </span>
+                  <span className="font-mono text-title-md font-bold text-light-on-surface select-all break-all">
+                    {generatedCredentials.loginId}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleCopy(generatedCredentials.loginId, 'id')}
+                  className="px-3 py-1.5 rounded-lg bg-white border border-light-outline-variant text-label-sm font-label text-light-on-surface hover:bg-light-surface-container cursor-pointer shrink-0"
+                >
+                  {copiedField === 'id' ? '✓' : t.copyBtn}
+                </button>
+              </div>
+
+              <div className="bg-light-surface-container-low border border-light-outline-variant rounded-xl px-4 py-3 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="block text-[11px] font-label text-light-on-surface-variant">
+                    {t.authPasswordLabel}
+                  </span>
+                  <span className="font-mono text-title-md font-bold text-light-on-surface select-all break-all">
+                    {generatedCredentials.password}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleCopy(generatedCredentials.password, 'pw')}
+                  className="px-3 py-1.5 rounded-lg bg-white border border-light-outline-variant text-label-sm font-label text-light-on-surface hover:bg-light-surface-container cursor-pointer shrink-0"
+                >
+                  {copiedField === 'pw' ? '✓' : t.copyBtn}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-2 border-t border-light-outline-variant">
+              <button
+                type="button"
+                onClick={() =>
+                  void handleCopy(
+                    `Login ID: ${generatedCredentials.loginId}\nPassword: ${generatedCredentials.password}`,
+                    'both'
+                  )
+                }
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-light-secondary-container text-light-on-secondary-container font-label text-label-md font-semibold cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-body-lg">content_copy</span>
+                <span>
+                  {copiedField === 'both'
+                    ? language === 'my'
+                      ? 'ကူးယူပြီးပါပြီ'
+                      : 'Copied both!'
+                    : language === 'my'
+                    ? 'ID နှင့် စကားဝှက် ကူးယူမယ်'
+                    : 'Copy ID & Password'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={onDismissCredentials}
+                className="px-5 py-2.5 rounded-xl bg-light-primary text-light-on-primary font-label text-label-md font-semibold cursor-pointer"
+              >
+                {t.credentialsModalCloseBtn}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 };

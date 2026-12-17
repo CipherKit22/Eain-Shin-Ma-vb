@@ -8,7 +8,6 @@ interface AppHeaderProps {
   currentView: AppView;
   onNavigate: (view: AppView) => void;
   unreadNotifications: number;
-  onOpenMessages: () => void;
   onOpenComposer: () => void;
   authUser: AuthUser | null;
   currentUser: FamilyMember | null;
@@ -20,7 +19,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   currentView,
   onNavigate,
   unreadNotifications,
-  onOpenMessages,
   onOpenComposer,
   authUser,
   currentUser,
@@ -114,18 +112,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 {formatDigits(unreadNotifications, language)}
               </span>
             )}
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenMessages}
-            aria-label={t.messagesTitle}
-            title={t.messagesTitle}
-            className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container transition-colors cursor-pointer shrink-0"
-          >
-            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-              mail
-            </span>
           </button>
 
           <button
