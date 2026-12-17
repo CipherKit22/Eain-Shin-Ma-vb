@@ -311,6 +311,7 @@ export const TaskAssistantBubble: React.FC<TaskAssistantBubbleProps> = ({
 }) => {
   const t = TRANSLATIONS[language];
   const [isOpen, setIsOpen] = React.useState(false);
+  const [isMaximized, setIsMaximized] = React.useState(false);
   const [isThinking, setIsThinking] = React.useState(false);
   const [inputDraft, setInputDraft] = React.useState('');
   const [messages, setMessages] = React.useState<ChatMessage[]>(() => [
@@ -344,7 +345,18 @@ export const TaskAssistantBubble: React.FC<TaskAssistantBubbleProps> = ({
     if (isOpen && scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages, isThinking, isOpen]);
+  }, [messages, isThinking, isOpen, isMaximized]);
+
+  React.useEffect(() => {
+    if (!isOpen || !isMaximized) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsMaximized(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isMaximized]);
 
   const busyExample = members.find(
     (m) => m.id !== currentUser?.id && (m.availability === 'busy' || m.availability === 'rest')
@@ -466,186 +478,252 @@ export const TaskAssistantBubble: React.FC<TaskAssistantBubbleProps> = ({
   };
 
   return (
-    <div className="fixed bottom-20 md:bottom-6 right-3 sm:right-5 z-40 flex flex-col items-end gap-2.5 max-w-[calc(100vw-1.5rem)]">
-      {isOpen && (
-        <section
-          aria-label={t.assistantTitle}
-          className="w-[calc(100vw-1.5rem)] sm:w-[376px] bg-white/95 backdrop-blur-md border border-light-outline-variant rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[76dvh]"
-        >
-          {/* Sleek Modern Header */}
-          <div className="px-4 py-3 bg-gradient-to-r from-[#265C52] to-[#1B463E] text-white flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="relative w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                  auto_awesome
-                </span>
-                <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#3F8A68] border-2 border-[#265C52]" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <h2 className="font-display text-title-md font-bold truncate leading-tight">
-                    {language === 'my' ? 'AMoe AI အကူအညီ' : 'AMoe AI Chatbot'}
-                  </h2>
-                  <span className="px-1.5 py-0.5 rounded-md bg-white/20 text-[10px] font-label font-semibold shrink-0">
-                    Gemini
-                  </span>
-                </div>
-                {isThinking && (
-                  <p className="text-[11px] text-white/85 truncate leading-tight">
-                    {t.assistantThinking}
-                  </p>
-                )}
-              </div>
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              {messages.length > 1 && (
-                <button
-                  type="button"
-                  onClick={handleResetChat}
-                  aria-label={t.assistantClearChat}
-                  title={t.assistantClearChat}
-                  className="p-1.5 rounded-lg hover:bg-white/15 cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-title-md">refresh</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setIsOpen(false)}
-                aria-label="Close"
-                className="p-1.5 rounded-lg hover:bg-white/15 cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-title-md">close</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Messages Viewport */}
-          <div
-            ref={scrollRef}
-            className="flex-1 overflow-y-auto p-3.5 flex flex-col gap-3 bg-light-surface-container-low/50 min-h-[210px]"
+    <>
+      {isOpen && isMaximized && (
+        <div
+          className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px]"
+          aria-hidden="true"
+          onClick={() => setIsMaximized(false)}
+        />
+      )}
+      <div
+        className={
+          isOpen && isMaximized
+            ? 'fixed inset-2 sm:inset-5 md:inset-8 z-50 flex items-center justify-center pointer-events-none'
+            : 'fixed bottom-20 md:bottom-6 right-3 sm:right-5 z-40 flex flex-col items-end gap-2.5 max-w-[calc(100vw-1.5rem)]'
+        }
+      >
+        {isOpen && (
+          <section
+            aria-label={t.assistantTitle}
+            className={`bg-white/95 backdrop-blur-md border border-light-outline-variant rounded-2xl shadow-2xl overflow-hidden flex flex-col pointer-events-auto transition-all duration-200 ${
+              isMaximized
+                ? 'w-full max-w-4xl h-full max-h-[min(88dvh,820px)]'
+                : 'w-[calc(100vw-1.5rem)] sm:w-[376px] max-h-[76dvh]'
+            }`}
           >
-            {messages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`flex flex-col gap-1.5 ${
-                  msg.sender === 'user' ? 'items-end' : 'items-start'
-                }`}
-              >
-                {msg.sender === 'assistant' && msg.highlight && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-light-primary-container text-light-on-primary-container font-label text-[11px] font-semibold">
-                    <span className="w-1.5 h-1.5 rounded-full bg-light-primary" />
-                    {msg.highlight}
+            {/* Sleek Modern Header */}
+            <div className="px-4 py-3 bg-gradient-to-r from-[#265C52] to-[#1B463E] text-white flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="relative w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    auto_awesome
                   </span>
-                )}
-                <div
-                  className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-body-sm leading-relaxed whitespace-pre-line ${
-                    msg.sender === 'user'
-                      ? 'bg-light-primary text-light-on-primary rounded-br-sm shadow-xs'
-                      : 'bg-white border border-light-outline-variant text-light-on-surface rounded-bl-sm shadow-xs'
-                  }`}
-                >
-                  {msg.text}
+                  <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#3F8A68] border-2 border-[#265C52]" />
                 </div>
-                {msg.sender === 'assistant' && msg.actionView && msg.actionLabel && (
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <h2 className="font-display text-title-md font-bold truncate leading-tight">
+                      {language === 'my' ? 'AMoe AI အကူအညီ' : 'AMoe AI Chatbot'}
+                    </h2>
+                    <span className="px-1.5 py-0.5 rounded-md bg-white/20 text-[10px] font-label font-semibold shrink-0">
+                      Gemini
+                    </span>
+                  </div>
+                  {isThinking && (
+                    <p className="text-[11px] text-white/85 truncate leading-tight">
+                      {t.assistantThinking}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                {messages.length > 1 && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setIsOpen(false);
-                      onNavigate(msg.actionView!);
-                    }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-light-secondary-container text-light-on-secondary-container font-label text-[11px] font-semibold cursor-pointer hover:opacity-90"
+                    onClick={handleResetChat}
+                    aria-label={t.assistantClearChat}
+                    title={t.assistantClearChat}
+                    className="p-1.5 rounded-lg hover:bg-white/15 cursor-pointer"
                   >
-                    <span>{msg.actionLabel}</span>
-                    <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
+                    <span className="material-symbols-outlined text-title-md">refresh</span>
                   </button>
                 )}
-              </div>
-            ))}
-
-            {/* Animated Thinking Indicator */}
-            {isThinking && (
-              <div className="flex items-start" role="status" aria-live="polite">
-                <div className="bg-white border border-light-outline-variant rounded-2xl rounded-bl-sm px-3.5 py-2.5 shadow-xs flex items-center gap-2">
-                  <div className="flex items-center gap-1" aria-hidden="true">
-                    <span
-                      className="w-2 h-2 rounded-full bg-light-primary animate-bounce"
-                      style={{ animationDelay: '0ms' }}
-                    />
-                    <span
-                      className="w-2 h-2 rounded-full bg-light-primary/80 animate-bounce"
-                      style={{ animationDelay: '140ms' }}
-                    />
-                    <span
-                      className="w-2 h-2 rounded-full bg-light-primary/60 animate-bounce"
-                      style={{ animationDelay: '280ms' }}
-                    />
-                  </div>
-                  <span className="text-[11px] font-label text-light-on-surface-variant">
-                    {t.assistantThinking}
+                <button
+                  type="button"
+                  onClick={() => setIsMaximized((prev) => !prev)}
+                  aria-pressed={isMaximized}
+                  aria-label={
+                    isMaximized
+                      ? language === 'my'
+                        ? 'ပုံမှန်အရွယ်အစားပြန်ထားမယ်'
+                        : 'Restore chat window'
+                      : language === 'my'
+                      ? 'စကားပြောခန်း ချဲ့မယ်'
+                      : 'Maximize chat window'
+                  }
+                  title={
+                    isMaximized
+                      ? language === 'my'
+                        ? 'ပုံမှန်အရွယ်အစား'
+                        : 'Restore size'
+                      : language === 'my'
+                      ? 'ချဲ့ကြည့်မယ်'
+                      : 'Maximize'
+                  }
+                  className="p-1.5 rounded-lg hover:bg-white/15 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-title-md">
+                    {isMaximized ? 'close_fullscreen' : 'open_in_full'}
                   </span>
-                </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOpen(false);
+                    setIsMaximized(false);
+                  }}
+                  aria-label="Close"
+                  className="p-1.5 rounded-lg hover:bg-white/15 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-title-md">close</span>
+                </button>
               </div>
-            )}
-          </div>
+            </div>
 
-          {/* Sleek Suggestion Chips Bar */}
-          <div className="px-3 py-2 border-t border-light-outline-variant bg-white flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
-            {quickQuestions.map((q) => (
-              <button
-                key={q.key}
-                type="button"
-                disabled={isThinking}
-                onClick={() => void askQuestion(q.key, q.label)}
-                className="px-2.5 py-1 rounded-xl bg-light-surface-container-low hover:bg-light-primary-container/60 border border-light-outline-variant text-[11px] font-label text-light-on-surface transition-colors cursor-pointer disabled:opacity-50"
-              >
-                {q.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Clean Input Composer */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!inputDraft.trim() || isThinking) return;
-              const draft = inputDraft;
-              setInputDraft('');
-              void askQuestion('custom', draft);
-            }}
-            className="p-2.5 border-t border-light-outline-variant bg-white flex items-center gap-2"
-          >
-            <input
-              type="text"
-              value={inputDraft}
-              onChange={(e) => setInputDraft(e.target.value)}
-              placeholder={t.assistantInputPlaceholder}
-              className="min-w-0 flex-1 px-3 py-2 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-sm focus:border-light-primary focus:bg-white focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={isThinking || !inputDraft.trim()}
-              aria-label={t.sendBtn}
-              className="w-9 h-9 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50"
+            {/* Messages Viewport */}
+            <div
+              ref={scrollRef}
+              className={`flex-1 overflow-y-auto flex flex-col gap-3 bg-light-surface-container-low/50 min-h-[210px] ${
+                isMaximized ? 'p-5' : 'p-3.5'
+              }`}
             >
-              <span className="material-symbols-outlined text-title-md">send</span>
-            </button>
-          </form>
-        </section>
-      )}
+              {messages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className={`flex flex-col gap-1.5 ${
+                    msg.sender === 'user' ? 'items-end' : 'items-start'
+                  }`}
+                >
+                  {msg.sender === 'assistant' && msg.highlight && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-light-primary-container text-light-on-primary-container font-label text-[11px] font-semibold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-light-primary" />
+                      {msg.highlight}
+                    </span>
+                  )}
+                  <div
+                    className={`rounded-2xl px-3.5 py-2.5 leading-relaxed whitespace-pre-line ${
+                      isMaximized ? 'max-w-[78%] text-body-md' : 'max-w-[88%] text-body-sm'
+                    } ${
+                      msg.sender === 'user'
+                        ? 'bg-light-primary text-light-on-primary rounded-br-sm shadow-xs'
+                        : 'bg-white border border-light-outline-variant text-light-on-surface rounded-bl-sm shadow-xs'
+                    }`}
+                  >
+                    {msg.text}
+                  </div>
+                  {msg.sender === 'assistant' && msg.actionView && msg.actionLabel && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsOpen(false);
+                        setIsMaximized(false);
+                        onNavigate(msg.actionView!);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-light-secondary-container text-light-on-secondary-container font-label text-[11px] font-semibold cursor-pointer hover:opacity-90"
+                    >
+                      <span>{msg.actionLabel}</span>
+                      <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
+                    </button>
+                  )}
+                </div>
+              ))}
 
-      {/* Compact Floating Toggle Button */}
-      <button
-        type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
-        aria-expanded={isOpen}
-        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#265C52] hover:bg-[#1B463E] text-white shadow-xl font-label text-label-md font-semibold cursor-pointer transition-transform active:scale-95"
-      >
-        <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-          {isOpen ? 'close' : 'auto_awesome'}
-        </span>
-        <span>{language === 'my' ? 'AI အကူအညီ' : 'AI Chatbot'}</span>
-      </button>
-    </div>
+              {/* Animated Thinking Indicator */}
+              {isThinking && (
+                <div className="flex items-start" role="status" aria-live="polite">
+                  <div className="bg-white border border-light-outline-variant rounded-2xl rounded-bl-sm px-3.5 py-2.5 shadow-xs flex items-center gap-2">
+                    <div className="flex items-center gap-1" aria-hidden="true">
+                      <span
+                        className="w-2 h-2 rounded-full bg-light-primary animate-bounce"
+                        style={{ animationDelay: '0ms' }}
+                      />
+                      <span
+                        className="w-2 h-2 rounded-full bg-light-primary/80 animate-bounce"
+                        style={{ animationDelay: '140ms' }}
+                      />
+                      <span
+                        className="w-2 h-2 rounded-full bg-light-primary/60 animate-bounce"
+                        style={{ animationDelay: '280ms' }}
+                      />
+                    </div>
+                    <span className="text-[11px] font-label text-light-on-surface-variant">
+                      {t.assistantThinking}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Sleek Suggestion Chips Bar */}
+            <div
+              className={`border-t border-light-outline-variant bg-white flex flex-wrap gap-1.5 overflow-y-auto ${
+                isMaximized ? 'px-4 py-2.5 max-h-36' : 'px-3 py-2 max-h-28'
+              }`}
+            >
+              {quickQuestions.map((q) => (
+                <button
+                  key={q.key}
+                  type="button"
+                  disabled={isThinking}
+                  onClick={() => void askQuestion(q.key, q.label)}
+                  className="px-2.5 py-1 rounded-xl bg-light-surface-container-low hover:bg-light-primary-container/60 border border-light-outline-variant text-[11px] font-label text-light-on-surface transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {q.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Clean Input Composer */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!inputDraft.trim() || isThinking) return;
+                const draft = inputDraft;
+                setInputDraft('');
+                void askQuestion('custom', draft);
+              }}
+              className={`border-t border-light-outline-variant bg-white flex items-center gap-2 ${
+                isMaximized ? 'p-3.5' : 'p-2.5'
+              }`}
+            >
+              <input
+                type="text"
+                value={inputDraft}
+                onChange={(e) => setInputDraft(e.target.value)}
+                placeholder={t.assistantInputPlaceholder}
+                className="min-w-0 flex-1 px-3 py-2 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-sm focus:border-light-primary focus:bg-white focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={isThinking || !inputDraft.trim()}
+                aria-label={t.sendBtn}
+                className="w-9 h-9 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-title-md">send</span>
+              </button>
+            </form>
+          </section>
+        )}
+
+        {/* Compact Floating Toggle Button (hidden while maximized) */}
+        {!(isOpen && isMaximized) && (
+          <button
+            type="button"
+            onClick={() => {
+              setIsOpen((prev) => !prev);
+              setIsMaximized(false);
+            }}
+            aria-expanded={isOpen}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#265C52] hover:bg-[#1B463E] text-white shadow-xl font-label text-label-md font-semibold cursor-pointer transition-transform active:scale-95"
+          >
+            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+              {isOpen ? 'close' : 'auto_awesome'}
+            </span>
+            <span>{language === 'my' ? 'AI အကူအညီ' : 'AI Chatbot'}</span>
+          </button>
+        )}
+      </div>
+    </>
   );
 };
