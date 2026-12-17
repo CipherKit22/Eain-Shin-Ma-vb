@@ -3,6 +3,9 @@ import { createClient, type SupabaseClient, type User } from '@supabase/supabase
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import type { AuthUser, TimeSlot, UserRole } from '../types';
 
+const noStoreFetch: typeof fetch = (input, init) =>
+  fetch(input, { ...init, cache: 'no-store' });
+
 function createSupabaseAdmin(): SupabaseClient | null {
   const url = process.env.SUPABASE_URL?.trim();
   const key = (
@@ -18,6 +21,34 @@ function createSupabaseAdmin(): SupabaseClient | null {
     }
     return createClient(url, key, {
       auth: { persistSession: false, autoRefreshToken: false },
+      global: {
+        headers: { Authorization: `Bearer ${key}` },
+        fetch: noStoreFetch,
+      },
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Isolated disposable auth client for signInWithPassword / signUp so user sessions
+ * NEVER contaminate the shared admin Supabase client's in-memory session storage.
+ */
+function createSupabaseAuthClient(): SupabaseClient | null {
+  const url = process.env.SUPABASE_URL?.trim();
+  const key = (
+    process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY
+  )?.trim();
+  if (!url || !key) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+    return createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: noStoreFetch },
     });
   } catch {
     return null;
@@ -37,7 +68,10 @@ function createUserScopedSupabase(token: string): SupabaseClient | null {
     }
     return createClient(url, key, {
       auth: { persistSession: false, autoRefreshToken: false },
-      global: { headers: { Authorization: `Bearer ${token}` } },
+      global: {
+        headers: { Authorization: `Bearer ${token}` },
+        fetch: noStoreFetch,
+      },
     });
   } catch {
     return null;
@@ -898,7 +932,9 @@ export function createApiApp(): Express {
           user_metadata: { ...metadata, householdId: created.user.id },
         });
       } else {
-        const { data: signUpData, error: signUpErr } = await supabase.auth.signUp({
+        const authClient = createSupabaseAuthClient();
+        if (!authClient) return res.status(503).json({ error: 'Database not configured.' });
+        const { data: signUpData, error: signUpErr } = await authClient.auth.signUp({
           email: parsed.authEmail,
           password,
           options: { data: metadata },
@@ -925,7 +961,9 @@ export function createApiApp(): Express {
         }
       }
 
-      const { data: loginData, error: loginErr } = await supabase.auth.signInWithPassword({
+      const authClientForLogin = createSupabaseAuthClient();
+      if (!authClientForLogin) return res.status(503).json({ error: 'Database not configured.' });
+      const { data: loginData, error: loginErr } = await authClientForLogin.auth.signInWithPassword({
         email: parsed.authEmail,
         password,
       });
@@ -964,7 +1002,9 @@ export function createApiApp(): Express {
     }
 
     try {
-      let signInResult = await supabase.auth.signInWithPassword({
+      const authClient = createSupabaseAuthClient();
+      if (!authClient) return res.status(503).json({ error: 'Database not configured.' });
+      let signInResult = await authClient.auth.signInWithPassword({
         email: parsed.authEmail,
         password,
       });
@@ -977,7 +1017,7 @@ export function createApiApp(): Express {
       ) {
         const rawTrimmed = String(identifier ?? email ?? phone).trim();
         if (/^[a-zA-Z0-9._-]{3,40}$/.test(rawTrimmed)) {
-          const memberFallback = await supabase.auth.signInWithPassword({
+          const memberFallback = await authClient.auth.signInWithPassword({
             email: `mem_${rawTrimmed.toLowerCase()}@${MEMBER_EMAIL_DOMAIN}`,
             password,
           });

@@ -162,6 +162,7 @@ export default function App() {
   }, []);
 
   const lastPostsRefreshRef = React.useRef<number>(0);
+  const lastWorkspaceSyncRef = React.useRef<number>(0);
 
   const refreshPosts = React.useCallback((force = false) => {
     if (!authUser || (authUser.role !== 'admin' && authUser.role !== 'mother')) return;
@@ -207,6 +208,38 @@ export default function App() {
     setIsComposerOpen(false);
   }, [setCurrentView]);
 
+  const syncWorkspaceInBackground = React.useCallback(
+    (force = false) => {
+      if (!authUser) return;
+      const now = Date.now();
+      if (!force && now - lastWorkspaceSyncRef.current < 6000) return;
+      lastWorkspaceSyncRef.current = now;
+      api
+        .bootstrap()
+        .then((res) => {
+          if (res.unauthorized) {
+            clearSessionData();
+            return;
+          }
+          if (!res.configured || !res.schemaReady || !res.data) return;
+          setDbStatus('ready');
+          setDbError(null);
+          setMembers(res.data.members);
+          setOtherMoms(res.data.otherMoms ?? []);
+          setPosts(res.data.posts);
+          setTasks(res.data.tasks);
+          setHistory(res.data.history);
+          setFinanceEntries(res.data.financeEntries);
+          if (res.data.budgetPlan) {
+            setBudgetPlan(res.data.budgetPlan);
+          }
+          setNotifications(res.data.notifications);
+        })
+        .catch(() => {});
+    },
+    [authUser, clearSessionData]
+  );
+
   const pushNotification = React.useCallback(
     (title: string, body: string, targetView: AppView) => {
       const created: NotificationItem = {
@@ -243,6 +276,7 @@ export default function App() {
       return;
     }
     setDbStatus('ready');
+    lastWorkspaceSyncRef.current = Date.now();
     setMembers(res.data.members);
     setOtherMoms(res.data.otherMoms ?? []);
     setPosts(res.data.posts);
@@ -297,10 +331,20 @@ export default function App() {
   }, [authUser, currentView, canAccessFullApp, setCurrentView]);
 
   React.useEffect(() => {
-    if (!authUser || !canAccessFullApp || currentView !== 'community') return;
-    const handleFocus = () => refreshPosts(false);
+    if (!authUser) return;
+    const handleFocus = () => {
+      syncWorkspaceInBackground(false);
+      if (canAccessFullApp && currentView === 'community') {
+        refreshPosts(false);
+      }
+    };
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible') refreshPosts(false);
+      if (document.visibilityState === 'visible') {
+        syncWorkspaceInBackground(false);
+        if (canAccessFullApp && currentView === 'community') {
+          refreshPosts(false);
+        }
+      }
     };
     window.addEventListener('focus', handleFocus);
     document.addEventListener('visibilitychange', handleVisibility);
@@ -308,7 +352,7 @@ export default function App() {
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [authUser, canAccessFullApp, currentView, refreshPosts]);
+  }, [authUser, canAccessFullApp, currentView, refreshPosts, syncWorkspaceInBackground]);
 
   React.useEffect(() => {
     if (!toastMessage) return;
@@ -367,6 +411,8 @@ export default function App() {
     setCurrentView(view);
     if (view === 'community') {
       refreshPosts(true);
+    } else {
+      syncWorkspaceInBackground(false);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };

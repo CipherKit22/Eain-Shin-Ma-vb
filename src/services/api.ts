@@ -107,28 +107,50 @@ export const api = {
   },
 
   async bootstrap(): Promise<BootstrapResponse> {
-    try {
-      const headers = new Headers({
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-      });
-      if (inMemoryAccessToken) {
-        headers.set('Authorization', `Bearer ${inMemoryAccessToken}`);
+    const attempt = async (): Promise<{ retryable: boolean; result: BootstrapResponse }> => {
+      try {
+        const headers = new Headers({
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        });
+        if (inMemoryAccessToken) {
+          headers.set('Authorization', `Bearer ${inMemoryAccessToken}`);
+        }
+        const res = await fetch('/api/bootstrap', {
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers,
+        });
+        if (res.status === 401) {
+          return {
+            retryable: false,
+            result: { configured: true, schemaReady: false, unauthorized: true },
+          };
+        }
+        const payload = (await res.json().catch(() => null)) as BootstrapResponse | null;
+        if (payload && res.ok) return { retryable: false, result: payload };
+        if (payload && res.status < 500) return { retryable: false, result: payload };
+        return {
+          retryable: true,
+          result: payload ?? {
+            configured: false,
+            schemaReady: false,
+            error: 'Unable to reach API server.',
+          },
+        };
+      } catch {
+        return {
+          retryable: true,
+          result: { configured: false, schemaReady: false, error: 'Unable to reach API server.' },
+        };
       }
-      const res = await fetch('/api/bootstrap', {
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers,
-      });
-      if (res.status === 401) {
-        return { configured: true, schemaReady: false, unauthorized: true };
-      }
-      const payload = (await res.json().catch(() => null)) as BootstrapResponse | null;
-      if (payload) return payload;
-      return { configured: false, schemaReady: false, error: 'Unable to reach API server.' };
-    } catch {
-      return { configured: false, schemaReady: false, error: 'Unable to reach API server.' };
-    }
+    };
+
+    const first = await attempt();
+    if (!first.retryable) return first.result;
+    await new Promise((r) => setTimeout(r, 400));
+    const second = await attempt();
+    return second.result;
   },
 
   createMember(member: {
