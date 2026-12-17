@@ -101,6 +101,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const [expandedComments, setExpandedComments] = React.useState<Record<string, boolean>>({});
   const [commentDrafts, setCommentDrafts] = React.useState<Record<string, string>>({});
   const [openMenuPostId, setOpenMenuPostId] = React.useState<string | null>(null);
+  const [shareModalPost, setShareModalPost] = React.useState<ForumPost | null>(null);
 
   // Composer modal state
   const [newCategory, setNewCategory] = React.useState<Exclude<ForumCategoryId, 'all'>>('cooking');
@@ -127,6 +128,15 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       }
     }
   }, [isComposerOpen, composerPreset]);
+
+  React.useEffect(() => {
+    if (!shareModalPost) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShareModalPost(null);
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [shareModalPost]);
 
   React.useEffect(() => {
     if (!openMenuPostId) return;
@@ -211,14 +221,105 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     return list;
   }, [posts, feedTab, activeCategory, activeTag, searchQuery, sortTab, currentUser]);
 
-  const handleCopyPostLink = (postId: string) => {
-    const shareUrl = `${window.location.origin}${window.location.pathname}#${postId}`;
+  const getShareDetails = (post: ForumPost) => {
+    const shareUrl = `${window.location.origin}${window.location.pathname}#${post.id}`;
+    const snippet = post.body.length > 110 ? `${post.body.slice(0, 107)}...` : post.body;
+    const shareText = `${post.title}\n${snippet}`;
+    return { shareUrl, shareText };
+  };
+
+  const handleCopyPostLink = (post: ForumPost) => {
+    const { shareUrl } = getShareDetails(post);
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
       navigator.clipboard.writeText(shareUrl).catch(() => {});
     }
+    setShareModalPost(null);
     onShowToast(
       language === 'my' ? 'လင့်ခ်ကို ကူးယူပြီးပါပြီ။' : 'Discussion link copied.'
     );
+  };
+
+  const handleShareViaChannel = async (
+    channel: 'viber' | 'facebook' | 'messenger' | 'telegram' | 'whatsapp' | 'other',
+    post: ForumPost
+  ) => {
+    const { shareUrl, shareText } = getShareDetails(post);
+    const fullText = `${shareText}\n${shareUrl}`;
+
+    const copyFallback = () => {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(fullText).catch(() => {});
+      }
+    };
+
+    if (channel === 'viber') {
+      copyFallback();
+      window.location.href = `viber://forward?text=${encodeURIComponent(fullText)}`;
+      setShareModalPost(null);
+      return;
+    }
+
+    if (channel === 'facebook') {
+      const fbUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
+        shareUrl
+      )}&quote=${encodeURIComponent(shareText)}`;
+      window.open(fbUrl, '_blank', 'noopener,noreferrer');
+      setShareModalPost(null);
+      return;
+    }
+
+    if (channel === 'messenger') {
+      copyFallback();
+      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      if (isMobile) {
+        window.location.href = `fb-messenger://share/?link=${encodeURIComponent(shareUrl)}`;
+      } else {
+        window.open('https://www.messenger.com/', '_blank', 'noopener,noreferrer');
+        onShowToast(
+          language === 'my'
+            ? 'ပို့စ်အကြောင်းအရာ ကူးယူပြီးပါပြီ — Messenger တွင် Paste ချ၍ မျှဝေနိုင်ပါသည်။'
+            : 'Copied post link — paste in Messenger to send.'
+        );
+      }
+      setShareModalPost(null);
+      return;
+    }
+
+    if (channel === 'telegram') {
+      const tgUrl = `https://t.me/share/url?url=${encodeURIComponent(
+        shareUrl
+      )}&text=${encodeURIComponent(shareText)}`;
+      window.open(tgUrl, '_blank', 'noopener,noreferrer');
+      setShareModalPost(null);
+      return;
+    }
+
+    if (channel === 'whatsapp') {
+      const waUrl = `https://wa.me/?text=${encodeURIComponent(fullText)}`;
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
+      setShareModalPost(null);
+      return;
+    }
+
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: post.title,
+          text: shareText,
+          url: shareUrl,
+        });
+        setShareModalPost(null);
+        return;
+      } catch {
+        // User cancelled or Web Share unavailable; fall through cleanly
+      }
+    }
+
+    copyFallback();
+    window.location.href = `mailto:?subject=${encodeURIComponent(
+      post.title
+    )}&body=${encodeURIComponent(fullText)}`;
+    setShareModalPost(null);
   };
 
   const handlePublish = async () => {
@@ -587,7 +688,17 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          handleCopyPostLink(post.id);
+                          setShareModalPost(post);
+                          setOpenMenuPostId(null);
+                        }}
+                        className="px-3.5 py-2 text-left text-label-md text-light-on-surface hover:bg-light-surface-container cursor-pointer"
+                      >
+                        {language === 'my' ? 'ပို့စ်မျှဝေမယ်' : 'Share post'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleCopyPostLink(post);
                           setOpenMenuPostId(null);
                         }}
                         className="px-3.5 py-2 text-left text-label-md text-light-on-surface hover:bg-light-surface-container cursor-pointer"
@@ -769,8 +880,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   </button>
                   <button
                     type="button"
-                    aria-label={t.copyLink}
-                    onClick={() => handleCopyPostLink(post.id)}
+                    aria-label={language === 'my' ? 'ပို့စ်မျှဝေမယ်' : 'Share post'}
+                    onClick={() => setShareModalPost(post)}
                     className="text-light-on-surface-variant hover:text-light-primary cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -1177,6 +1288,153 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 {publishing ? t.savingBtn : t.publishBtn}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Share Post Channels Sheet (Viber, Facebook, Messenger, Telegram, WhatsApp, Others) */}
+      {shareModalPost && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="share-post-title"
+          onClick={() => setShareModalPost(null)}
+          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white border border-light-outline-variant rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 flex flex-col gap-4 shadow-xl animate-fade-slide"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
+              <div className="min-w-0">
+                <h2
+                  id="share-post-title"
+                  className="font-display text-headline-sm text-light-on-surface"
+                >
+                  {language === 'my' ? 'ပို့စ်ကို မျှဝေမယ်' : 'Share Post'}
+                </h2>
+                <p className="text-label-sm text-light-on-surface-variant truncate">
+                  {shareModalPost.title}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShareModalPost(null)}
+                aria-label="Close"
+                className="p-1.5 rounded-xl text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer shrink-0"
+              >
+                <span className="material-symbols-outlined text-title-lg">close</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              {/* Viber */}
+              <button
+                type="button"
+                onClick={() => void handleShareViaChannel('viber', shareModalPost)}
+                className="flex flex-col items-center gap-2 p-3 rounded-2xl border border-light-outline-variant bg-[#F7F6EF]/60 hover:bg-[#F3EEFC] hover:border-[#7360F2]/40 transition-colors cursor-pointer"
+              >
+                <div className="w-11 h-11 rounded-2xl bg-[#7360F2] text-white flex items-center justify-center shadow-xs">
+                  <svg viewBox="0 0 24 24" className="w-6 h-6 fill-current" aria-hidden="true">
+                    <path d="M12.2 2C6.8 2 2.5 5.8 2.5 10.9c0 2.6 1.1 5 3.1 6.7V21l3.2-1.8c1.1.3 2.2.5 3.4.5 5.4 0 9.8-3.8 9.8-8.8C22 5.8 17.6 2 12.2 2zm3.7 12.5c-.4.6-1.4 1.1-2 1-.6-.1-2.5-.9-4.1-2.4-1.6-1.5-2.5-3.4-2.6-4-.1-.6.4-1.6 1-2 .3-.2.7-.2.9 0l1.1 1.4c.2.3.2.7 0 .9l-.5.6c-.2.2-.2.5 0 .8.4.7 1 1.4 1.7 1.8.3.2.6.2.8 0l.6-.5c.3-.2.7-.2.9 0l1.3 1.2c.2.2.2.7-.1 1.2z" />
+                  </svg>
+                </div>
+                <span className="font-label text-label-sm font-semibold text-light-on-surface">
+                  Viber
+                </span>
+              </button>
+
+              {/* Facebook */}
+              <button
+                type="button"
+                onClick={() => void handleShareViaChannel('facebook', shareModalPost)}
+                className="flex flex-col items-center gap-2 p-3 rounded-2xl border border-light-outline-variant bg-[#F7F6EF]/60 hover:bg-[#EAF3FF] hover:border-[#1877F2]/40 transition-colors cursor-pointer"
+              >
+                <div className="w-11 h-11 rounded-2xl bg-[#1877F2] text-white flex items-center justify-center shadow-xs">
+                  <svg viewBox="0 0 24 24" className="w-6 h-6 fill-current" aria-hidden="true">
+                    <path d="M13.5 21v-7.6h2.6l.4-3h-3V8.5c0-.9.2-1.5 1.5-1.5h1.6V4.3c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.4-4 4.1v2.1H7.6v3h2.6V21h3.3z" />
+                  </svg>
+                </div>
+                <span className="font-label text-label-sm font-semibold text-light-on-surface">
+                  Facebook
+                </span>
+              </button>
+
+              {/* Messenger */}
+              <button
+                type="button"
+                onClick={() => void handleShareViaChannel('messenger', shareModalPost)}
+                className="flex flex-col items-center gap-2 p-3 rounded-2xl border border-light-outline-variant bg-[#F7F6EF]/60 hover:bg-[#EEF2FF] hover:border-[#0084FF]/40 transition-colors cursor-pointer"
+              >
+                <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-[#0084FF] via-[#A033FF] to-[#FF5280] text-white flex items-center justify-center shadow-xs">
+                  <svg viewBox="0 0 24 24" className="w-6 h-6 fill-current" aria-hidden="true">
+                    <path d="M12 2C6.48 2 2 6.14 2 11.25c0 2.91 1.45 5.51 3.72 7.21V22l3.4-1.87c.9.25 1.87.39 2.88.39 5.52 0 10-4.14 10-9.25S17.52 2 12 2zm1.03 12.44l-2.55-2.72-4.97 2.72 5.47-5.8 2.61 2.72 4.91-2.72-5.47 5.8z" />
+                  </svg>
+                </div>
+                <span className="font-label text-label-sm font-semibold text-light-on-surface">
+                  Messenger
+                </span>
+              </button>
+
+              {/* Telegram */}
+              <button
+                type="button"
+                onClick={() => void handleShareViaChannel('telegram', shareModalPost)}
+                className="flex flex-col items-center gap-2 p-3 rounded-2xl border border-light-outline-variant bg-[#F7F6EF]/60 hover:bg-[#EAF6FD] hover:border-[#229ED9]/40 transition-colors cursor-pointer"
+              >
+                <div className="w-11 h-11 rounded-2xl bg-[#229ED9] text-white flex items-center justify-center shadow-xs">
+                  <svg viewBox="0 0 24 24" className="w-6 h-6 fill-current" aria-hidden="true">
+                    <path d="M20.665 3.717l-17.73 6.837c-1.21.486-1.203 1.161-.222 1.462l4.552 1.42 10.532-6.645c.498-.303.953-.14.579.192l-8.533 7.701-.314 4.692c.46 0 .663-.211.921-.46l2.211-2.15 4.599 3.397c.848.467 1.457.227 1.668-.785l3.019-14.228c.309-1.239-.473-1.8-1.282-1.433z" />
+                  </svg>
+                </div>
+                <span className="font-label text-label-sm font-semibold text-light-on-surface">
+                  Telegram
+                </span>
+              </button>
+
+              {/* WhatsApp */}
+              <button
+                type="button"
+                onClick={() => void handleShareViaChannel('whatsapp', shareModalPost)}
+                className="flex flex-col items-center gap-2 p-3 rounded-2xl border border-light-outline-variant bg-[#F7F6EF]/60 hover:bg-[#E8F8EE] hover:border-[#25D366]/40 transition-colors cursor-pointer"
+              >
+                <div className="w-11 h-11 rounded-2xl bg-[#25D366] text-white flex items-center justify-center shadow-xs">
+                  <svg viewBox="0 0 24 24" className="w-6 h-6 fill-current" aria-hidden="true">
+                    <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38c1.45.79 3.08 1.21 4.79 1.21 5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2zm5.77 14.08c-.24.67-1.38 1.28-1.91 1.36-.49.07-1.12.1-1.8-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.17-4.94-4.37-.14-.2-1.18-1.57-1.18-3 0-1.43.75-2.13 1.02-2.42.27-.29.59-.36.79-.36h.57c.18 0 .42-.07.66.5.24.59.83 2.02.9 2.17.07.14.12.31.02.5-.1.2-.14.31-.29.48-.14.17-.3.38-.43.51-.14.14-.29.3-.12.59.17.29.74 1.22 1.59 1.98 1.09.97 2.01 1.27 2.3 1.42.29.14.46.12.63-.07.17-.2.73-.85.92-1.14.2-.29.39-.24.66-.14.27.1 1.7.8 1.99.95.29.14.48.21.55.33.07.12.07.68-.17 1.35z" />
+                  </svg>
+                </div>
+                <span className="font-label text-label-sm font-semibold text-light-on-surface">
+                  WhatsApp
+                </span>
+              </button>
+
+              {/* Others / More Apps */}
+              <button
+                type="button"
+                onClick={() => void handleShareViaChannel('other', shareModalPost)}
+                className="flex flex-col items-center gap-2 p-3 rounded-2xl border border-light-outline-variant bg-[#F7F6EF]/60 hover:bg-[#F2F5EC] hover:border-[#265C52]/40 transition-colors cursor-pointer"
+              >
+                <div className="w-11 h-11 rounded-2xl bg-[#265C52] text-white flex items-center justify-center shadow-xs">
+                  <span className="material-symbols-outlined text-headline-sm" aria-hidden="true">
+                    more_horiz
+                  </span>
+                </div>
+                <span className="font-label text-label-sm font-semibold text-light-on-surface">
+                  {language === 'my' ? 'အခြား' : 'Others'}
+                </span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => handleCopyPostLink(shareModalPost)}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#F2F5EC] hover:bg-[#EAEFE2] border border-[#E4E8DA] text-[#1E2A26] font-label text-label-md font-semibold flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                content_copy
+              </span>
+              <span>{t.copyLink}</span>
+            </button>
           </div>
         </div>
       )}
