@@ -15,6 +15,7 @@ interface RecipesViewProps {
   language: Language;
   recipes: RecipeItem[];
   searchQuery: string;
+  onSearchChange: (q: string) => void;
   onToggleSaveRecipe: (id: string) => void;
   onCreateRecipe: (recipe: Omit<RecipeItem, 'id' | 'saved'>) => void;
   onDeleteRecipe: (id: string) => void;
@@ -26,6 +27,7 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
   language,
   recipes,
   searchQuery,
+  onSearchChange,
   onToggleSaveRecipe,
   onCreateRecipe,
   onDeleteRecipe,
@@ -104,23 +106,40 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
   };
 
   return (
-    <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-page-margin py-5 sm:py-gutter-xl flex flex-col gap-5 sm:gap-gutter-xl pb-24 md:pb-gutter-2xl">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1 className="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
+    <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-8 py-6 flex flex-col gap-6 pb-24 md:pb-12">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="font-display text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
             {t.recipesTitle}
           </h1>
           <p className="text-body-md text-light-on-surface-variant">{t.recipesSubtitle}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-gutter-sm">
-          <div className="inline-flex items-center gap-gutter-xs p-gutter-xs rounded-sm bg-light-surface-container border border-light-outline-variant w-fit">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label className="relative block w-full sm:w-56">
+            <span
+              className="material-symbols-outlined text-title-md text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            >
+              search
+            </span>
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder={t.searchPlaceholder}
+              aria-label={t.searchPlaceholder}
+              className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-light-outline-variant text-body-md text-light-on-surface focus:border-light-primary focus:outline-none"
+            />
+          </label>
+
+          <div className="inline-flex items-center p-1 rounded-xl bg-light-surface-container border border-light-outline-variant">
             <button
               type="button"
               onClick={() => setSavedOnly(false)}
-              className={`px-gutter-md py-gutter-xs rounded-sm font-label text-label-md cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg font-label text-label-md cursor-pointer ${
                 !savedOnly
-                  ? 'bg-light-surface-container-lowest text-light-on-surface shadow-sm'
+                  ? 'bg-white text-light-on-surface font-semibold shadow-xs'
                   : 'text-light-on-surface-variant'
               }`}
             >
@@ -129,19 +148,20 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
             <button
               type="button"
               onClick={() => setSavedOnly(true)}
-              className={`px-gutter-md py-gutter-xs rounded-sm font-label text-label-md cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg font-label text-label-md cursor-pointer ${
                 savedOnly
-                  ? 'bg-light-surface-container-lowest text-light-on-surface shadow-sm'
+                  ? 'bg-white text-light-on-surface font-semibold shadow-xs'
                   : 'text-light-on-surface-variant'
               }`}
             >
               {t.savedRecipesTab}
             </button>
           </div>
+
           <button
             type="button"
             onClick={() => setIsAddOpen(true)}
-            className="inline-flex items-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron font-label text-label-md font-semibold cursor-pointer"
           >
             <span className="material-symbols-outlined text-title-md">add</span>
             <span>{t.addRecipeBtn}</span>
@@ -150,7 +170,7 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-2xl flex flex-col items-center text-center gap-gutter-md">
+        <div className="bg-white border border-light-outline-variant rounded-2xl p-10 flex flex-col items-center text-center gap-3">
           <span className="material-symbols-outlined text-headline-lg text-light-on-surface-variant">
             skillet
           </span>
@@ -159,36 +179,36 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
           <button
             type="button"
             onClick={() => setIsAddOpen(true)}
-            className="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
+            className="mt-1 px-4 py-2 rounded-xl bg-saffron text-on-saffron font-label text-label-md font-semibold cursor-pointer"
           >
             {t.addRecipeBtn}
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-xl items-stretch">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
           {filtered.map((recipe) => (
             <article
               key={recipe.id}
-              className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden flex flex-col"
+              className="bg-white border border-light-outline-variant rounded-2xl overflow-hidden flex flex-col"
             >
               <ResilientImage
                 src={recipe.image}
                 alt={recipe.imageAlt}
-                className="w-full h-56 object-cover"
+                className="w-full h-52 object-cover"
                 fallbackIcon="skillet"
               />
-              <div className="p-4 sm:p-gutter-xl flex flex-col justify-between gap-gutter-md flex-1">
-                <div className="flex flex-col gap-gutter-xs">
-                  <div className="flex items-center justify-between gap-gutter-sm">
-                    <span className="font-label text-label-md text-light-primary">
+              <div className="p-5 flex flex-col justify-between gap-4 flex-1">
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-label text-label-md text-light-primary font-semibold">
                       {recipe.categoryLabel}
                     </span>
-                    <div className="flex items-center gap-gutter-xs">
+                    <div className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={() => onToggleSaveRecipe(recipe.id)}
                         aria-label="Save recipe"
-                        className={`p-gutter-xs rounded-sm cursor-pointer ${
+                        className={`p-1.5 rounded-xl cursor-pointer ${
                           recipe.saved ? 'text-light-primary' : 'text-light-on-surface-variant'
                         }`}
                       >
@@ -204,33 +224,33 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
                         type="button"
                         onClick={() => onDeleteRecipe(recipe.id)}
                         aria-label={`Delete ${recipe.title}`}
-                        className="p-gutter-xs rounded-sm text-light-on-surface-variant hover:text-error hover:bg-error-container cursor-pointer"
+                        className="p-1.5 rounded-xl text-light-on-surface-variant hover:text-error cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-title-md">delete</span>
                       </button>
                     </div>
                   </div>
-                  <h2 className="font-title text-title-lg text-light-on-surface">{recipe.title}</h2>
+                  <h2 className="font-display text-title-lg text-light-on-surface">{recipe.title}</h2>
                   <p className="text-body-md text-light-on-surface-variant">{recipe.description}</p>
-                  <p className="text-label-md text-light-on-surface-variant tabular-nums pt-gutter-xs">
-                    {t.durationLabel} {formatDigits(recipe.durationMinutes, language)}{' '}
-                    {t.minutesUnit} • {formatDigits(recipe.servings, language)} {t.servingsUnit} •{' '}
+                  <p className="text-label-md text-light-on-surface-variant tabular-nums pt-1">
+                    {formatDigits(recipe.durationMinutes, language)} {t.minutesUnit} ·{' '}
+                    {formatDigits(recipe.servings, language)} {t.servingsUnit} ·{' '}
                     {formatMmk(recipe.estimatedCostMmk, language)}
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-gutter-sm pt-gutter-md border-t border-light-outline-variant">
+                <div className="flex flex-wrap items-center gap-2.5 pt-3 border-t border-light-outline-variant">
                   <button
                     type="button"
                     onClick={() => onOpenRecipe(recipe)}
-                    className="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90 cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90 cursor-pointer"
                   >
                     {t.viewRecipeLink}
                   </button>
                   <button
                     type="button"
                     onClick={() => onAddShoppingTask(recipe.title)}
-                    className="px-gutter-md py-gutter-sm rounded-sm bg-light-secondary-container text-light-on-secondary-container font-label text-label-md hover:opacity-90 cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container cursor-pointer"
                   >
                     {t.addShoppingBtn}
                   </button>
@@ -246,16 +266,16 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-recipe-title"
-          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-gutter-lg"
+          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
         >
           <form
             onSubmit={handleSubmit}
-            className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-xl w-full p-4 sm:p-gutter-xl flex flex-col gap-gutter-md shadow-lg max-h-[90dvh] overflow-y-auto"
+            className="bg-white border border-light-outline-variant rounded-2xl max-w-xl w-full p-5 sm:p-6 flex flex-col gap-4 shadow-lg max-h-[90dvh] overflow-y-auto"
           >
-            <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
+            <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
               <h2
                 id="add-recipe-title"
-                className="font-headline text-headline-sm text-light-on-surface"
+                className="font-display text-headline-sm text-light-on-surface"
               >
                 {t.addRecipeBtn}
               </h2>
@@ -263,13 +283,13 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
                 type="button"
                 onClick={() => setIsAddOpen(false)}
                 aria-label="Close"
-                className="p-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer"
+                className="p-1.5 rounded-xl text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer"
               >
                 <span className="material-symbols-outlined text-title-lg">close</span>
               </button>
             </div>
 
-            <label className="flex flex-col gap-gutter-xs">
+            <label className="flex flex-col gap-1">
               <span className="font-label text-label-md">{t.recipeNameLabel}</span>
               <input
                 type="text"
@@ -280,56 +300,56 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
                     ? 'ဥပမာ - အိမ်ချက် ကြက်သားအာလူးဟင်း'
                     : 'e.g. Homemade Chicken Curry'
                 }
-                className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
               />
             </label>
 
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-gutter-sm">
-              <label className="sm:col-span-2 flex flex-col gap-gutter-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <label className="sm:col-span-2 flex flex-col gap-1">
                 <span className="font-label text-label-md">{t.recipeTypeLabel}</span>
                 <input
                   type="text"
                   value={categoryLabel}
                   onChange={(e) => setCategoryLabel(e.target.value)}
-                  className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                  className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
                 />
               </label>
-              <label className="flex flex-col gap-gutter-xs">
+              <label className="flex flex-col gap-1">
                 <span className="font-label text-label-md">{t.minutesUnit}</span>
                 <input
                   type="number"
                   min={1}
                   value={durationMinutes}
                   onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                  className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md tabular-nums"
+                  className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md tabular-nums"
                 />
               </label>
-              <label className="flex flex-col gap-gutter-xs">
+              <label className="flex flex-col gap-1">
                 <span className="font-label text-label-md">{t.servingsUnit}</span>
                 <input
                   type="number"
                   min={1}
                   value={servings}
                   onChange={(e) => setServings(Number(e.target.value))}
-                  className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md tabular-nums"
+                  className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md tabular-nums"
                 />
               </label>
             </div>
 
-            <label className="flex flex-col gap-gutter-xs">
+            <label className="flex flex-col gap-1">
               <span className="font-label text-label-md">{t.estCostInputLabel}</span>
               <input
                 type="number"
                 min={0}
                 value={estimatedCostMmk}
                 onChange={(e) => setEstimatedCostMmk(Number(e.target.value))}
-                className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md tabular-nums"
+                className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md tabular-nums"
               />
             </label>
 
-            <div className="flex flex-col gap-gutter-xs">
+            <div className="flex flex-col gap-1">
               <span className="font-label text-label-md">{t.choosePhotoLabel}</span>
-              <div className="grid grid-cols-3 gap-gutter-sm">
+              <div className="grid grid-cols-3 gap-2">
                 {[
                   { src: IMAGES.chickenCurry, label: language === 'my' ? 'ဟင်းလျာ' : 'Curry' },
                   { src: IMAGES.fatherDaughter, label: language === 'my' ? 'မီးဖိုချောင်' : 'Kitchen' },
@@ -339,7 +359,7 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
                     key={opt.src}
                     type="button"
                     onClick={() => setImage(opt.src)}
-                    className={`rounded-sm overflow-hidden border-2 cursor-pointer ${
+                    className={`rounded-xl overflow-hidden border-2 cursor-pointer ${
                       image === opt.src ? 'border-light-primary' : 'border-light-outline-variant'
                     }`}
                   >
@@ -349,7 +369,7 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
               </div>
             </div>
 
-            <label className="flex flex-col gap-gutter-xs">
+            <label className="flex flex-col gap-1">
               <span className="font-label text-label-md">{t.summaryLabel}</span>
               <textarea
                 rows={2}
@@ -358,11 +378,11 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
                 placeholder={
                   language === 'my' ? 'မိသားစုအတွက် ဟင်းလျာအကြောင်း...' : 'Short recipe summary...'
                 }
-                className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
               />
             </label>
 
-            <label className="flex flex-col gap-gutter-xs">
+            <label className="flex flex-col gap-1">
               <span className="font-label text-label-md">{t.ingredientsInputLabel}</span>
               <textarea
                 rows={3}
@@ -373,11 +393,11 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
                     ? 'ကြက်သား — ၅၀ ကျပ်သား\nအာလူး — ၃ လုံး'
                     : 'Chicken — 500g\nPotatoes — 3 medium'
                 }
-                className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
               />
             </label>
 
-            <label className="flex flex-col gap-gutter-xs">
+            <label className="flex flex-col gap-1">
               <span className="font-label text-label-md">{t.stepsInputLabel}</span>
               <textarea
                 rows={3}
@@ -388,23 +408,23 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
                     ? 'ကြက်သားကို နနွင်း၊ ဆားဖြင့် နှပ်ထားပါ။'
                     : 'Marinate chicken with turmeric and salt.'
                 }
-                className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
               />
             </label>
 
             {formError && <p className="text-label-md text-error">{formError}</p>}
 
-            <div className="flex justify-end gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+            <div className="flex justify-end gap-3 pt-3 border-t border-light-outline-variant">
               <button
                 type="button"
                 onClick={() => setIsAddOpen(false)}
-                className="px-gutter-lg py-gutter-sm rounded-sm border border-light-outline-variant font-label text-label-md cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-light-outline-variant font-label text-label-md cursor-pointer"
               >
                 {t.cancelBtn}
               </button>
               <button
                 type="submit"
-                className="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-saffron text-on-saffron font-label text-label-md font-semibold cursor-pointer"
               >
                 {t.saveBtn}
               </button>
@@ -472,56 +492,56 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   };
 
   return (
-    <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-page-margin py-5 sm:py-gutter-xl flex flex-col gap-5 sm:gap-gutter-xl pb-24 md:pb-gutter-2xl">
-      <div className="flex flex-col gap-gutter-xs">
-        <h1 className="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
+    <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-8 py-6 flex flex-col gap-6 pb-24 md:pb-12">
+      <div className="flex flex-col gap-1">
+        <h1 className="font-display text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
           {t.financeTitle}
         </h1>
         <p className="text-body-md text-light-on-surface-variant">{t.financeSubtitle}</p>
       </div>
 
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-lg">
-        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-xs">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white border border-light-outline-variant rounded-2xl p-4 flex flex-col gap-1">
           <span className="font-label text-label-md text-light-on-surface-variant">
             {t.monthlyBudget}
           </span>
-          <span className="font-headline text-headline-sm text-light-on-surface tabular-nums">
+          <span className="font-display text-headline-sm text-light-on-surface tabular-nums">
             {formatMmk(totalIncome, language)}
           </span>
         </div>
-        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-xs">
+        <div className="bg-white border border-light-outline-variant rounded-2xl p-4 flex flex-col gap-1">
           <span className="font-label text-label-md text-light-on-surface-variant">
             {t.totalExpenses}
           </span>
-          <span className="font-headline text-headline-sm text-light-primary tabular-nums">
+          <span className="font-display text-headline-sm text-light-primary tabular-nums">
             {formatMmk(totalExpenses, language)}
           </span>
         </div>
-        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-xs">
+        <div className="bg-white border border-light-outline-variant rounded-2xl p-4 flex flex-col gap-1">
           <span className="font-label text-label-md text-light-on-surface-variant">
             {t.savingsLabel}
           </span>
-          <span className="font-headline text-headline-sm text-success tabular-nums">
+          <span className="font-display text-headline-sm text-success tabular-nums">
             {formatMmk(savingsAmount, language)}
           </span>
         </div>
-        <div className="bg-light-secondary-container border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-xs">
+        <div className="bg-light-secondary-container/70 border border-light-outline-variant rounded-2xl p-4 flex flex-col gap-1">
           <span className="font-label text-label-md text-light-on-secondary-container">
             {t.remainingBalance}
           </span>
-          <span className="font-headline text-headline-sm text-light-on-secondary-container tabular-nums">
+          <span className="font-display text-headline-sm text-light-on-secondary-container tabular-nums">
             {formatMmk(balance, language)}
           </span>
         </div>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-4 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 sm:p-gutter-xl flex flex-col gap-gutter-md"
+          className="lg:col-span-4 bg-white border border-light-outline-variant rounded-2xl p-5 flex flex-col gap-4"
         >
-          <h2 className="font-title text-title-lg text-light-on-surface">{t.addFinanceTitle}</h2>
-          <label className="flex flex-col gap-gutter-xs">
+          <h2 className="font-display text-title-lg text-light-on-surface">{t.addFinanceTitle}</h2>
+          <label className="flex flex-col gap-1">
             <span className="font-label text-label-md">{t.descriptionLabel}</span>
             <input
               type="text"
@@ -530,27 +550,27 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               placeholder={
                 language === 'my' ? 'ဥပမာ - မနက်စျေးဖိုး' : 'e.g. Morning market groceries'
               }
-              className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+              className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
             />
           </label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
-            <label className="flex flex-col gap-gutter-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1">
               <span className="font-label text-label-md">{t.entryTypeLabel}</span>
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value as 'expense' | 'income')}
-                className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
               >
                 <option value="expense">{t.expenseOption}</option>
                 <option value="income">{t.incomeOption}</option>
               </select>
             </label>
-            <label className="flex flex-col gap-gutter-xs">
+            <label className="flex flex-col gap-1">
               <span className="font-label text-label-md">{t.categoryLabel}</span>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as FinanceEntry['category'])}
-                className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
               >
                 {(Object.keys(FINANCE_CATEGORY_LABELS) as FinanceEntry['category'][]).map((cat) => (
                   <option key={cat} value={cat}>
@@ -560,7 +580,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               </select>
             </label>
           </div>
-          <label className="flex flex-col gap-gutter-xs">
+          <label className="flex flex-col gap-1">
             <span className="font-label text-label-md">{t.amountMmkLabel}</span>
             <input
               type="number"
@@ -568,26 +588,26 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="25000"
-              className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md tabular-nums"
+              className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md tabular-nums"
             />
           </label>
           {error && <p className="text-label-md text-error">{error}</p>}
           <button
             type="submit"
-            className="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-90 cursor-pointer"
+            className="px-4 py-2.5 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron font-label text-label-md font-semibold cursor-pointer"
           >
             {t.submitFinanceBtn}
           </button>
         </form>
 
-        <div className="lg:col-span-8 bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
-          <div className="p-gutter-lg border-b border-light-outline-variant">
+        <div className="lg:col-span-8 bg-white border border-light-outline-variant rounded-2xl overflow-hidden">
+          <div className="p-4 sm:p-5 border-b border-light-outline-variant">
             <h2 className="font-title text-title-md text-light-on-surface">
               {t.recentFinanceTitle}
             </h2>
           </div>
           {entries.length === 0 ? (
-            <div className="p-gutter-2xl text-center text-body-md text-light-on-surface-variant">
+            <div className="p-10 text-center text-body-md text-light-on-surface-variant">
               {t.noFinanceHint}
             </div>
           ) : (
@@ -595,7 +615,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               {entries.map((entry) => (
                 <div
                   key={entry.id}
-                  className="p-4 sm:p-gutter-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-gutter-md"
+                  className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                 >
                   <div className="flex flex-col min-w-0">
                     <span className="font-title text-title-md text-light-on-surface truncate">
@@ -606,9 +626,9 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                       {localizeTimeLabel(entry.dateLabel, language)}
                     </span>
                   </div>
-                  <div className="flex items-center gap-gutter-md shrink-0">
+                  <div className="flex items-center gap-3 shrink-0">
                     <span
-                      className={`font-label text-label-lg tabular-nums ${
+                      className={`font-label text-label-lg tabular-nums font-semibold ${
                         entry.type === 'income' ? 'text-success' : 'text-light-on-surface'
                       }`}
                     >
@@ -619,7 +639,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                       type="button"
                       onClick={() => onDeleteEntry(entry.id)}
                       aria-label="Remove entry"
-                      className="p-gutter-xs text-light-on-surface-variant hover:text-error cursor-pointer"
+                      className="p-1 text-light-on-surface-variant hover:text-error cursor-pointer"
                     >
                       <span className="material-symbols-outlined text-title-md">delete</span>
                     </button>
@@ -638,6 +658,7 @@ interface ResourcesViewProps {
   language: Language;
   articles: ArticleItem[];
   searchQuery: string;
+  onSearchChange: (q: string) => void;
   onCreateArticle: (article: Omit<ArticleItem, 'id'>) => void;
   onDeleteArticle: (id: string) => void;
   onOpenArticle: (article: ArticleItem) => void;
@@ -647,6 +668,7 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
   language,
   articles,
   searchQuery,
+  onSearchChange,
   onCreateArticle,
   onDeleteArticle,
   onOpenArticle,
@@ -713,27 +735,46 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
   };
 
   return (
-    <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-page-margin py-5 sm:py-gutter-xl flex flex-col gap-5 sm:gap-gutter-xl pb-24 md:pb-gutter-2xl">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1 className="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
+    <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-8 py-6 flex flex-col gap-6 pb-24 md:pb-12">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="font-display text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
             {t.resourcesTitle}
           </h1>
           <p className="text-body-md text-light-on-surface-variant">{t.resourcesSubtitle}</p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setIsAddOpen(true)}
-          className="self-start inline-flex items-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
-        >
-          <span className="material-symbols-outlined text-title-md">post_add</span>
-          <span>{t.addArticleBtn}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label className="relative block w-full sm:w-56">
+            <span
+              className="material-symbols-outlined text-title-md text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            >
+              search
+            </span>
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder={t.searchPlaceholder}
+              aria-label={t.searchPlaceholder}
+              className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-light-outline-variant text-body-md text-light-on-surface focus:border-light-primary focus:outline-none"
+            />
+          </label>
+
+          <button
+            type="button"
+            onClick={() => setIsAddOpen(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron font-label text-label-md font-semibold cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-title-md">post_add</span>
+            <span>{t.addArticleBtn}</span>
+          </button>
+        </div>
       </div>
 
       {filtered.length === 0 ? (
-        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-2xl flex flex-col items-center text-center gap-gutter-md">
+        <div className="bg-white border border-light-outline-variant rounded-2xl p-10 flex flex-col items-center text-center gap-3">
           <span className="material-symbols-outlined text-headline-lg text-light-on-surface-variant">
             menu_book
           </span>
@@ -742,29 +783,29 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
           <button
             type="button"
             onClick={() => setIsAddOpen(true)}
-            className="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
+            className="mt-1 px-4 py-2 rounded-xl bg-saffron text-on-saffron font-label text-label-md font-semibold cursor-pointer"
           >
             {t.addArticleBtn}
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-xl items-stretch">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
           {filtered.map((article) => (
             <article
               key={article.id}
               onClick={() => onOpenArticle(article)}
-              className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden flex flex-col hover:border-terracotta transition-colors cursor-pointer"
+              className="bg-white border border-light-outline-variant rounded-2xl overflow-hidden flex flex-col hover:border-light-primary transition-colors cursor-pointer"
             >
               <ResilientImage
                 src={article.image}
                 alt={article.imageAlt}
-                className="w-full h-56 object-cover"
+                className="w-full h-52 object-cover"
                 fallbackIcon="menu_book"
               />
-              <div className="p-4 sm:p-gutter-xl flex flex-col justify-between gap-gutter-md flex-1">
-                <div className="flex flex-col gap-gutter-xs">
-                  <div className="flex items-center justify-between gap-gutter-sm">
-                    <span className="font-label text-label-md text-light-secondary">
+              <div className="p-5 flex flex-col justify-between gap-4 flex-1">
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-label text-label-md text-light-secondary font-semibold">
                       {article.categoryLabel}
                     </span>
                     <button
@@ -774,20 +815,20 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
                         onDeleteArticle(article.id);
                       }}
                       aria-label={`Delete ${article.title}`}
-                      className="p-gutter-xs rounded-sm text-light-on-surface-variant hover:text-error hover:bg-error-container cursor-pointer"
+                      className="p-1.5 rounded-xl text-light-on-surface-variant hover:text-error cursor-pointer"
                     >
                       <span className="material-symbols-outlined text-title-md">delete</span>
                     </button>
                   </div>
-                  <h2 className="font-title text-title-lg text-light-on-surface">{article.title}</h2>
+                  <h2 className="font-display text-title-lg text-light-on-surface">{article.title}</h2>
                   <p className="text-body-md text-light-on-surface-variant">{article.summary}</p>
                 </div>
-                <div className="flex items-center justify-between pt-gutter-md border-t border-light-outline-variant">
-                  <span className="text-label-md text-light-on-surface-variant">
-                    {t.readTimeLabel} {formatDigits(article.readMinutes, language)} {t.minutesUnit}{' '}
-                    · {article.authorName}
+                <div className="flex items-center justify-between pt-3 border-t border-light-outline-variant">
+                  <span className="text-label-md text-light-on-surface-variant tabular-nums">
+                    {formatDigits(article.readMinutes, language)} {t.minutesUnit} ·{' '}
+                    {article.authorName}
                   </span>
-                  <span className="font-label text-label-lg text-light-secondary inline-flex items-center gap-gutter-xs">
+                  <span className="font-label text-label-md font-semibold text-light-secondary inline-flex items-center gap-1">
                     {t.readArticleLink}
                     <span className="material-symbols-outlined text-body-lg">arrow_forward</span>
                   </span>
@@ -803,16 +844,16 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-article-title"
-          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-gutter-lg"
+          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
         >
           <form
             onSubmit={handleSubmit}
-            className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-xl w-full p-4 sm:p-gutter-xl flex flex-col gap-gutter-md shadow-lg max-h-[90dvh] overflow-y-auto"
+            className="bg-white border border-light-outline-variant rounded-2xl max-w-xl w-full p-5 sm:p-6 flex flex-col gap-4 shadow-lg max-h-[90dvh] overflow-y-auto"
           >
-            <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
+            <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
               <h2
                 id="add-article-title"
-                className="font-headline text-headline-sm text-light-on-surface"
+                className="font-display text-headline-sm text-light-on-surface"
               >
                 {t.addArticleBtn}
               </h2>
@@ -820,13 +861,13 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
                 type="button"
                 onClick={() => setIsAddOpen(false)}
                 aria-label="Close"
-                className="p-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer"
+                className="p-1.5 rounded-xl text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer"
               >
                 <span className="material-symbols-outlined text-title-lg">close</span>
               </button>
             </div>
 
-            <label className="flex flex-col gap-gutter-xs">
+            <label className="flex flex-col gap-1">
               <span className="font-label text-label-md">{t.articleTitleLabel}</span>
               <input
                 type="text"
@@ -837,31 +878,31 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
                     ? 'ဥပမာ - သားသမီးများကို အိမ်မှုကိစ္စတွင် ပျော်ရွှင်စွာ ပါဝင်စေနည်း'
                     : 'e.g. Helping kids enjoy daily household teamwork'
                 }
-                className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
               />
             </label>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
-              <label className="flex flex-col gap-gutter-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <label className="flex flex-col gap-1">
                 <span className="font-label text-label-md">{t.categoryLabel}</span>
                 <input
                   type="text"
                   value={categoryLabel}
                   onChange={(e) => setCategoryLabel(e.target.value)}
-                  className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                  className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
                 />
               </label>
-              <label className="flex flex-col gap-gutter-xs">
+              <label className="flex flex-col gap-1">
                 <span className="font-label text-label-md">{t.authorNameLabel}</span>
                 <input
                   type="text"
                   value={authorName}
                   onChange={(e) => setAuthorName(e.target.value)}
                   placeholder={language === 'my' ? 'အမည်' : 'Author name'}
-                  className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                  className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
                 />
               </label>
-              <label className="flex flex-col gap-gutter-xs">
+              <label className="flex flex-col gap-1">
                 <span className="font-label text-label-md">
                   {t.readTimeLabel} ({t.minutesUnit})
                 </span>
@@ -870,14 +911,14 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
                   min={1}
                   value={readMinutes}
                   onChange={(e) => setReadMinutes(Number(e.target.value))}
-                  className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md tabular-nums"
+                  className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md tabular-nums"
                 />
               </label>
             </div>
 
-            <div className="flex flex-col gap-gutter-xs">
+            <div className="flex flex-col gap-1">
               <span className="font-label text-label-md">{t.choosePhotoLabel}</span>
-              <div className="grid grid-cols-3 gap-gutter-sm">
+              <div className="grid grid-cols-3 gap-2">
                 {[
                   { src: IMAGES.fatherDaughter, label: language === 'my' ? 'မိသားစု' : 'Family' },
                   { src: IMAGES.heroFamily, label: language === 'my' ? 'ထမင်းဝိုင်း' : 'Dining' },
@@ -887,7 +928,7 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
                     key={opt.src}
                     type="button"
                     onClick={() => setImage(opt.src)}
-                    className={`rounded-sm overflow-hidden border-2 cursor-pointer ${
+                    className={`rounded-xl overflow-hidden border-2 cursor-pointer ${
                       image === opt.src ? 'border-light-primary' : 'border-light-outline-variant'
                     }`}
                   >
@@ -897,41 +938,41 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
               </div>
             </div>
 
-            <label className="flex flex-col gap-gutter-xs">
+            <label className="flex flex-col gap-1">
               <span className="font-label text-label-md">{t.summaryLabel}</span>
               <textarea
                 rows={2}
                 value={summary}
                 onChange={(e) => setSummary(e.target.value)}
                 placeholder={language === 'my' ? 'ဆောင်းပါးအကြောင်း အတိုချုပ်...' : 'Short summary...'}
-                className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
               />
             </label>
 
-            <label className="flex flex-col gap-gutter-xs">
+            <label className="flex flex-col gap-1">
               <span className="font-label text-label-md">{t.paragraphsInputLabel}</span>
               <textarea
                 rows={4}
                 value={paragraphsText}
                 onChange={(e) => setParagraphsText(e.target.value)}
                 placeholder={language === 'my' ? 'ဆောင်းပါးအပြည့်အစုံ...' : 'Write full paragraphs...'}
-                className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
               />
             </label>
 
             {formError && <p className="text-label-md text-error">{formError}</p>}
 
-            <div className="flex justify-end gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+            <div className="flex justify-end gap-3 pt-3 border-t border-light-outline-variant">
               <button
                 type="button"
                 onClick={() => setIsAddOpen(false)}
-                className="px-gutter-lg py-gutter-sm rounded-sm border border-light-outline-variant font-label text-label-md cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-light-outline-variant font-label text-label-md cursor-pointer"
               >
                 {t.cancelBtn}
               </button>
               <button
                 type="submit"
-                className="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-saffron text-on-saffron font-label text-label-md font-semibold cursor-pointer"
               >
                 {t.saveBtn}
               </button>

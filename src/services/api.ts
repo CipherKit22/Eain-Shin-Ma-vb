@@ -83,7 +83,7 @@ export const api = {
   },
 
   signup(payload: {
-    email: string;
+    identifier: string;
     password: string;
     name: string;
     roleLabel: string;
@@ -95,7 +95,7 @@ export const api = {
     });
   },
 
-  login(payload: { email: string; password: string }) {
+  login(payload: { identifier: string; password: string }) {
     return requestJson<{ user: AuthUser; token: string }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify(payload),

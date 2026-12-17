@@ -37,10 +37,17 @@ interface SmartCoordinationViewProps {
 const BAR_PALETTE = ['bg-terracotta', 'bg-light-secondary', 'bg-information', 'bg-success'];
 
 const AVAILABILITY_LABELS: Record<AvailabilityStatus, { my: string; en: string }> = {
-  available: { my: 'အားလပ်နေသည်', en: 'Available now' },
-  partially: { my: 'တစ်ပိုင်းအားလပ်', en: 'Partially free' },
-  busy: { my: 'အလုပ်များနေသည်', en: 'Busy right now' },
-  rest: { my: 'အနားယူနေသည်', en: 'Taking Rest' },
+  available: { my: 'အားလပ်နေသည်', en: 'Available' },
+  partially: { my: 'တစ်ပိုင်းအားလပ်', en: 'Partly free' },
+  busy: { my: 'အလုပ်များနေသည်', en: 'Busy' },
+  rest: { my: 'အနားယူနေသည်', en: 'Resting' },
+};
+
+const AVAILABILITY_DOTS: Record<AvailabilityStatus, string> = {
+  available: 'bg-success',
+  partially: 'bg-warning',
+  busy: 'bg-error',
+  rest: 'bg-light-primary',
 };
 
 export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
@@ -105,19 +112,6 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
   }, [members, otherMembers, sugMemberId, exToMemberId]);
 
   const getMember = (id: string) => members.find((m) => m.id === id);
-
-  const getAvailabilityBadgeClass = (status: AvailabilityStatus) => {
-    switch (status) {
-      case 'available':
-        return 'bg-success-container text-on-success-container';
-      case 'partially':
-        return 'bg-warning-container text-on-warning-container';
-      case 'busy':
-      case 'rest':
-        return 'bg-error-container text-on-error-container';
-    }
-  };
-
   const maxHours = Math.max(...members.map((m) => m.weeklyHours), 8);
   const memberFallback = language === 'my' ? 'မိသားစုဝင်' : 'Member';
 
@@ -125,16 +119,14 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
     e.preventDefault();
     if (!sugMemberId) {
       setSugError(
-        language === 'my'
-          ? 'မိသားစုဝင်တစ်ဦးကို အရင်ထည့်သွင်းပေးပါ။'
-          : 'Please add a family member first.'
+        language === 'my' ? 'မိသားစုဝင်တစ်ဦး အရင်ထည့်ပါ။' : 'Please add a family member first.'
       );
       return;
     }
     if (!sugTitle.trim() || !sugReason.trim()) {
       setSugError(
         language === 'my'
-          ? 'တာဝန်အမည်နှင့် အကြံပြုရသည့် အကြောင်းအရင်းကို ဖြည့်သွင်းပေးပါ။'
+          ? 'တာဝန်အမည်နှင့် အကြောင်းအရင်းကို ဖြည့်သွင်းပါ။'
           : 'Please enter both the task name and reason.'
       );
       return;
@@ -158,7 +150,7 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
     if (!currentUser || !exToMemberId) {
       setExError(
         language === 'my'
-          ? 'တာဝန်လဲလှယ်ရန် အခြားမိသားစုဝင်တစ်ဦးကို ရွေးချယ်ပေးပါ။'
+          ? 'လဲလှယ်ရန် အခြားမိသားစုဝင်တစ်ဦးကို ရွေးချယ်ပါ။'
           : 'Please select another family member to swap with.'
       );
       return;
@@ -166,7 +158,7 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
     if (!exTaskTitle.trim() || !exMessage.trim()) {
       setExError(
         language === 'my'
-          ? 'လဲလှယ်လိုသည့် တာဝန်နှင့် စာသားကို ဖြည့်သွင်းပေးပါ။'
+          ? 'တာဝန်နှင့် စာသားကို ဖြည့်သွင်းပါ။'
           : 'Please fill in both the task and message.'
       );
       return;
@@ -185,35 +177,48 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
   };
 
   return (
-    <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-page-margin py-5 sm:py-gutter-xl flex flex-col gap-5 sm:gap-gutter-xl pb-24 md:pb-gutter-2xl">
-      {/* Breadcrumb back to Household Board */}
-      <div className="flex items-center justify-between flex-wrap gap-gutter-md">
-        <button
-          type="button"
-          onClick={() => onNavigate('household')}
-          className="inline-flex items-center gap-gutter-xs text-label-lg font-label text-light-primary hover:underline cursor-pointer"
-        >
-          <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-            arrow_back
-          </span>
-          <span>{t.backToHousehold}</span>
-        </button>
+    <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-8 py-6 flex flex-col gap-6 pb-24 md:pb-12">
+      {/* Unified Header with Task Board | Fair Share Switcher */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="font-display text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
+            {t.smartTitle}
+          </h1>
+          <p className="text-body-md text-light-on-surface-variant">{t.smartSubtitle}</p>
+        </div>
 
-        <div className="flex flex-wrap items-center gap-gutter-sm">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex items-center p-1 rounded-xl bg-light-surface-container border border-light-outline-variant">
+            <button
+              type="button"
+              onClick={() => onNavigate('household')}
+              className="px-3.5 py-1.5 rounded-lg text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md cursor-pointer"
+            >
+              {t.tasksTabBoard}
+            </button>
+            <button
+              type="button"
+              className="px-3.5 py-1.5 rounded-lg bg-white text-light-on-surface font-label text-label-md font-semibold shadow-xs"
+            >
+              {t.tasksTabFairShare}
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => setIsSuggestionModalOpen(true)}
-            className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-light-secondary-container text-light-on-secondary-container font-label text-label-md cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container font-label text-label-md cursor-pointer"
           >
             <span className="material-symbols-outlined text-title-md" aria-hidden="true">
               lightbulb
             </span>
             <span>{t.newSuggestionBtn}</span>
           </button>
+
           <button
             type="button"
             onClick={() => setIsExchangeModalOpen(true)}
-            className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron font-label text-label-md font-semibold cursor-pointer"
           >
             <span className="material-symbols-outlined text-title-md" aria-hidden="true">
               swap_horiz
@@ -223,89 +228,46 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
         </div>
       </div>
 
-      {/* Page Title & Quick Availability Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-lg">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1 className="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
-            {t.smartTitle}
-          </h1>
-          <p className="text-body-md text-light-on-surface-variant">{t.smartSubtitle}</p>
-        </div>
-
-        {currentUser ? (
-          <div className="flex flex-wrap items-center gap-gutter-sm shrink-0">
-            <span className="font-label text-label-md text-light-on-surface-variant">
-              {t.yourStatusLabel}
-            </span>
-            {[
-              { status: 'available' as const, label: t.statusAvailable, badge: 'Available now' },
-              { status: 'busy' as const, label: t.statusBusy, badge: 'Busy right now' },
-              { status: 'rest' as const, label: t.statusRest, badge: 'Taking Rest' },
-            ].map((opt) => {
-              const active = currentUser.availability === opt.status;
-              return (
-                <button
-                  key={opt.status}
-                  type="button"
-                  onClick={() => onUpdateAvailability(currentUser.id, opt.status, opt.badge)}
-                  className={`px-gutter-md py-gutter-xs rounded-full font-label text-label-md border transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-success-container text-on-success-container border-success'
-                      : 'bg-light-surface-container-lowest border-light-outline-variant text-light-on-surface-variant hover:border-light-primary'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={onOpenProfile}
-            className="self-start px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md shrink-0 cursor-pointer"
-          >
-            {t.addMemberBtn}
-          </button>
-        )}
-      </div>
-
-      {/* Family Availability Strip */}
+      {/* Availability Status Strip */}
       {members.length === 0 ? (
-        <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
-          <div className="flex flex-col gap-gutter-xs">
+        <section className="bg-white border border-light-outline-variant rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex flex-col gap-1">
             <h2 className="font-title text-title-md text-light-on-surface">{t.noMembersTitle}</h2>
             <p className="text-body-md text-light-on-surface-variant">{t.noMembersSmartDesc}</p>
           </div>
           <button
             type="button"
             onClick={onOpenProfile}
-            className="self-start sm:self-auto px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md shrink-0 cursor-pointer"
+            className="self-start sm:self-auto px-4 py-2 rounded-xl bg-saffron text-on-saffron font-label text-label-md font-semibold shrink-0 cursor-pointer"
           >
             {t.addMemberBtn}
           </button>
         </section>
       ) : (
         <section
-          aria-label="Family availability status"
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-lg items-stretch"
+          aria-label="Family availability"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
         >
           {members.map((member) => (
             <div
               key={member.id}
-              className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex items-center gap-gutter-md"
+              className="bg-white border border-light-outline-variant rounded-2xl p-4 flex items-center gap-3"
             >
-              <Avatar avatarKey={member.avatarKey} alt={member.name} className="w-11 h-11" />
-              <div className="flex flex-col gap-gutter-xs min-w-0">
+              <Avatar avatarKey={member.avatarKey} alt={member.name} className="w-10 h-10" />
+              <div className="flex flex-col min-w-0">
                 <span className="font-title text-title-md text-light-on-surface truncate">
                   {member.name}
                 </span>
-                <span
-                  className={`px-gutter-sm py-gutter-xs rounded-full font-label text-label-md w-fit ${getAvailabilityBadgeClass(
-                    member.availability
-                  )}`}
-                >
-                  {AVAILABILITY_LABELS[member.availability][language] ?? member.availabilityLabel}
+                <span className="inline-flex items-center gap-1.5 text-label-md text-light-on-surface-variant">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      AVAILABILITY_DOTS[member.availability]
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {AVAILABILITY_LABELS[member.availability][language] ?? member.availabilityLabel}
+                  </span>
                 </span>
               </div>
             </div>
@@ -313,26 +275,54 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
         </section>
       )}
 
+      {/* Your Quick Status Bar */}
+      {currentUser && (
+        <div className="flex flex-wrap items-center gap-2 bg-white border border-light-outline-variant rounded-2xl px-4 py-3">
+          <span className="font-label text-label-md text-light-on-surface-variant mr-1">
+            {t.yourStatusLabel}
+          </span>
+          {[
+            { status: 'available' as const, label: t.statusAvailable, badge: 'Available now' },
+            { status: 'busy' as const, label: t.statusBusy, badge: 'Busy right now' },
+            { status: 'rest' as const, label: t.statusRest, badge: 'Taking Rest' },
+          ].map((opt) => {
+            const active = currentUser.availability === opt.status;
+            return (
+              <button
+                key={opt.status}
+                type="button"
+                onClick={() => onUpdateAvailability(currentUser.id, opt.status, opt.badge)}
+                className={`px-3.5 py-1.5 rounded-xl font-label text-label-md border transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-light-primary-container border-light-primary text-light-on-primary-container font-semibold'
+                    : 'bg-light-surface-container-low border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Main 2-Column Smart Distribution Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Suggested Assignments & Task Exchange */}
-        <div className="lg:col-span-7 flex flex-col gap-gutter-xl">
-          <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-gutter-md">
-            <h2 className="font-headline text-headline-md text-light-on-surface">
+        <div className="lg:col-span-7 flex flex-col gap-5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-headline-sm text-light-on-surface">
               {t.suggestionsHeading}
             </h2>
-            <span className="px-gutter-md py-gutter-xs rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-md shrink-0">
-              {t.consentBadge}
-            </span>
+            <span className="text-label-md text-light-on-surface-variant">{t.consentBadge}</span>
           </div>
 
           {suggestions.length === 0 ? (
-            <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl flex flex-col gap-gutter-md">
+            <div className="bg-white border border-light-outline-variant rounded-2xl p-6 flex flex-col gap-3">
               <p className="text-body-md text-light-on-surface-variant">{t.noSuggestionsHint}</p>
               <button
                 type="button"
                 onClick={() => setIsSuggestionModalOpen(true)}
-                className="self-start px-gutter-lg py-gutter-sm rounded-sm bg-light-secondary-container text-light-on-secondary-container font-label text-label-md cursor-pointer"
+                className="self-start px-4 py-2 rounded-xl bg-light-secondary-container text-light-on-secondary-container font-label text-label-md cursor-pointer"
               >
                 {t.addSuggestionBtn}
               </button>
@@ -346,48 +336,39 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
               return (
                 <article
                   key={sug.id}
-                  className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 sm:p-gutter-xl flex flex-col gap-gutter-lg shadow-sm"
+                  className="bg-white border border-light-outline-variant rounded-2xl p-5 flex flex-col gap-4"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-gutter-md">
-                    <div className="flex flex-col gap-gutter-xs">
-                      <span className="font-label text-label-md text-light-primary">
-                        {t.smartRecBadge}
-                      </span>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex flex-col gap-1">
                       <h3 className="font-title text-title-lg text-light-on-surface">
                         {sug.taskTitle}
                       </h3>
-                      <p className="text-body-md text-light-on-surface-variant">
-                        {t.scheduledTimeLabel} {localizeTimeLabel(sug.timeLabel, language)} •{' '}
-                        {t.estDurationLabel} {formatDigits(sug.durationMinutes, language)}{' '}
-                        {t.minutesUnit}
+                      <p className="text-label-md text-light-on-surface-variant tabular-nums">
+                        {TASK_CATEGORY_LABELS[sug.category]?.[language] ?? sug.category} ·{' '}
+                        {localizeTimeLabel(sug.timeLabel, language)} ·{' '}
+                        {formatDigits(sug.durationMinutes, language)} {t.minutesUnit}
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm bg-light-secondary-container text-light-on-secondary-container">
+                    <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant">
                       <Avatar
                         avatarKey={targetMember?.avatarKey ?? 'thiri'}
                         alt={targetMember?.name ?? memberFallback}
-                        className="w-8 h-8"
+                        className="w-7 h-7"
                       />
-                      <span className="text-label-md">
-                        {t.recommendedForLabel} {targetMember?.name ?? memberFallback}
+                      <span className="text-label-md text-light-on-surface font-medium">
+                        {targetMember?.name ?? memberFallback}
                       </span>
                     </div>
                   </div>
 
-                  <div className="p-gutter-md rounded-sm bg-light-surface-container-low border border-light-outline-variant flex items-start gap-gutter-md">
-                    <span
-                      className="material-symbols-outlined text-title-lg text-light-secondary shrink-0"
-                      aria-hidden="true"
-                    >
-                      lightbulb
-                    </span>
-                    <p className="text-body-md text-light-on-surface">{sug.reason}</p>
-                  </div>
+                  <p className="text-body-md text-light-on-surface-variant bg-light-surface-container-low rounded-xl px-3.5 py-2.5">
+                    {sug.reason}
+                  </p>
 
                   {isReassigning && sug.status === 'pending' && (
-                    <div className="flex flex-wrap items-center gap-gutter-sm p-gutter-md rounded-sm bg-light-surface-container border border-light-outline-variant">
-                      <span className="font-label text-label-md text-light-on-surface">
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <span className="font-label text-label-sm text-light-on-surface-variant">
                         {t.chooseOtherMember}
                       </span>
                       {members.map((m) => (
@@ -398,10 +379,10 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                             setSelectedReassignMember((prev) => ({ ...prev, [sug.id]: m.id }));
                             setReassigningId(null);
                           }}
-                          className={`px-gutter-md py-gutter-xs rounded-sm font-label text-label-md cursor-pointer ${
+                          className={`px-3 py-1 rounded-xl font-label text-label-sm cursor-pointer border ${
                             targetMemberId === m.id
-                              ? 'bg-light-primary text-light-on-primary'
-                              : 'bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface'
+                              ? 'bg-light-primary text-light-on-primary border-light-primary'
+                              : 'bg-white border-light-outline-variant text-light-on-surface'
                           }`}
                         >
                           {m.name}
@@ -410,14 +391,14 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                     </div>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-gutter-md pt-gutter-sm border-t border-light-outline-variant">
+                  <div className="flex flex-wrap items-center gap-2.5 pt-3 border-t border-light-outline-variant">
                     {sug.status === 'accepted' ? (
-                      <span className="px-gutter-lg py-gutter-sm rounded-sm bg-success-container text-on-success-container font-label text-label-lg inline-flex items-center gap-gutter-xs">
+                      <span className="inline-flex items-center gap-1.5 text-label-md font-semibold text-success">
                         <span className="material-symbols-outlined text-title-md">check_circle</span>
                         {t.acceptedBadge}
                       </span>
                     ) : sug.status === 'deferred' ? (
-                      <span className="px-gutter-lg py-gutter-sm rounded-sm bg-light-surface-container text-light-on-surface-variant font-label text-label-lg">
+                      <span className="text-label-md text-light-on-surface-variant">
                         {t.deferredBadge}
                       </span>
                     ) : (
@@ -425,7 +406,7 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onAcceptSuggestion(sug.id, targetMemberId)}
-                          className="px-gutter-lg py-gutter-sm rounded-sm bg-light-secondary text-light-on-secondary font-label text-label-lg hover:opacity-90 cursor-pointer"
+                          className="px-4 py-2 rounded-xl bg-light-secondary text-light-on-secondary font-label text-label-md font-semibold hover:opacity-90 cursor-pointer"
                         >
                           {t.acceptSugBtn}
                         </button>
@@ -434,14 +415,14 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                           onClick={() =>
                             setReassigningId((prev) => (prev === sug.id ? null : sug.id))
                           }
-                          className="px-gutter-lg py-gutter-sm rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-lg hover:bg-light-surface-container cursor-pointer"
+                          className="px-4 py-2 rounded-xl bg-white border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container-low cursor-pointer"
                         >
                           {t.reassignBtn}
                         </button>
                         <button
                           type="button"
                           onClick={() => onDeferSuggestion(sug.id)}
-                          className="px-gutter-md py-gutter-sm rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-lg cursor-pointer"
+                          className="px-3 py-2 rounded-xl text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md cursor-pointer"
                         >
                           {t.deferBtn}
                         </button>
@@ -454,19 +435,17 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
           )}
 
           {/* Task Exchange Request Cards */}
-          <div className="flex items-center justify-between gap-gutter-md pt-gutter-sm">
-            <h2 className="font-headline text-headline-sm text-light-on-surface">
-              {t.exchangesHeading}
-            </h2>
-          </div>
+          <h2 className="font-display text-headline-sm text-light-on-surface pt-2">
+            {t.exchangesHeading}
+          </h2>
 
           {exchanges.length === 0 ? (
-            <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl flex flex-col gap-gutter-md">
+            <div className="bg-white border border-light-outline-variant rounded-2xl p-6 flex flex-col gap-3">
               <p className="text-body-md text-light-on-surface-variant">{t.noExchangesHint}</p>
               <button
                 type="button"
                 onClick={() => setIsExchangeModalOpen(true)}
-                className="self-start px-gutter-lg py-gutter-sm rounded-sm bg-light-primary-container text-light-on-primary-container font-label text-label-md cursor-pointer"
+                className="self-start px-4 py-2 rounded-xl bg-light-primary-container text-light-on-primary-container font-label text-label-md cursor-pointer"
               >
                 {t.newExchangeBtn}
               </button>
@@ -480,19 +459,17 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
               return (
                 <article
                   key={ex.id}
-                  className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-4 sm:p-gutter-xl flex flex-col gap-gutter-md shadow-sm"
+                  className="bg-white border border-light-outline-variant rounded-2xl p-5 flex flex-col gap-3"
                 >
-                  <div className="flex items-center justify-between gap-gutter-md flex-wrap">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span
-                      className={`px-gutter-md py-gutter-xs rounded-full font-label text-label-md ${
-                        ex.status === 'approved'
-                          ? 'bg-success-container text-on-success-container'
-                          : 'bg-warning-container text-on-warning-container'
+                      className={`text-label-md font-semibold ${
+                        ex.status === 'approved' ? 'text-success' : 'text-warning'
                       }`}
                     >
                       {ex.status === 'approved' ? t.exchangeApprovedBadge : t.exchangePendingBadge}
                     </span>
-                    <span className="text-label-md text-light-on-surface-variant">
+                    <span className="text-label-sm text-light-on-surface-variant">
                       {localizeTimeLabel(ex.timeAgo, language)}
                     </span>
                   </div>
@@ -501,10 +478,10 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                     {language === 'my'
                       ? `${fromMember?.name ?? memberFallback} ${t.exchangeHeadlineFrom} ${
                           toMember?.name ?? memberFallback
-                        } ${t.exchangeHeadlineTo} ${ex.taskTitle} ${t.exchangeHeadlineSuffix}`
-                      : `${ex.taskTitle} ${t.exchangeHeadlineSuffix}: ${
-                          fromMember?.name ?? memberFallback
-                        } → ${toMember?.name ?? memberFallback}`}
+                        } ${t.exchangeHeadlineTo} ${ex.taskTitle}`
+                      : `${ex.taskTitle}: ${fromMember?.name ?? memberFallback} → ${
+                          toMember?.name ?? memberFallback
+                        }`}
                   </h3>
                   <p className="text-body-md text-light-on-surface-variant">{ex.message}</p>
                   <p className="text-label-md text-light-primary">
@@ -512,12 +489,12 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                   </p>
 
                   {isAdjusting && (
-                    <div className="flex flex-wrap items-center gap-gutter-sm p-gutter-md rounded-sm bg-light-surface-container-low border border-light-outline-variant">
+                    <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-light-surface-container-low border border-light-outline-variant">
                       <input
                         type="text"
                         value={exchangeTimeDraft}
                         onChange={(e) => setExchangeTimeDraft(e.target.value)}
-                        className="min-w-0 flex-1 px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-body-md"
+                        className="min-w-0 flex-1 px-3 py-1.5 rounded-xl bg-white border border-light-outline-variant text-body-md"
                       />
                       <button
                         type="button"
@@ -526,16 +503,16 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                           onAdjustExchangeTime(ex.id, exchangeTimeDraft.trim());
                           setAdjustingExchangeId(null);
                         }}
-                        className="px-gutter-md py-gutter-xs rounded-sm bg-light-secondary text-light-on-secondary font-label text-label-md cursor-pointer"
+                        className="px-3.5 py-1.5 rounded-xl bg-light-secondary text-light-on-secondary font-label text-label-md cursor-pointer"
                       >
                         {t.updateTimeBtn}
                       </button>
                     </div>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-gutter-md pt-gutter-sm">
+                  <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-light-outline-variant">
                     {ex.status === 'approved' ? (
-                      <span className="px-gutter-lg py-gutter-sm rounded-sm bg-success-container text-on-success-container font-label text-label-lg">
+                      <span className="text-label-md font-semibold text-success">
                         {t.exchangeAcceptedBtn}
                       </span>
                     ) : (
@@ -543,7 +520,7 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onApproveExchange(ex.id)}
-                          className="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-90 cursor-pointer"
+                          className="px-4 py-2 rounded-xl bg-saffron text-on-saffron font-label text-label-md font-semibold hover:bg-saffron-hover cursor-pointer"
                         >
                           {t.acceptExchangeBtn}
                         </button>
@@ -557,7 +534,7 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                               setAdjustingExchangeId(ex.id);
                             }
                           }}
-                          className="px-gutter-lg py-gutter-sm rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-lg hover:bg-light-surface-container cursor-pointer"
+                          className="px-4 py-2 rounded-xl bg-white border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container-low cursor-pointer"
                         >
                           {t.adjustTimeBtn}
                         </button>
@@ -570,11 +547,11 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
           )}
         </div>
 
-        {/* Right: Fair Workload Comparison (No ranking/competition) */}
-        <div className="lg:col-span-5 flex flex-col gap-gutter-xl">
-          <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-xl flex flex-col gap-gutter-lg shadow-sm">
-            <div className="flex flex-col gap-gutter-xs">
-              <h2 className="font-headline text-headline-sm text-light-on-surface">
+        {/* Right: Fair Workload Comparison */}
+        <div className="lg:col-span-5 flex flex-col gap-5">
+          <div className="bg-white border border-light-outline-variant rounded-2xl p-5 sm:p-6 flex flex-col gap-5">
+            <div className="flex flex-col gap-1">
+              <h2 className="font-display text-headline-sm text-light-on-surface">
                 {t.workloadTitle}
               </h2>
               <p className="text-body-md text-light-on-surface-variant">{t.workloadDesc}</p>
@@ -583,21 +560,21 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
             {members.length === 0 ? (
               <p className="text-body-md text-light-on-surface-variant">{t.workloadEmpty}</p>
             ) : (
-              <div className="flex flex-col gap-gutter-lg">
+              <div className="flex flex-col gap-4">
                 {members.map((member, idx) => {
                   const pct = Math.min(100, Math.round((member.weeklyHours / maxHours) * 100));
                   const barColor = BAR_PALETTE[idx % BAR_PALETTE.length];
                   return (
-                    <div key={member.id} className="flex flex-col gap-gutter-xs">
+                    <div key={member.id} className="flex flex-col gap-1.5">
                       <div className="flex items-center justify-between">
-                        <span className="font-label text-label-lg text-light-on-surface">
+                        <span className="font-label text-label-md font-semibold text-light-on-surface">
                           {member.name}
                         </span>
                         <span className="text-label-md text-light-on-surface-variant tabular-nums">
                           {formatDigits(member.weeklyHours.toFixed(1), language)} {t.hoursPerWeek}
                         </span>
                       </div>
-                      <div className="w-full h-3 rounded-full bg-light-surface-container overflow-hidden">
+                      <div className="w-full h-2.5 rounded-full bg-light-surface-container overflow-hidden">
                         <div
                           className={`h-full ${barColor} rounded-full transition-all duration-300`}
                           style={{ width: `${pct}%` }}
@@ -610,20 +587,15 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
             )}
 
             {currentUser && (
-              <div className="p-gutter-md rounded-sm bg-light-secondary-container text-light-on-secondary-container flex flex-col gap-gutter-sm">
-                <div className="flex items-start gap-gutter-sm">
-                  <span className="material-symbols-outlined text-title-md shrink-0" aria-hidden="true">
-                    favorite
-                  </span>
-                  <span className="text-body-md">{t.restDayDesc}</span>
-                </div>
+              <div className="p-4 rounded-xl bg-light-secondary-container/70 text-light-on-secondary-container flex flex-col gap-3">
+                <p className="text-body-md">{t.restDayDesc}</p>
                 <button
                   type="button"
                   onClick={() => onToggleRestDay(currentUser.id)}
-                  className={`self-start px-gutter-md py-gutter-xs rounded-sm font-label text-label-md cursor-pointer ${
+                  className={`self-start px-3.5 py-2 rounded-xl font-label text-label-md font-semibold cursor-pointer ${
                     currentUser.isRestDay
                       ? 'bg-light-primary text-light-on-primary'
-                      : 'bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface'
+                      : 'bg-white border border-light-outline-variant text-light-on-surface'
                   }`}
                 >
                   {currentUser.isRestDay ? t.restDayActive : t.restDayToggle}
@@ -640,16 +612,16 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-suggestion-title"
-          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-gutter-lg"
+          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
         >
           <form
             onSubmit={handleSuggestionSubmit}
-            className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-lg w-full p-4 sm:p-gutter-xl flex flex-col gap-gutter-md shadow-lg max-h-[90dvh] overflow-y-auto"
+            className="bg-white border border-light-outline-variant rounded-2xl max-w-lg w-full p-5 sm:p-6 flex flex-col gap-4 shadow-lg max-h-[90dvh] overflow-y-auto"
           >
-            <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
+            <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
               <h2
                 id="add-suggestion-title"
-                className="font-headline text-headline-sm text-light-on-surface"
+                className="font-display text-headline-sm text-light-on-surface"
               >
                 {t.addSugModalTitle}
               </h2>
@@ -657,14 +629,14 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                 type="button"
                 onClick={() => setIsSuggestionModalOpen(false)}
                 aria-label="Close"
-                className="p-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer"
+                className="p-1.5 rounded-xl text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer"
               >
                 <span className="material-symbols-outlined text-title-lg">close</span>
               </button>
             </div>
 
             {members.length === 0 ? (
-              <div className="flex flex-col gap-gutter-md py-gutter-sm">
+              <div className="flex flex-col gap-3 py-2">
                 <p className="text-body-md text-light-on-surface-variant">{t.needMemberModalText}</p>
                 <button
                   type="button"
@@ -672,31 +644,31 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                     setIsSuggestionModalOpen(false);
                     onOpenProfile();
                   }}
-                  className="self-start px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
+                  className="self-start px-4 py-2 rounded-xl bg-saffron text-on-saffron font-label text-label-md font-semibold cursor-pointer"
                 >
                   {t.addMemberBtn}
                 </button>
               </div>
             ) : (
               <>
-                <label className="flex flex-col gap-gutter-xs">
+                <label className="flex flex-col gap-1">
                   <span className="font-label text-label-md">{t.taskNameLabel}</span>
                   <input
                     type="text"
                     value={sugTitle}
                     onChange={(e) => setSugTitle(e.target.value)}
                     placeholder={t.taskNamePlaceholder}
-                    className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                    className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
                   />
                 </label>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
-                  <label className="flex flex-col gap-gutter-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="flex flex-col gap-1">
                     <span className="font-label text-label-md">{t.categoryLabel}</span>
                     <select
                       value={sugCategory}
                       onChange={(e) => setSugCategory(e.target.value as TaskCategory)}
-                      className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                      className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
                     >
                       {(Object.keys(TASK_CATEGORY_LABELS) as TaskCategory[]).map((cat) => (
                         <option key={cat} value={cat}>
@@ -705,12 +677,12 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                       ))}
                     </select>
                   </label>
-                  <label className="flex flex-col gap-gutter-xs">
+                  <label className="flex flex-col gap-1">
                     <span className="font-label text-label-md">{t.assigneeLabel}</span>
                     <select
                       value={sugMemberId}
                       onChange={(e) => setSugMemberId(e.target.value)}
-                      className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                      className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
                     >
                       {members.map((m) => (
                         <option key={m.id} value={m.id}>
@@ -721,17 +693,17 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                   </label>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
-                  <label className="flex flex-col gap-gutter-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="flex flex-col gap-1">
                     <span className="font-label text-label-md">{t.timeLabel}</span>
                     <input
                       type="text"
                       value={sugTime}
                       onChange={(e) => setSugTime(e.target.value)}
-                      className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                      className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
                     />
                   </label>
-                  <label className="flex flex-col gap-gutter-xs">
+                  <label className="flex flex-col gap-1">
                     <span className="font-label text-label-md">{t.durationMinutesLabel}</span>
                     <input
                       type="number"
@@ -739,35 +711,35 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                       max={180}
                       value={sugDuration}
                       onChange={(e) => setSugDuration(Number(e.target.value))}
-                      className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md tabular-nums"
+                      className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md tabular-nums"
                     />
                   </label>
                 </div>
 
-                <label className="flex flex-col gap-gutter-xs">
+                <label className="flex flex-col gap-1">
                   <span className="font-label text-label-md">{t.reasonLabel}</span>
                   <textarea
                     rows={3}
                     value={sugReason}
                     onChange={(e) => setSugReason(e.target.value)}
                     placeholder={t.reasonPlaceholder}
-                    className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                    className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
                   />
                 </label>
 
                 {sugError && <p className="text-label-md text-error">{sugError}</p>}
 
-                <div className="flex justify-end gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+                <div className="flex justify-end gap-3 pt-3 border-t border-light-outline-variant">
                   <button
                     type="button"
                     onClick={() => setIsSuggestionModalOpen(false)}
-                    className="px-gutter-lg py-gutter-sm rounded-sm border border-light-outline-variant font-label text-label-md cursor-pointer"
+                    className="px-4 py-2 rounded-xl border border-light-outline-variant font-label text-label-md cursor-pointer"
                   >
                     {t.cancelBtn}
                   </button>
                   <button
                     type="submit"
-                    className="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
+                    className="px-5 py-2 rounded-xl bg-saffron text-on-saffron font-label text-label-md font-semibold cursor-pointer"
                   >
                     {t.saveSugBtn}
                   </button>
@@ -784,16 +756,16 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-exchange-title"
-          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-gutter-lg"
+          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
         >
           <form
             onSubmit={handleExchangeSubmit}
-            className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-lg w-full p-4 sm:p-gutter-xl flex flex-col gap-gutter-md shadow-lg max-h-[90dvh] overflow-y-auto"
+            className="bg-white border border-light-outline-variant rounded-2xl max-w-lg w-full p-5 sm:p-6 flex flex-col gap-4 shadow-lg max-h-[90dvh] overflow-y-auto"
           >
-            <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
+            <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
               <h2
                 id="add-exchange-title"
-                className="font-headline text-headline-sm text-light-on-surface"
+                className="font-display text-headline-sm text-light-on-surface"
               >
                 {t.addExchangeModalTitle}
               </h2>
@@ -801,18 +773,18 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                 type="button"
                 onClick={() => setIsExchangeModalOpen(false)}
                 aria-label="Close"
-                className="p-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer"
+                className="p-1.5 rounded-xl text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer"
               >
                 <span className="material-symbols-outlined text-title-lg">close</span>
               </button>
             </div>
 
             {!currentUser || members.length < 2 ? (
-              <div className="flex flex-col gap-gutter-md py-gutter-sm">
+              <div className="flex flex-col gap-3 py-2">
                 <p className="text-body-md text-light-on-surface-variant">
                   {language === 'my'
-                    ? 'တာဝန်လဲလှယ်မှု တောင်းဆိုရန် မိသားစုဝင် အနည်းဆုံး ၂ ဦး ထည့်သွင်းပေးပါ။'
-                    : 'Please add at least 2 family members to request a task swap.'}
+                    ? 'တာဝန်လဲလှယ်ရန် မိသားစုဝင် အနည်းဆုံး ၂ ဦး ထည့်ပါ။'
+                    : 'Please add at least 2 family members to request a swap.'}
                 </p>
                 <button
                   type="button"
@@ -820,31 +792,31 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                     setIsExchangeModalOpen(false);
                     onOpenProfile();
                   }}
-                  className="self-start px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
+                  className="self-start px-4 py-2 rounded-xl bg-saffron text-on-saffron font-label text-label-md font-semibold cursor-pointer"
                 >
                   {t.addMemberBtn}
                 </button>
               </div>
             ) : (
               <>
-                <label className="flex flex-col gap-gutter-xs">
+                <label className="flex flex-col gap-1">
                   <span className="font-label text-label-md">{t.exchangeTaskLabel}</span>
                   <input
                     type="text"
                     value={exTaskTitle}
                     onChange={(e) => setExTaskTitle(e.target.value)}
                     placeholder={t.taskNamePlaceholder}
-                    className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                    className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
                   />
                 </label>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
-                  <label className="flex flex-col gap-gutter-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="flex flex-col gap-1">
                     <span className="font-label text-label-md">{t.exchangeToLabel}</span>
                     <select
                       value={exToMemberId}
                       onChange={(e) => setExToMemberId(e.target.value)}
-                      className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                      className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
                     >
                       {otherMembers.map((m) => (
                         <option key={m.id} value={m.id}>
@@ -853,41 +825,41 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                       ))}
                     </select>
                   </label>
-                  <label className="flex flex-col gap-gutter-xs">
+                  <label className="flex flex-col gap-1">
                     <span className="font-label text-label-md">{t.timeLabel}</span>
                     <input
                       type="text"
                       value={exProposedTime}
                       onChange={(e) => setExProposedTime(e.target.value)}
-                      className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                      className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
                     />
                   </label>
                 </div>
 
-                <label className="flex flex-col gap-gutter-xs">
+                <label className="flex flex-col gap-1">
                   <span className="font-label text-label-md">{t.exchangeMsgLabel}</span>
                   <textarea
                     rows={3}
                     value={exMessage}
                     onChange={(e) => setExMessage(e.target.value)}
                     placeholder={t.exchangeMsgPlaceholder}
-                    className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+                    className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
                   />
                 </label>
 
                 {exError && <p className="text-label-md text-error">{exError}</p>}
 
-                <div className="flex justify-end gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+                <div className="flex justify-end gap-3 pt-3 border-t border-light-outline-variant">
                   <button
                     type="button"
                     onClick={() => setIsExchangeModalOpen(false)}
-                    className="px-gutter-lg py-gutter-sm rounded-sm border border-light-outline-variant font-label text-label-md cursor-pointer"
+                    className="px-4 py-2 rounded-xl border border-light-outline-variant font-label text-label-md cursor-pointer"
                   >
                     {t.cancelBtn}
                   </button>
                   <button
                     type="submit"
-                    className="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
+                    className="px-5 py-2 rounded-xl bg-saffron text-on-saffron font-label text-label-md font-semibold cursor-pointer"
                   >
                     {t.sendRequestBtn}
                   </button>

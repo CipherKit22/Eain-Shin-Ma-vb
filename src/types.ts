@@ -5,7 +5,8 @@ export type AppView =
   | 'smart'
   | 'recipes'
   | 'finance'
-  | 'resources';
+  | 'resources'
+  | 'profile';
 
 export type ForumCategoryId =
   | 'all'
@@ -22,6 +23,7 @@ export type ForumSortTab = 'popular' | 'latest' | 'unanswered';
 export interface AuthUser {
   id: string;
   email: string;
+  phone?: string;
   name: string;
   roleLabel: string;
   avatarKey: AvatarKey;

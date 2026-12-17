@@ -73,6 +73,8 @@ function isValidId(id: unknown): id is string {
   return typeof id === 'string' && id.trim().length > 0 && id.length <= 100;
 }
 
+const PHONE_EMAIL_DOMAIN = 'phone.eainshinma.app';
+
 function isValidEmail(email: unknown): email is string {
   return (
     typeof email === 'string' &&
@@ -80,6 +82,48 @@ function isValidEmail(email: unknown): email is string {
     email.trim().length <= 160 &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
   );
+}
+
+type ParsedAuthIdentifier =
+  | { kind: 'email'; authEmail: string; displayEmail: string; phone: '' }
+  | { kind: 'phone'; authEmail: string; displayEmail: ''; phone: string };
+
+function normalizePhoneNumber(raw: string): string | null {
+  const cleaned = raw.trim().replace(/[\s\-().]/g, '');
+  if (!/^\+?\d+$/.test(cleaned)) return null;
+
+  let digits = cleaned.startsWith('+') ? cleaned.slice(1) : cleaned;
+  // Normalize local Myanmar numbers (e.g. 09xxxxxxxxx -> 959xxxxxxxxx)
+  if (digits.startsWith('09') && digits.length >= 9 && digits.length <= 12) {
+    digits = `95${digits.slice(1)}`;
+  } else if (digits.startsWith('0') && digits.length >= 8 && digits.length <= 11) {
+    digits = `95${digits.slice(1)}`;
+  }
+
+  if (digits.length < 8 || digits.length > 15) return null;
+  return `+${digits}`;
+}
+
+function parseAuthIdentifier(raw: unknown): ParsedAuthIdentifier | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (trimmed.includes('@')) {
+    if (!isValidEmail(trimmed)) return null;
+    const lower = trimmed.toLowerCase();
+    return { kind: 'email', authEmail: lower, displayEmail: lower, phone: '' };
+  }
+
+  const normalizedPhone = normalizePhoneNumber(trimmed);
+  if (!normalizedPhone) return null;
+  const digitsOnly = normalizedPhone.slice(1);
+  return {
+    kind: 'phone',
+    authEmail: `ph_${digitsOnly}@${PHONE_EMAIL_DOMAIN}`,
+    displayEmail: '',
+    phone: normalizedPhone,
+  };
 }
 
 function parseCookies(cookieHeader: string | undefined): Record<string, string> {
@@ -163,10 +207,21 @@ function hasValidCsrf(req: Request): boolean {
 
 function toAuthUserDto(sbUser: User) {
   const meta = (sbUser.user_metadata ?? {}) as Record<string, unknown>;
+  const rawPhone =
+    typeof meta.phone === 'string' && meta.phone.trim()
+      ? meta.phone.trim()
+      : sbUser.phone?.trim() ?? '';
+  const rawEmail = sbUser.email ?? '';
+  const isSyntheticPhoneEmail = rawEmail.endsWith(`@${PHONE_EMAIL_DOMAIN}`);
+  const displayEmail = isSyntheticPhoneEmail ? '' : rawEmail;
+
   const rawName = typeof meta.name === 'string' && meta.name.trim() ? meta.name.trim() : null;
-  const fallbackName = sbUser.email ? sbUser.email.split('@')[0] : 'Member';
+  const fallbackName = displayEmail
+    ? displayEmail.split('@')[0]
+    : rawPhone || 'Member';
   const name = (rawName || fallbackName).slice(0, 100);
-  const rawRole = typeof meta.roleLabel === 'string' && meta.roleLabel.trim() ? meta.roleLabel.trim() : 'Member';
+  const rawRole =
+    typeof meta.roleLabel === 'string' && meta.roleLabel.trim() ? meta.roleLabel.trim() : 'Member';
   const avatarKey =
     typeof meta.avatarKey === 'string' && ALLOWED_AVATAR_KEYS.has(meta.avatarKey)
       ? meta.avatarKey
@@ -179,7 +234,8 @@ function toAuthUserDto(sbUser: User) {
 
   return {
     id: sbUser.id,
-    email: sbUser.email ?? '',
+    email: displayEmail,
+    phone: rawPhone || undefined,
     name,
     roleLabel: rawRole.slice(0, 60),
     avatarKey,
@@ -252,12 +308,14 @@ export function createApiApp(): Express {
     }
   });
 
-  // Authentication Routes (Supabase Auth)
+  // Authentication Routes (Supabase Auth — Email or Phone)
   app.post('/api/auth/signup', async (req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
-    const { email, password, name, roleLabel, avatarKey } = req.body ?? {};
+    const { identifier, email, phone, password, name, roleLabel, avatarKey } = req.body ?? {};
+    const parsed = parseAuthIdentifier(identifier ?? email ?? phone);
+
     if (
-      !isValidEmail(email) ||
+      !parsed ||
       typeof password !== 'string' ||
       password.length < 6 ||
       password.length > 128 ||
@@ -266,11 +324,11 @@ export function createApiApp(): Express {
       name.trim().length > 100
     ) {
       return res.status(400).json({
-        error: 'Please provide a valid name, email address, and password (at least 6 characters).',
+        error:
+          'Please provide a valid name, phone number or email address, and password (at least 6 characters).',
       });
     }
 
-    const cleanEmail = email.trim().toLowerCase();
     const cleanName = name.trim();
     const cleanRole =
       typeof roleLabel === 'string' && roleLabel.trim() ? roleLabel.trim().slice(0, 60) : 'Mother';
@@ -284,32 +342,44 @@ export function createApiApp(): Express {
         roleLabel: cleanRole,
         avatarKey: cleanAvatar,
         handle: cleanHandle,
+        phone: parsed.phone,
+        contactType: parsed.kind,
       };
 
       const hasServiceRole = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim());
       if (hasServiceRole) {
         const { data: created, error: createErr } = await supabase.auth.admin.createUser({
-          email: cleanEmail,
+          email: parsed.authEmail,
           password,
           email_confirm: true,
           user_metadata: metadata,
         });
         if (createErr) {
+          const msg = createErr.message?.toLowerCase().includes('already')
+            ? parsed.kind === 'phone'
+              ? 'An account with this phone number already exists.'
+              : 'An account with this email already exists.'
+            : createErr.message || 'Sign up failed.';
           const status = createErr.message?.toLowerCase().includes('already') ? 409 : 400;
-          return res.status(status).json({ error: createErr.message || 'Sign up failed.' });
+          return res.status(status).json({ error: msg });
         }
         if (!created.user) {
           return res.status(400).json({ error: 'Could not create user account.' });
         }
       } else {
         const { data: signUpData, error: signUpErr } = await supabase.auth.signUp({
-          email: cleanEmail,
+          email: parsed.authEmail,
           password,
           options: { data: metadata },
         });
         if (signUpErr) {
+          const msg = signUpErr.message?.toLowerCase().includes('already')
+            ? parsed.kind === 'phone'
+              ? 'An account with this phone number already exists.'
+              : 'An account with this email already exists.'
+            : signUpErr.message || 'Sign up failed.';
           const status = signUpErr.message?.toLowerCase().includes('already') ? 409 : 400;
-          return res.status(status).json({ error: signUpErr.message || 'Sign up failed.' });
+          return res.status(status).json({ error: msg });
         }
         if (signUpData.session?.access_token && signUpData.user) {
           const userDto = toAuthUserDto(signUpData.user);
@@ -323,14 +393,14 @@ export function createApiApp(): Express {
       }
 
       const { data: loginData, error: loginErr } = await supabase.auth.signInWithPassword({
-        email: cleanEmail,
+        email: parsed.authEmail,
         password,
       });
       if (loginErr || !loginData.session || !loginData.user) {
         return res.status(400).json({
           error:
             loginErr?.message ||
-            'Account created. Please check your email to confirm before logging in.',
+            'Account created. Please verify your email or log in.',
         });
       }
 
@@ -349,18 +419,23 @@ export function createApiApp(): Express {
 
   app.post('/api/auth/login', async (req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
-    const { email, password } = req.body ?? {};
-    if (!isValidEmail(email) || typeof password !== 'string' || !password) {
-      return res.status(400).json({ error: 'Please enter a valid email and password.' });
+    const { identifier, email, phone, password } = req.body ?? {};
+    const parsed = parseAuthIdentifier(identifier ?? email ?? phone);
+    if (!parsed || typeof password !== 'string' || !password) {
+      return res
+        .status(400)
+        .json({ error: 'Please enter a valid email or phone number and password.' });
     }
 
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
+        email: parsed.authEmail,
         password,
       });
       if (error || !data.session || !data.user) {
-        return res.status(401).json({ error: error?.message || 'Invalid email or password.' });
+        return res
+          .status(401)
+          .json({ error: error?.message || 'Invalid phone/email or password.' });
       }
       const userDto = toAuthUserDto(data.user);
       await ensureFamilyMemberForAuthUser(supabase, userDto);
@@ -1253,6 +1328,7 @@ export function createApiApp(): Express {
       'recipes',
       'finance',
       'resources',
+      'profile',
     ]);
     if (
       !isValidId(id) ||

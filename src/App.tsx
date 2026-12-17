@@ -10,8 +10,8 @@ import {
   DetailModal,
   MessagesModal,
   NotificationsModal,
-  ProfileModal,
 } from './components/ModalsAndDrawers';
+import { ProfileView } from './components/ProfileView';
 import { SmartCoordinationView } from './components/SmartCoordinationView';
 import { CATEGORY_LABELS, TRANSLATIONS, type Language } from './i18n/translations';
 import { api } from './services/api';
@@ -101,7 +101,6 @@ export default function App() {
     'default' | 'photo' | 'poll' | 'anonymous'
   >('default');
 
-  const [isProfileOpen, setIsProfileOpen] = React.useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = React.useState(false);
   const [isMessagesOpen, setIsMessagesOpen] = React.useState(false);
   const [activeRecipe, setActiveRecipe] = React.useState<RecipeItem | null>(null);
@@ -140,7 +139,6 @@ export default function App() {
     setMessages([]);
     setDbStatus('idle');
     setCurrentView('landing');
-    setIsProfileOpen(false);
     setIsNotificationsOpen(false);
     setIsMessagesOpen(false);
     setIsComposerOpen(false);
@@ -419,7 +417,7 @@ export default function App() {
           ? 'မှတ်ချက်ပေးရန် မိသားစုအကောင့်တစ်ခု ရွေးချယ်ပါ။'
           : 'Select a family profile to comment.'
       );
-      setIsProfileOpen(true);
+      setCurrentView('profile');
       return;
     }
     const targetPost = posts.find((p) => p.id === postId);
@@ -973,7 +971,7 @@ export default function App() {
           ? 'ဈေးဝယ်စာရင်းထည့်ရန် မိသားစုဝင်တစ်ဦးကို အရင်ထည့်သွင်းပေးပါ။'
           : 'Add a family member first to create a shopping task.'
       );
-      setIsProfileOpen(true);
+      setCurrentView('profile');
       return;
     }
     handleCreateTask({
@@ -1040,7 +1038,6 @@ export default function App() {
           onNavigate={handleNavigate}
           onOpenCommunityCategory={handleOpenCommunityCategory}
           onOpenAuth={(mode) => handleOpenAuth(mode)}
-          onLogout={() => void handleLogout()}
           onOpenRecipe={(r) => setActiveRecipe(r)}
           onOpenArticle={(a) => setActiveArticle(a)}
           onOpenInfoModal={(topic) => setActiveInfoTopic(topic)}
@@ -1050,14 +1047,10 @@ export default function App() {
           <AppHeader
             currentView={currentView}
             onNavigate={handleNavigate}
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
             unreadNotifications={unreadNotifications}
             onOpenNotifications={() => setIsNotificationsOpen(true)}
             onOpenMessages={() => setIsMessagesOpen(true)}
-            onOpenProfile={() => setIsProfileOpen(true)}
             onOpenComposer={() => handleOpenComposer('default')}
-            onLogout={() => void handleLogout()}
             authUser={authUser}
             currentUser={currentUser}
             language={language}
@@ -1073,6 +1066,7 @@ export default function App() {
               activeCategory={activeCategory}
               onCategoryChange={setActiveCategory}
               searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
               followedAuthorIds={followedAuthorIds}
               onToggleFollow={handleToggleFollow}
               onToggleLike={handleToggleLike}
@@ -1085,7 +1079,7 @@ export default function App() {
               onOpenComposer={handleOpenComposer}
               onCloseComposer={() => setIsComposerOpen(false)}
               onCreatePost={handleCreatePost}
-              onOpenProfile={() => setIsProfileOpen(true)}
+              onOpenProfile={() => handleNavigate('profile')}
               onShowToast={showToast}
             />
           )}
@@ -1096,11 +1090,12 @@ export default function App() {
               tasks={tasks}
               members={members}
               searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
               onNavigate={handleNavigate}
               onUpdateTaskStatus={handleUpdateTaskStatus}
               onCreateTask={handleCreateTask}
               onDeleteTask={handleDeleteTask}
-              onOpenProfile={() => setIsProfileOpen(true)}
+              onOpenProfile={() => handleNavigate('profile')}
             />
           )}
 
@@ -1120,7 +1115,7 @@ export default function App() {
               onApproveExchange={handleApproveExchange}
               onAdjustExchangeTime={handleAdjustExchangeTime}
               onToggleRestDay={handleToggleRestDay}
-              onOpenProfile={() => setIsProfileOpen(true)}
+              onOpenProfile={() => handleNavigate('profile')}
             />
           )}
 
@@ -1129,6 +1124,7 @@ export default function App() {
               language={language}
               recipes={recipes}
               searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
               onCreateRecipe={handleCreateRecipe}
               onDeleteRecipe={handleDeleteRecipe}
               onToggleSaveRecipe={(id) => {
@@ -1200,9 +1196,42 @@ export default function App() {
               language={language}
               articles={articles}
               searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
               onCreateArticle={handleCreateArticle}
               onDeleteArticle={handleDeleteArticle}
               onOpenArticle={(a) => setActiveArticle(a)}
+            />
+          )}
+
+          {currentView === 'profile' && (
+            <ProfileView
+              language={language}
+              onChangeLanguage={setLanguage}
+              authUser={authUser}
+              members={members}
+              currentUser={currentUser}
+              myTasksCount={
+                currentUser
+                  ? tasks.filter(
+                      (item) => item.assigneeId === currentUser.id && item.status !== 'completed'
+                    ).length
+                  : 0
+              }
+              savedPostsCount={posts.filter((p) => p.savedByMe).length}
+              onSelectUser={(id) => {
+                setCurrentUserId(id);
+                const next = members.find((m) => m.id === id);
+                if (next) {
+                  showToast(
+                    language === 'my'
+                      ? `${next.name} အဖြစ် အကောင့်ပြောင်းလဲပြီးပါပြီ။`
+                      : `Switched profile to ${next.name}.`
+                  );
+                }
+              }}
+              onCreateMember={handleCreateMember}
+              onUpdateAvailability={handleUpdateAvailability}
+              onLogout={() => void handleLogout()}
             />
           )}
 
@@ -1210,7 +1239,6 @@ export default function App() {
             currentView={currentView}
             onNavigate={handleNavigate}
             onOpenNotifications={() => setIsNotificationsOpen(true)}
-            onOpenProfile={() => setIsProfileOpen(true)}
             unreadNotifications={unreadNotifications}
             language={language}
           />
@@ -1233,28 +1261,6 @@ export default function App() {
       {/* Authenticated Interactive Modals */}
       {authUser && (
         <>
-          <ProfileModal
-            open={isProfileOpen}
-            members={members}
-            currentUser={currentUser}
-            authUser={authUser}
-            language={language}
-            onSelectUser={(id) => {
-              setCurrentUserId(id);
-              const next = members.find((m) => m.id === id);
-              if (next) {
-                showToast(
-                  language === 'my'
-                    ? `${next.name} အဖြစ် အကောင့်ပြောင်းလဲပြီးပါပြီ။`
-                    : `Switched profile to ${next.name}.`
-                );
-              }
-            }}
-            onCreateMember={handleCreateMember}
-            onLogout={() => void handleLogout()}
-            onClose={() => setIsProfileOpen(false)}
-          />
-
           <NotificationsModal
             open={isNotificationsOpen}
             notifications={notifications}
@@ -1279,7 +1285,10 @@ export default function App() {
             currentUser={currentUser}
             messages={messages}
             language={language}
-            onOpenProfile={() => setIsProfileOpen(true)}
+            onOpenProfile={() => {
+              setIsMessagesOpen(false);
+              handleNavigate('profile');
+            }}
             onSendMessage={(text) => {
               if (!currentUser) return;
               const created: DirectMessage = {

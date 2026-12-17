@@ -6,7 +6,6 @@ interface MobileBottomNavProps {
   currentView: AppView;
   onNavigate: (view: AppView) => void;
   onOpenNotifications: () => void;
-  onOpenProfile: () => void;
   unreadNotifications: number;
   language: Language;
 }
@@ -15,7 +14,6 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   currentView,
   onNavigate,
   onOpenNotifications,
-  onOpenProfile,
   unreadNotifications,
   language,
 }) => {
@@ -27,21 +25,6 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       aria-label="Mobile bottom navigation"
       className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-light-outline-variant min-h-16 grid grid-cols-5 items-center px-1 pb-[env(safe-area-inset-bottom)] shadow-sm"
     >
-      <button
-        type="button"
-        onClick={() => onNavigate('landing')}
-        className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-colors ${
-          currentView === 'landing'
-            ? 'text-light-primary font-semibold'
-            : 'text-light-on-surface-variant'
-        }`}
-      >
-        <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-          home
-        </span>
-        <span className="text-[11px] leading-tight truncate max-w-full px-1">{t.navHome}</span>
-      </button>
-
       <button
         type="button"
         onClick={() => onNavigate('community')}
@@ -61,15 +44,28 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         type="button"
         onClick={() => onNavigate('household')}
         className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-colors ${
-          isHousehold
-            ? 'text-light-primary font-semibold'
-            : 'text-light-on-surface-variant'
+          isHousehold ? 'text-light-primary font-semibold' : 'text-light-on-surface-variant'
         }`}
       >
         <span className="material-symbols-outlined text-title-md" aria-hidden="true">
           checklist
         </span>
         <span className="text-[11px] leading-tight truncate max-w-full px-1">{t.navHousehold}</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => onNavigate('recipes')}
+        className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-colors ${
+          currentView === 'recipes'
+            ? 'text-light-primary font-semibold'
+            : 'text-light-on-surface-variant'
+        }`}
+      >
+        <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+          skillet
+        </span>
+        <span className="text-[11px] leading-tight truncate max-w-full px-1">{t.navRecipes}</span>
       </button>
 
       <button
@@ -88,8 +84,13 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
 
       <button
         type="button"
-        onClick={onOpenProfile}
-        className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-light-on-surface-variant cursor-pointer"
+        onClick={() => onNavigate('profile')}
+        aria-current={currentView === 'profile' ? 'page' : undefined}
+        className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-colors ${
+          currentView === 'profile'
+            ? 'text-light-primary font-semibold'
+            : 'text-light-on-surface-variant'
+        }`}
       >
         <span className="material-symbols-outlined text-title-md" aria-hidden="true">
           person

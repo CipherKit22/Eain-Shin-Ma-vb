@@ -208,7 +208,7 @@ create table if not exists public.notifications (
   body text not null check (char_length(trim(body)) between 1 and 1000),
   time_label text not null default 'ယခုလေးတင်',
   read boolean not null default false,
-  target_view text not null default 'community' check (target_view in ('landing', 'community', 'household', 'smart', 'recipes', 'finance', 'resources')),
+  target_view text not null default 'community' check (target_view in ('landing', 'community', 'household', 'smart', 'recipes', 'finance', 'resources', 'profile')),
   created_at timestamptz not null default now()
 );
 
