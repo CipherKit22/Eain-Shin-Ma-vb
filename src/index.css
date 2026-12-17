@@ -1,7 +1,5 @@
 @import "tailwindcss";
 
-@import "tailwindcss";
-
 @theme {
   /* Botanical Linen, Forest Emerald & Soft Sakura Rose Palette */
   --color-canvas: #F7F6EF;
@@ -199,6 +197,234 @@
 
 .shadow-card {
   box-shadow: 0 8px 24px rgba(60, 95, 80, 0.08);
+}
+
+/* ============================================================================
+   Dark Mode Theme Tokens & Botanical Dark Surface Mapping
+   ============================================================================ */
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-canvas: #101815;
+  --color-card: #18231f;
+  --color-card-border: #2a3b34;
+  --color-primary-strong: #2d7063;
+  --color-primary-hover: #388878;
+  --color-active-nav-text: #fadce2;
+  --color-composer-bg: #202d28;
+  --color-tag-bg: #462330;
+  --color-tag-text: #f9c8d5;
+  --color-avatar-bg: #4a2532;
+  --color-avatar-text: #fadce2;
+  --color-accent-rose: #e58398;
+  --color-soft-gold: #efc47a;
+  --color-leaf-online: #52a981;
+  --color-text-primary: #ecf2ed;
+  --color-text-muted: #9eb0a8;
+
+  --color-pure-white: #18231f;
+  --color-foam-green: #24332d;
+  --color-surf-spray: #2a3b34;
+  --color-seed-pearl: #202d28;
+  --color-cuban-sand: #352b20;
+  --color-dolphin: #9eb0a8;
+
+  --color-saffron: #2d7063;
+  --color-saffron-hover: #388878;
+  --color-on-saffron: #ffffff;
+
+  --color-warm-beige: #101815;
+  --color-soft-brown: #ecf2ed;
+  --color-light-sage: #1a2d24;
+  --color-cream: #18231f;
+  --color-light-gray: #202d28;
+  --color-border: #2a3b34;
+  --color-muted-text: #9eb0a8;
+
+  --color-success: #52a981;
+  --color-success-container: #1b3429;
+  --color-on-success-container: #b7ebd0;
+
+  --color-warning: #e5b257;
+  --color-warning-container: #382c16;
+  --color-on-warning-container: #f8da9b;
+
+  --color-error: #ee7a90;
+  --color-error-container: #421d27;
+  --color-on-error-container: #ffd2dc;
+
+  --color-information: #5cb8a5;
+  --color-info-container: #1a332d;
+  --color-on-info-container: #cbece4;
+
+  --color-status-green: #52a981;
+  --color-status-green-bg: #1b3429;
+  --color-status-green-text: #b7ebd0;
+  --color-status-yellow: #efc47a;
+  --color-status-yellow-bg: #382c16;
+  --color-status-yellow-text: #f8da9b;
+  --color-status-red: #e58398;
+  --color-status-red-bg: #462330;
+  --color-status-red-text: #f9c8d5;
+
+  --color-light-primary: #4ca391;
+  --color-light-on-primary: #ffffff;
+  --color-light-primary-container: #462330;
+  --color-light-on-primary-container: #fadce2;
+
+  --color-light-secondary: #52a981;
+  --color-light-on-secondary: #ffffff;
+  --color-light-secondary-container: #352b20;
+  --color-on-secondary-container: #f2dfd0;
+
+  --color-light-surface: #101815;
+  --color-light-on-surface: #ecf2ed;
+  --color-light-surface-container-lowest: #18231f;
+  --color-light-surface-container-low: #202d28;
+  --color-light-surface-container: #26352f;
+  --color-light-surface-container-high: #2e4039;
+  --color-light-on-surface-variant: #9eb0a8;
+  --color-light-outline: #3c5148;
+  --color-light-outline-variant: #2a3b34;
+}
+
+[data-theme='dark'] .shadow-card {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+[data-theme='dark'] .bg-active-nav-pill {
+  background: linear-gradient(135deg, #4b2431, #612e3f);
+  color: #fadce2;
+}
+
+[data-theme='dark'] .bg-active-topic-row {
+  background: linear-gradient(90deg, #45232e, #3b3022);
+  color: #fadce2;
+}
+
+[data-theme='dark'] .tag-pill {
+  background-color: #462330;
+  color: #f9c8d5;
+}
+
+[data-theme='dark'] .bg-white {
+  background-color: #18231f;
+}
+
+[data-theme='dark'] .bg-white\/95 {
+  background-color: rgba(24, 35, 31, 0.95);
+}
+
+[data-theme='dark'] .bg-white\/90 {
+  background-color: rgba(24, 35, 31, 0.9);
+}
+
+[data-theme='dark'] .bg-white\/85 {
+  background-color: rgba(24, 35, 31, 0.85);
+}
+
+[data-theme='dark'] .bg-white\/80 {
+  background-color: rgba(24, 35, 31, 0.82);
+}
+
+[data-theme='dark'] .hover\:bg-white:hover,
+[data-theme='dark'] .focus\:bg-white:focus {
+  background-color: #202d28;
+}
+
+[data-theme='dark'] .bg-\[\#F7F6EF\],
+[data-theme='dark'] .bg-\[\#F7F6EF\]\/70,
+[data-theme='dark'] .bg-\[\#F7F6EF\]\/60 {
+  background-color: #141e1a;
+}
+
+[data-theme='dark'] .bg-\[\#F2F5EC\],
+[data-theme='dark'] .bg-\[\#F2F5EC\]\/60 {
+  background-color: #202d28;
+}
+
+[data-theme='dark'] .bg-\[\#EAEFE2\],
+[data-theme='dark'] .hover\:bg-\[\#EAEFE2\]:hover {
+  background-color: #283831;
+}
+
+[data-theme='dark'] .bg-\[\#F9DDE4\],
+[data-theme='dark'] .bg-\[\#F9DDE4\]\/70,
+[data-theme='dark'] .bg-\[\#F4D8DF\] {
+  background-color: #462330;
+}
+
+[data-theme='dark'] .bg-\[\#E6F3EC\],
+[data-theme='dark'] .bg-\[\#E6F3EC\]\/55 {
+  background-color: #1b3429;
+}
+
+[data-theme='dark'] .bg-\[\#FCF0D8\] {
+  background-color: #382c16;
+}
+
+[data-theme='dark'] .bg-\[\#F5E5D3\] {
+  background-color: #352b20;
+}
+
+[data-theme='dark'] .border-\[\#E4E8DA\] {
+  border-color: #2a3b34;
+}
+
+[data-theme='dark'] .text-\[\#1E2A26\] {
+  color: #ecf2ed;
+}
+
+[data-theme='dark'] .hover\:text-\[\#1E2A26\]:hover {
+  color: #ffffff;
+}
+
+[data-theme='dark'] .text-\[\#62706A\] {
+  color: #9eb0a8;
+}
+
+[data-theme='dark'] .text-\[\#6A2B3E\],
+[data-theme='dark'] .text-\[\#6E2B3F\],
+[data-theme='dark'] .text-\[\#7A3045\] {
+  color: #f9c8d5;
+}
+
+[data-theme='dark'] .text-\[\#1B463E\] {
+  color: #a9e2c4;
+}
+
+[data-theme='dark'] .text-\[\#6E4A10\] {
+  color: #f5d28c;
+}
+
+[data-theme='dark'] .text-\[\#265C52\] {
+  color: #6cc2b0;
+}
+
+[data-theme='dark'] .hover\:bg-\[\#F3EEFC\]:hover {
+  background-color: #2a2442;
+}
+[data-theme='dark'] .hover\:bg-\[\#EAF3FF\]:hover {
+  background-color: #1d2c42;
+}
+[data-theme='dark'] .hover\:bg-\[\#EEF2FF\]:hover {
+  background-color: #222844;
+}
+[data-theme='dark'] .hover\:bg-\[\#EAF6FD\]:hover {
+  background-color: #1a303d;
+}
+[data-theme='dark'] .hover\:bg-\[\#E8F8EE\]:hover {
+  background-color: #1a3527;
+}
+[data-theme='dark'] .hover\:bg-\[\#F2F5EC\]:hover {
+  background-color: #26352f;
+}
+
+[data-theme='dark'] .from-\[\#FAD7DF\]\/55,
+[data-theme='dark'] .from-\[\#FAD7DF\]\/45 {
+  --tw-gradient-from: rgba(70, 35, 48, 0.92);
+  --tw-gradient-to: rgba(53, 43, 32, 0.92);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
 }
 
 .bg-active-nav-pill {

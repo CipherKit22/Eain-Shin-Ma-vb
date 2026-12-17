@@ -5,10 +5,13 @@ import { api } from '../services/api';
 import type { AuthUser, AvatarKey } from '../types';
 import { Avatar } from './Avatar';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { ThemeToggle, type AppTheme } from './ThemeToggle';
 
 interface AuthScreenProps {
   language: Language;
   onChangeLanguage: (lang: Language) => void;
+  theme: AppTheme;
+  onChangeTheme: (theme: AppTheme) => void;
   initialMode?: 'login' | 'signup';
   onBackToLanding?: () => void;
   noticeMessage?: string | null;
@@ -38,6 +41,8 @@ function isValidLoginInput(raw: string): boolean {
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   language,
   onChangeLanguage,
+  theme,
+  onChangeTheme,
   initialMode = 'login',
   onBackToLanding,
   noticeMessage,
@@ -175,6 +180,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 <span>{language === 'my' ? 'ပင်မစာမျက်နှာ' : 'Home'}</span>
               </button>
             )}
+            <ThemeToggle theme={theme} onChangeTheme={onChangeTheme} language={language} compact />
             <LanguageSwitcher language={language} onChangeLanguage={onChangeLanguage} />
           </div>
         </div>

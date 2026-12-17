@@ -10,6 +10,7 @@ import { LandingView } from './components/LandingView';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { DetailModal } from './components/ModalsAndDrawers';
 import { ProfileView } from './components/ProfileView';
+import type { AppTheme } from './components/ThemeToggle';
 import { CATEGORY_LABELS, TRANSLATIONS, type Language } from './i18n/translations';
 import { APP_LOGO } from './data/images';
 import { api } from './services/api';
@@ -82,7 +83,12 @@ type DbStatus = 'idle' | 'loading' | 'ready' | 'not-configured' | 'schema-error'
 
 export default function App() {
   const [language, setLanguage] = useUiPreference<Language>('esm_lang', 'my');
+  const [theme, setTheme] = useUiPreference<AppTheme>('esm_theme', 'light');
   const [currentView, setCurrentView] = useUiPreference<AppView>('esm_view', 'community');
+
+  React.useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
 
   const t = TRANSLATIONS[language];
 
@@ -1218,6 +1224,8 @@ export default function App() {
           <LandingView
             language={language}
             onChangeLanguage={setLanguage}
+            theme={theme}
+            onChangeTheme={setTheme}
             onOpenAuth={(mode) => {
               setAuthInitialMode(mode);
               setUnauthScreen('auth');
@@ -1228,6 +1236,8 @@ export default function App() {
           <AuthScreen
             language={language}
             onChangeLanguage={setLanguage}
+            theme={theme}
+            onChangeTheme={setTheme}
             initialMode={authInitialMode}
             onBackToLanding={() => {
               setUnauthScreen('landing');
@@ -1247,6 +1257,8 @@ export default function App() {
             currentUser={currentUser}
             language={language}
             onChangeLanguage={setLanguage}
+            theme={theme}
+            onChangeTheme={setTheme}
           />
 
           {currentView === 'community' && canAccessFullApp && (
@@ -1416,6 +1428,8 @@ export default function App() {
             <ProfileView
               language={language}
               onChangeLanguage={setLanguage}
+              theme={theme}
+              onChangeTheme={setTheme}
               authUser={authUser}
               members={members}
               currentUser={currentUser}

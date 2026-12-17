@@ -10,10 +10,13 @@ import { api } from '../services/api';
 import type { ForumCategoryId, PublicSummary } from '../types';
 import { ResilientImage } from './Avatar';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { ThemeToggle, type AppTheme } from './ThemeToggle';
 
 interface LandingViewProps {
   language: Language;
   onChangeLanguage: (lang: Language) => void;
+  theme: AppTheme;
+  onChangeTheme: (theme: AppTheme) => void;
   onOpenAuth: (mode: 'login' | 'signup') => void;
 }
 
@@ -34,6 +37,8 @@ const TOPIC_META: {
 export const LandingView: React.FC<LandingViewProps> = ({
   language,
   onChangeLanguage,
+  theme,
+  onChangeTheme,
   onOpenAuth,
 }) => {
   const t = TRANSLATIONS[language];
@@ -158,6 +163,8 @@ export const LandingView: React.FC<LandingViewProps> = ({
             <div className="hidden sm:block">
               <LanguageSwitcher language={language} onChangeLanguage={onChangeLanguage} />
             </div>
+
+            <ThemeToggle theme={theme} onChangeTheme={onChangeTheme} language={language} compact />
 
             <button
               type="button"

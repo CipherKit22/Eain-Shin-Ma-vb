@@ -4,6 +4,7 @@ import { TRANSLATIONS, formatDigits, type Language } from '../i18n/translations'
 import type { AppView, AuthUser, FamilyMember } from '../types';
 import { Avatar } from './Avatar';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { ThemeToggle, type AppTheme } from './ThemeToggle';
 
 interface AppHeaderProps {
   currentView: AppView;
@@ -14,6 +15,8 @@ interface AppHeaderProps {
   currentUser: FamilyMember | null;
   language: Language;
   onChangeLanguage: (lang: Language) => void;
+  theme: AppTheme;
+  onChangeTheme: (theme: AppTheme) => void;
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
@@ -25,6 +28,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   currentUser,
   language,
   onChangeLanguage,
+  theme,
+  onChangeTheme,
 }) => {
   const t = TRANSLATIONS[language];
   const isHouseholdActive = currentView === 'household';
@@ -95,6 +100,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           <div className="hidden sm:block">
             <LanguageSwitcher language={language} onChangeLanguage={onChangeLanguage} />
           </div>
+
+          <ThemeToggle theme={theme} onChangeTheme={onChangeTheme} language={language} compact />
 
           <button
             type="button"

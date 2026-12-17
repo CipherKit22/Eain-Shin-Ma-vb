@@ -14,10 +14,13 @@ import type {
 } from '../types';
 import { Avatar } from './Avatar';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { ThemeToggle, type AppTheme } from './ThemeToggle';
 
 interface ProfileViewProps {
   language: Language;
   onChangeLanguage: (lang: Language) => void;
+  theme: AppTheme;
+  onChangeTheme: (theme: AppTheme) => void;
   authUser: AuthUser | null;
   members: FamilyMember[];
   currentUser: FamilyMember | null;
@@ -80,6 +83,8 @@ function createEmptySlot(idx: number): TimeSlot {
 export const ProfileView: React.FC<ProfileViewProps> = ({
   language,
   onChangeLanguage,
+  theme,
+  onChangeTheme,
   authUser,
   members,
   currentUser,
@@ -300,6 +305,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
 
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2.5">
+              <span className="text-label-md text-light-on-surface-variant">
+                {language === 'my' ? 'အပြင်အဆင်:' : 'Theme:'}
+              </span>
+              <ThemeToggle theme={theme} onChangeTheme={onChangeTheme} language={language} />
+            </div>
             <div className="flex items-center gap-2.5">
               <span className="text-label-md text-light-on-surface-variant">
                 {t.profileLanguageLabel}

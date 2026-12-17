@@ -819,14 +819,9 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                     key={cat}
                     className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white border border-light-outline-variant rounded-xl px-3 py-2.5"
                   >
-                    <div className="flex items-center justify-between sm:justify-start gap-2 min-w-0">
-                      <span className="font-label text-label-md text-light-on-surface truncate">
-                        {FINANCE_CATEGORY_LABELS[cat][language]}
-                      </span>
-                      <span className="text-[11px] text-light-on-surface-variant tabular-nums">
-                        {formatMmk(categorySpendMap[cat], language)}
-                      </span>
-                    </div>
+                    <span className="font-label text-label-md text-light-on-surface truncate">
+                      {FINANCE_CATEGORY_LABELS[cat][language]}
+                    </span>
                     <div className="flex flex-wrap items-center gap-1 shrink-0">
                       {(
                         [
