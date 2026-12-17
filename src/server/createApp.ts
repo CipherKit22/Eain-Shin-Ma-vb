@@ -2291,6 +2291,93 @@ export function createApiApp(): Express {
     }
   });
 
+  app.patch('/api/posts/:id', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const authUser = res.locals.authUser as AuthUser;
+    const db = getDbForRequest(res);
+    const { id } = req.params;
+    const { category, title, body, image, tags, isAnonymous } = req.body ?? {};
+    if (
+      !isValidId(id) ||
+      typeof title !== 'string' ||
+      !title.trim() ||
+      title.length > 200 ||
+      typeof body !== 'string' ||
+      !body.trim() ||
+      body.length > 4000 ||
+      !ALLOWED_FORUM_CATEGORIES.has(category)
+    ) {
+      return res.status(400).json({ error: 'Invalid post update payload.' });
+    }
+
+    try {
+      const { data: existing } = await db
+        .from('forum_posts')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+
+      if (!existing) return res.status(404).json({ error: 'Post not found.' });
+
+      const callerMemberId = await resolveMemberIdForAuthUser(db, authUser);
+      if (
+        authUser.role !== 'admin' &&
+        existing.author_id !== authUser.id &&
+        existing.author_id !== authUser.memberId &&
+        existing.author_id !== callerMemberId
+      ) {
+        return res.status(403).json({ error: 'You can only edit your own posts.' });
+      }
+
+      const sanitizedTags = Array.isArray(tags)
+        ? tags
+            .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+            .map((t) => (t.trim().startsWith('#') ? t.trim() : `#${t.trim()}`).slice(0, 40))
+            .slice(0, 8)
+        : [];
+
+      const safeImage = image ? sanitizeImageUrl(image) : null;
+      const updateFields: Record<string, unknown> = {
+        category,
+        category_label: CATEGORY_LABELS[category],
+        title: title.trim(),
+        body: body.trim(),
+        tags: sanitizedTags,
+        image: safeImage,
+        image_alt: safeImage ? title.trim() : null,
+      };
+
+      if (typeof isAnonymous === 'boolean') {
+        updateFields.is_anonymous = isAnonymous;
+        if (isAnonymous) {
+          updateFields.author_name = 'အမည်မဖော်လိုသူ';
+          updateFields.author_handle = 'Anonymous';
+          updateFields.avatar_key = 'anon';
+        } else {
+          updateFields.author_name = authUser.name.slice(0, 100);
+          updateFields.author_handle = (authUser.handle || '@member').slice(0, 100);
+          updateFields.avatar_key = ALLOWED_AVATAR_KEYS.has(authUser.avatarKey)
+            ? authUser.avatarKey
+            : 'thiri';
+        }
+      }
+
+      const { error } = await db.from('forum_posts').update(updateFields).eq('id', id);
+      if (error) throw error;
+
+      return res.json({
+        ok: true,
+        categoryLabel: CATEGORY_LABELS[category],
+      });
+    } catch (err) {
+      console.error('Update post error:', err);
+      const { message } = extractErrorDetails(err);
+      return res.status(500).json({
+        error: message ? `Failed to update post: ${message}` : 'Failed to update post.',
+      });
+    }
+  });
+
   app.delete('/api/posts/:id', async (req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
     const authUser = res.locals.authUser as AuthUser;

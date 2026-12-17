@@ -8,6 +8,7 @@ import {
   type Language,
 } from '../i18n/translations';
 import type {
+  AuthUser,
   FamilyMember,
   ForumCategoryId,
   ForumFeedTab,
@@ -19,6 +20,7 @@ import { Avatar, ResilientImage } from './Avatar';
 interface CommunityViewProps {
   language: Language;
   posts: ForumPost[];
+  authUser: AuthUser | null;
   currentUser: FamilyMember | null;
   activeCategory: ForumCategoryId;
   onCategoryChange: (cat: ForumCategoryId) => void;
@@ -28,6 +30,17 @@ interface CommunityViewProps {
   onToggleSave: (postId: string) => void;
   onVotePoll: (postId: string, optionId: string) => void;
   onAddComment: (postId: string, text: string) => void;
+  onUpdatePost: (
+    postId: string,
+    payload: {
+      category: Exclude<ForumCategoryId, 'all'>;
+      title: string;
+      body: string;
+      isAnonymous: boolean;
+      image?: string;
+      tags: string[];
+    }
+  ) => Promise<boolean> | boolean;
   onDeletePost: (postId: string) => void;
   isComposerOpen: boolean;
   composerPreset: 'default' | 'photo' | 'poll' | 'anonymous';
@@ -75,6 +88,7 @@ function isValidHttpsOrAssetUrl(url: string): boolean {
 export const CommunityView: React.FC<CommunityViewProps> = ({
   language,
   posts,
+  authUser,
   currentUser,
   activeCategory,
   onCategoryChange,
@@ -84,6 +98,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   onToggleSave,
   onVotePoll,
   onAddComment,
+  onUpdatePost,
   onDeletePost,
   isComposerOpen,
   composerPreset,
@@ -103,7 +118,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const [openMenuPostId, setOpenMenuPostId] = React.useState<string | null>(null);
   const [shareModalPost, setShareModalPost] = React.useState<ForumPost | null>(null);
 
-  // Composer modal state
+  // Composer / Edit modal state
+  const [editingPost, setEditingPost] = React.useState<ForumPost | null>(null);
   const [newCategory, setNewCategory] = React.useState<Exclude<ForumCategoryId, 'all'>>('cooking');
   const [newTitle, setNewTitle] = React.useState('');
   const [newBody, setNewBody] = React.useState('');
@@ -118,16 +134,67 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const [publishing, setPublishing] = React.useState(false);
 
   React.useEffect(() => {
-    if (isComposerOpen) {
+    if (isComposerOpen && !editingPost) {
       setFormError('');
+      setNewCategory('cooking');
+      setNewTitle('');
+      setNewBody('');
+      setNewTagsInput('');
       setIsAnonymous(composerPreset === 'anonymous');
       setIncludePhoto(composerPreset === 'photo');
+      setSelectedPhoto(IMAGES.chickenCurry);
+      setCustomPhotoUrl('');
       setIncludePoll(composerPreset === 'poll');
       if (composerPreset === 'poll') {
         setPollOptions((prev) => (prev.length >= 2 ? prev : ['', '']));
       }
     }
-  }, [isComposerOpen, composerPreset]);
+  }, [isComposerOpen, composerPreset, editingPost]);
+
+  const openEditPostModal = (post: ForumPost) => {
+    const presetImgs: string[] = [IMAGES.chickenCurry, IMAGES.fatherDaughter, IMAGES.heroFamily];
+    setEditingPost(post);
+    setNewCategory(post.category);
+    setNewTitle(post.title);
+    setNewBody(post.body);
+    setNewTagsInput((post.tags ?? []).join(' '));
+    setIsAnonymous(Boolean(post.isAnonymous));
+    setIncludePhoto(Boolean(post.image));
+    if (post.image && presetImgs.includes(post.image)) {
+      setSelectedPhoto(post.image);
+      setCustomPhotoUrl('');
+    } else if (post.image) {
+      setSelectedPhoto(IMAGES.chickenCurry);
+      setCustomPhotoUrl(post.image);
+    } else {
+      setSelectedPhoto(IMAGES.chickenCurry);
+      setCustomPhotoUrl('');
+    }
+    setIncludePoll(false);
+    setFormError('');
+  };
+
+  const closePostModal = () => {
+    if (editingPost) {
+      setEditingPost(null);
+      setFormError('');
+    } else {
+      onCloseComposer();
+    }
+  };
+
+  const canModifyPost = React.useCallback(
+    (post: ForumPost) => {
+      if (authUser?.role === 'admin') return true;
+      return Boolean(
+        post.authorId &&
+          (post.authorId === currentUser?.id ||
+            post.authorId === authUser?.id ||
+            post.authorId === authUser?.memberId)
+      );
+    },
+    [authUser, currentUser]
+  );
 
   React.useEffect(() => {
     if (!shareModalPost) return;
@@ -383,15 +450,24 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       .slice(0, 6);
 
     setPublishing(true);
-    const ok = await onCreatePost({
-      category: newCategory,
-      title: newTitle.trim(),
-      body: newBody.trim(),
-      isAnonymous,
-      image: finalPhoto,
-      tags: parsedTags,
-      pollOptions: validPollOpts,
-    });
+    const ok = editingPost
+      ? await onUpdatePost(editingPost.id, {
+          category: newCategory,
+          title: newTitle.trim(),
+          body: newBody.trim(),
+          isAnonymous,
+          image: finalPhoto,
+          tags: parsedTags,
+        })
+      : await onCreatePost({
+          category: newCategory,
+          title: newTitle.trim(),
+          body: newBody.trim(),
+          isAnonymous,
+          image: finalPhoto,
+          tags: parsedTags,
+          pollOptions: validPollOpts,
+        });
     setPublishing(false);
 
     if (ok) {
@@ -403,7 +479,11 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       setIncludePhoto(false);
       setIncludePoll(false);
       setPollOptions(['', '']);
-      onCloseComposer();
+      if (editingPost) {
+        setEditingPost(null);
+      } else {
+        onCloseComposer();
+      }
     }
   };
 
@@ -660,7 +740,20 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   </div>
                 </div>
 
-                <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
+                <div className="relative shrink-0 flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                  {canModifyPost(post) && (
+                    <button
+                      type="button"
+                      aria-label={language === 'my' ? 'ပို့စ်ပြင်ဆင်မယ်' : 'Edit post'}
+                      title={language === 'my' ? 'ပို့စ်ပြင်ဆင်မယ်' : 'Edit post'}
+                      onClick={() => openEditPostModal(post)}
+                      className="p-1.5 rounded-xl text-light-on-surface-variant hover:text-[#265C52] hover:bg-light-surface-container cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                        edit
+                      </span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     aria-label="More options"
@@ -705,17 +798,29 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       >
                         {t.copyLink}
                       </button>
-                      {currentUser && post.authorId === currentUser.id && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onDeletePost(post.id);
-                            setOpenMenuPostId(null);
-                          }}
-                          className="px-3.5 py-2 text-left text-label-md text-error hover:bg-error/10 cursor-pointer"
-                        >
-                          {t.deletePost}
-                        </button>
+                      {canModifyPost(post) && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              openEditPostModal(post);
+                              setOpenMenuPostId(null);
+                            }}
+                            className="px-3.5 py-2 text-left text-label-md text-[#265C52] font-semibold hover:bg-light-surface-container cursor-pointer"
+                          >
+                            {language === 'my' ? 'ပို့စ်ပြင်ဆင်မယ်' : 'Edit post'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeletePost(post.id);
+                              setOpenMenuPostId(null);
+                            }}
+                            className="px-3.5 py-2 text-left text-label-md text-error hover:bg-error/10 cursor-pointer"
+                          >
+                            {t.deletePost}
+                          </button>
+                        </>
                       )}
                     </div>
                   )}
@@ -1025,8 +1130,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
       </aside>
 
-      {/* Post Composer Modal */}
-      {isComposerOpen && (
+      {/* Post Composer & Edit Modal */}
+      {(isComposerOpen || Boolean(editingPost)) && (
         <div
           role="dialog"
           aria-modal="true"
@@ -1039,11 +1144,15 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 id="composer-modal-title"
                 className="font-display text-headline-sm text-light-on-surface"
               >
-                {t.composerModalTitle}
+                {editingPost
+                  ? language === 'my'
+                    ? 'ပို့စ်ပြင်ဆင်မယ်'
+                    : 'Edit Post'
+                  : t.composerModalTitle}
               </h2>
               <button
                 type="button"
-                onClick={onCloseComposer}
+                onClick={closePostModal}
                 aria-label="Close"
                 className="p-1.5 rounded-xl text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer"
               >
@@ -1141,18 +1250,20 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   <span className="material-symbols-outlined text-title-md">image</span>
                   {t.addPhotoToggle}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setIncludePoll((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-label text-label-md cursor-pointer ${
-                    includePoll
-                      ? 'bg-light-primary-container text-light-on-primary-container border-light-primary'
-                      : 'bg-light-surface-container-low text-light-on-surface-variant border-light-outline-variant'
-                  }`}
-                >
-                  <span className="material-symbols-outlined text-title-md">poll</span>
-                  {t.addPollToggle}
-                </button>
+                {!editingPost && (
+                  <button
+                    type="button"
+                    onClick={() => setIncludePoll((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-label text-label-md cursor-pointer ${
+                      includePoll
+                        ? 'bg-light-primary-container text-light-on-primary-container border-light-primary'
+                        : 'bg-light-surface-container-low text-light-on-surface-variant border-light-outline-variant'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-title-md">poll</span>
+                    {t.addPollToggle}
+                  </button>
+                )}
               </div>
 
               {includePhoto && (
@@ -1274,7 +1385,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             <div className="flex items-center justify-end gap-3 pt-3 border-t border-light-outline-variant">
               <button
                 type="button"
-                onClick={onCloseComposer}
+                onClick={closePostModal}
                 className="px-4 py-2 rounded-xl border border-light-outline-variant text-light-on-surface font-label text-label-md cursor-pointer"
               >
                 {t.cancelBtn}
@@ -1285,7 +1396,13 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 onClick={() => void handlePublish()}
                 className="px-5 py-2 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron font-label text-label-md font-semibold disabled:opacity-60 cursor-pointer"
               >
-                {publishing ? t.savingBtn : t.publishBtn}
+                {publishing
+                  ? t.savingBtn
+                  : editingPost
+                  ? language === 'my'
+                    ? 'ပြင်ဆင်သိမ်းဆည်းမယ်'
+                    : 'Save Changes'
+                  : t.publishBtn}
               </button>
             </div>
           </div>

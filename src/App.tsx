@@ -907,6 +907,67 @@ export default function App() {
     }
   };
 
+  const handleUpdatePost = async (
+    postId: string,
+    payload: {
+      category: Exclude<ForumCategoryId, 'all'>;
+      title: string;
+      body: string;
+      isAnonymous: boolean;
+      image?: string;
+      tags: string[];
+    }
+  ): Promise<boolean> => {
+    const prevPosts = posts;
+    setPosts((prev) =>
+      prev.map((p) => {
+        if (p.id !== postId) return p;
+        return {
+          ...p,
+          category: payload.category,
+          categoryLabel: CATEGORY_LABELS[payload.category][language],
+          title: payload.title,
+          body: payload.body,
+          isAnonymous: payload.isAnonymous,
+          authorName: payload.isAnonymous
+            ? language === 'my'
+              ? 'အမည်မဖော်လိုသူ'
+              : 'Anonymous Member'
+            : currentUser?.name ?? authUser?.name ?? p.authorName,
+          authorHandle: payload.isAnonymous
+            ? 'Anonymous'
+            : currentUser?.handle ?? authUser?.handle ?? p.authorHandle,
+          avatarKey: payload.isAnonymous
+            ? 'anon'
+            : currentUser?.avatarKey ?? authUser?.avatarKey ?? p.avatarKey,
+          image: payload.image,
+          imageAlt: payload.image ? payload.title : undefined,
+          tags: payload.tags,
+        };
+      })
+    );
+    try {
+      await withActionLoader(() => api.updatePost(postId, payload));
+      lastPostsRefreshRef.current = Date.now();
+      showToast(
+        language === 'my'
+          ? 'ဆွေးနွေးမှုကို ပြင်ဆင်သိမ်းဆည်းပြီးပါပြီ။'
+          : 'Discussion updated.'
+      );
+      return true;
+    } catch (err) {
+      setPosts(prevPosts);
+      showToast(
+        err instanceof Error
+          ? err.message
+          : language === 'my'
+          ? 'ပို့စ်ကို ပြင်ဆင်၍ မရပါ။'
+          : 'Could not update discussion.'
+      );
+      return false;
+    }
+  };
+
   const handleDeletePost = (postId: string) => {
     const prevPosts = posts;
     setPosts((prev) => prev.filter((p) => p.id !== postId));
@@ -1266,6 +1327,7 @@ export default function App() {
             <CommunityView
               language={language}
               posts={posts}
+              authUser={authUser}
               currentUser={currentUser}
               activeCategory={activeCategory}
               onCategoryChange={setActiveCategory}
@@ -1275,6 +1337,7 @@ export default function App() {
               onToggleSave={handleToggleSave}
               onVotePoll={handleVotePoll}
               onAddComment={handleAddComment}
+              onUpdatePost={handleUpdatePost}
               onDeletePost={handleDeletePost}
               isComposerOpen={isComposerOpen}
               composerPreset={composerPreset}

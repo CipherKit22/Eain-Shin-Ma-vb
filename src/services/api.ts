@@ -218,6 +218,26 @@ export const api = {
     });
   },
 
+  updatePost(
+    postId: string,
+    updates: {
+      category: ForumPost['category'];
+      title: string;
+      body: string;
+      isAnonymous: boolean;
+      image?: string;
+      tags: string[];
+    }
+  ) {
+    return requestJson<{ ok: boolean; categoryLabel?: string }>(
+      `/api/posts/${encodeURIComponent(postId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(updates),
+      }
+    );
+  },
+
   updatePostLike(postId: string, likes: number, likedByMe: boolean) {
     return requestJson(`/api/posts/${encodeURIComponent(postId)}/like`, {
       method: 'PATCH',
