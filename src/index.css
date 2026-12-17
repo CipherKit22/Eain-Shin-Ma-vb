@@ -186,6 +186,29 @@
     scroll-behavior: smooth;
   }
 
+  body {
+    background-image:
+      radial-gradient(at 8% 4%, rgba(217, 107, 131, 0.11) 0px, transparent 42%),
+      radial-gradient(at 92% 10%, rgba(63, 138, 104, 0.11) 0px, transparent 44%),
+      radial-gradient(at 50% 96%, rgba(232, 184, 107, 0.10) 0px, transparent 50%);
+    background-attachment: fixed;
+  }
+
+  [data-theme='dark'] body {
+    background-image:
+      radial-gradient(at 8% 4%, rgba(217, 107, 131, 0.12) 0px, transparent 42%),
+      radial-gradient(at 92% 10%, rgba(63, 138, 104, 0.14) 0px, transparent 46%),
+      radial-gradient(at 50% 96%, rgba(232, 184, 107, 0.08) 0px, transparent 50%);
+  }
+
+  header.sticky {
+    box-shadow: 0 4px 20px -2px rgba(38, 92, 82, 0.08);
+  }
+
+  [data-theme='dark'] header.sticky {
+    box-shadow: 0 6px 24px -2px rgba(0, 0, 0, 0.45);
+  }
+
   button,
   a,
   select,
@@ -196,7 +219,29 @@
 }
 
 .shadow-card {
-  box-shadow: 0 8px 24px rgba(60, 95, 80, 0.08);
+  box-shadow:
+    0 2px 6px rgba(30, 42, 38, 0.04),
+    0 12px 28px -6px rgba(38, 92, 82, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  transition: box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s ease;
+}
+
+article.shadow-card:hover,
+button.shadow-card:hover {
+  box-shadow:
+    0 4px 10px rgba(30, 42, 38, 0.06),
+    0 18px 36px -8px rgba(38, 92, 82, 0.18);
+  transform: translateY(-1px);
+}
+
+.bg-\[\#265C52\],
+.bg-saffron {
+  box-shadow: 0 4px 14px -3px rgba(38, 92, 82, 0.38);
+}
+
+.bg-\[\#265C52\]:hover,
+.bg-saffron:hover {
+  box-shadow: 0 6px 18px -3px rgba(27, 70, 62, 0.48);
 }
 
 /* ============================================================================
@@ -289,7 +334,17 @@
 }
 
 [data-theme='dark'] .shadow-card {
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.32),
+    0 14px 32px -6px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+[data-theme='dark'] article.shadow-card:hover,
+[data-theme='dark'] button.shadow-card:hover {
+  box-shadow:
+    0 8px 18px rgba(0, 0, 0, 0.45),
+    0 20px 38px -8px rgba(45, 112, 99, 0.25);
 }
 
 [data-theme='dark'] .bg-active-nav-pill {
