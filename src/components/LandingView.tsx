@@ -273,7 +273,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
             {/* Hero Visual Card */}
             <div className="lg:col-span-6 animate-fade-slide">
               <div className="relative bg-white border border-light-outline-variant rounded-3xl p-3 shadow-card">
-                <div className="overflow-hidden rounded-2xl aspect-[16/10] bg-light-surface-container-low">
+                <div className="overflow-hidden rounded-2xl aspect-[4/3] bg-light-surface-container-low">
                   <ResilientImage
                     src={IMAGES.welcomeHero}
                     alt={t.heroTitle}

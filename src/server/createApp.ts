@@ -5,6 +5,11 @@ import express, { type Express, type NextFunction, type Request, type Response }
 import type {
   AdminUserRecord,
   AuthUser,
+  MarketCategory,
+  MarketItem,
+  MarketItemCondition,
+  MarketItemStatus,
+  MarketPriceType,
   TimeSlot,
   UserRole,
 } from '../types';
@@ -878,7 +883,7 @@ async function recordFamilyHistory(
 export function createApiApp(): Express {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '5mb' }));
 
   // Prevent browser/CDN caching of live database API responses
   app.use('/api', (_req, res, next) => {
@@ -1226,6 +1231,7 @@ export function createApiApp(): Express {
       '/api/bootstrap',
       '/api/members',
       '/api/posts',
+      '/api/market',
       '/api/tasks',
       '/api/history',
       '/api/finance',
@@ -1239,6 +1245,7 @@ export function createApiApp(): Express {
 
   // Enforce RBAC on restricted modules
   app.use('/api/posts', requireRoles('admin', 'mother'));
+  app.use('/api/market', requireRoles('admin', 'mother'));
   app.use('/api/finance', requireRoles('admin', 'mother'));
   app.use('/api/admin', requireRoles('admin'));
 
@@ -1300,7 +1307,142 @@ export function createApiApp(): Express {
       list.push(c);
       commentsByPost.set(c.post_id, list);
     }
-    return (postsRes.data ?? []).map((p: any) => mapPostRowToDto(p, commentsByPost, authUserId));
+    return (postsRes.data ?? [])
+      .filter((p: any) => !String(p.id ?? '').startsWith('market-'))
+      .map((p: any) => mapPostRowToDto(p, commentsByPost, authUserId));
+  }
+
+  const ALLOWED_MARKET_CATEGORIES = new Set<MarketCategory>([
+    'clothes',
+    'toys',
+    'gear',
+    'feeding',
+    'school',
+    'other',
+  ]);
+  const ALLOWED_MARKET_CONDITIONS = new Set<MarketItemCondition>([
+    'new',
+    'like_new',
+    'second_hand',
+    'other',
+  ]);
+  const ALLOWED_MARKET_STATUSES = new Set<MarketItemStatus>(['available', 'reserved', 'shared']);
+  const ALLOWED_MARKET_PRICE_TYPES = new Set<MarketPriceType>(['free', 'custom', 'other']);
+
+  function sanitizeMarketPhotos(raw: unknown): string[] {
+    if (!Array.isArray(raw)) return [];
+    const out: string[] = [];
+    for (const entry of raw.slice(0, 3)) {
+      const safe = sanitizeFinanceImage(entry);
+      if (safe) out.push(safe);
+    }
+    return out;
+  }
+
+  function isMarketTableMissingError(err: unknown): boolean {
+    const { code, message } = extractErrorDetails(err);
+    return (
+      code === '42P01' ||
+      code === 'PGRST205' ||
+      /market_items/i.test(message) && /(does not exist|could not find|schema cache)/i.test(message)
+    );
+  }
+
+  function mapMarketRow(row: any): MarketItem {
+    const category = ALLOWED_MARKET_CATEGORIES.has(row.category) ? row.category : 'other';
+    const condition = ALLOWED_MARKET_CONDITIONS.has(row.condition) ? row.condition : 'second_hand';
+    const status = ALLOWED_MARKET_STATUSES.has(row.status) ? row.status : 'available';
+    const priceType = ALLOWED_MARKET_PRICE_TYPES.has(row.price_type) ? row.price_type : 'free';
+    const priceNum = Number(row.price_mmk);
+    return {
+      id: row.id,
+      sellerId: row.seller_id,
+      sellerName: row.seller_name,
+      sellerHandle: row.seller_handle || '@mother',
+      avatarKey: ALLOWED_AVATAR_KEYS.has(row.avatar_key) ? row.avatar_key : 'thiri',
+      title: row.title,
+      description: row.description,
+      category,
+      condition,
+      conditionNote: row.condition_note || undefined,
+      status,
+      priceType,
+      priceMmk: priceType === 'custom' && Number.isFinite(priceNum) && priceNum > 0 ? priceNum : undefined,
+      priceNote: row.price_note || undefined,
+      photos: Array.isArray(row.photos)
+        ? row.photos.filter((x: unknown): x is string => typeof x === 'string').slice(0, 3)
+        : [],
+      contactNote: row.contact_note || undefined,
+      locationLabel: row.location_label || undefined,
+      createdAt: row.created_at ?? undefined,
+      updatedAt: row.updated_at ?? undefined,
+    };
+  }
+
+  function mapFallbackPostToMarketItem(row: any): MarketItem {
+    const meta = (row.poll && typeof row.poll === 'object' ? row.poll.__market : null) ?? {};
+    const category = ALLOWED_MARKET_CATEGORIES.has(meta.category) ? meta.category : 'other';
+    const condition = ALLOWED_MARKET_CONDITIONS.has(meta.condition) ? meta.condition : 'second_hand';
+    const status = ALLOWED_MARKET_STATUSES.has(meta.status) ? meta.status : 'available';
+    const priceType = ALLOWED_MARKET_PRICE_TYPES.has(meta.priceType) ? meta.priceType : 'free';
+    const priceNum = Number(meta.priceMmk);
+    const photos = Array.isArray(meta.photos)
+      ? meta.photos.filter((x: unknown): x is string => typeof x === 'string').slice(0, 3)
+      : row.image
+      ? [row.image]
+      : [];
+    return {
+      id: row.id,
+      sellerId: row.author_id,
+      sellerName: row.author_name,
+      sellerHandle: row.author_handle || '@mother',
+      avatarKey: ALLOWED_AVATAR_KEYS.has(row.avatar_key) ? row.avatar_key : 'thiri',
+      title: row.title,
+      description: row.body,
+      category,
+      condition,
+      conditionNote: typeof meta.conditionNote === 'string' && meta.conditionNote ? meta.conditionNote : undefined,
+      status,
+      priceType,
+      priceMmk: priceType === 'custom' && Number.isFinite(priceNum) && priceNum > 0 ? priceNum : undefined,
+      priceNote: typeof meta.priceNote === 'string' && meta.priceNote ? meta.priceNote : undefined,
+      photos,
+      contactNote: typeof meta.contactNote === 'string' && meta.contactNote ? meta.contactNote : undefined,
+      locationLabel: typeof meta.locationLabel === 'string' && meta.locationLabel ? meta.locationLabel : undefined,
+      createdAt: row.created_at ?? undefined,
+      updatedAt: row.updated_at ?? undefined,
+    };
+  }
+
+  async function loadAllMarketItems(
+    db: SupabaseClient,
+    fallbackPostRows?: any[]
+  ): Promise<MarketItem[]> {
+    const { data, error } = await db
+      .from('market_items')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (!error) {
+      return (data ?? []).map(mapMarketRow);
+    }
+    if (!isMarketTableMissingError(error)) {
+      console.warn('[market] market_items query warning:', error);
+    }
+    if (Array.isArray(fallbackPostRows)) {
+      return fallbackPostRows
+        .filter((r: any) => String(r.id ?? '').startsWith('market-'))
+        .map(mapFallbackPostToMarketItem);
+    }
+    const { data: postMarketRows, error: postErr } = await db
+      .from('forum_posts')
+      .select('*')
+      .like('id', 'market-%')
+      .order('created_at', { ascending: false });
+    if (postErr) {
+      console.warn('[market] fallback forum_posts query warning:', postErr);
+      return [];
+    }
+    return (postMarketRows ?? []).map(mapFallbackPostToMarketItem);
   }
 
   app.get('/api/bootstrap', async (_req, res) => {
@@ -1401,7 +1543,11 @@ export function createApiApp(): Express {
           return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
         });
 
-      const postRows = !postsRes.error ? postsRes.data ?? [] : [];
+      const allRawPostRows = !postsRes.error ? postsRes.data ?? [] : [];
+      const postRows = allRawPostRows.filter((p: any) => !String(p.id ?? '').startsWith('market-'));
+      const marketItems = isMotherOrAdmin
+        ? await loadAllMarketItems(db, allRawPostRows)
+        : [];
 
       return res.json({
         configured: true,
@@ -1518,6 +1664,7 @@ export function createApiApp(): Express {
             };
           }),
           locations,
+          marketItems,
         },
       });
     } catch (err) {
@@ -3543,6 +3690,378 @@ export function createApiApp(): Express {
     } catch (err) {
       console.error('Admin overview error:', err);
       return res.status(500).json({ error: 'Failed to load admin overview.' });
+    }
+  });
+
+  // Mom Kids Share Market Endpoints (Mother & Admin)
+  app.get('/api/market', async (_req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const db = getDbForRequest(res);
+    try {
+      const items = await loadAllMarketItems(db);
+      return res.json({ items });
+    } catch (err) {
+      console.error('Load market items error:', err);
+      return res.status(500).json({ error: 'Failed to load market items.' });
+    }
+  });
+
+  app.post('/api/market', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const authUser = res.locals.authUser as AuthUser;
+    const db = getDbForRequest(res);
+    const {
+      id,
+      title,
+      description,
+      category = 'other',
+      condition = 'second_hand',
+      conditionNote = '',
+      status = 'available',
+      priceType = 'free',
+      priceMmk,
+      priceNote = '',
+      photos,
+      contactNote = '',
+      locationLabel = '',
+    } = req.body ?? {};
+
+    if (
+      !isValidId(id) ||
+      typeof title !== 'string' ||
+      !title.trim() ||
+      title.trim().length > 180 ||
+      typeof description !== 'string' ||
+      !description.trim() ||
+      description.trim().length > 3000 ||
+      !ALLOWED_MARKET_CATEGORIES.has(category) ||
+      !ALLOWED_MARKET_CONDITIONS.has(condition) ||
+      !ALLOWED_MARKET_STATUSES.has(status) ||
+      !ALLOWED_MARKET_PRICE_TYPES.has(priceType)
+    ) {
+      return res.status(400).json({ error: 'Invalid market item payload.' });
+    }
+
+    const parsedPrice = priceType === 'custom' ? parseBudgetAmount(priceMmk) : 0;
+    if (priceType === 'custom' && (!parsedPrice || parsedPrice <= 0)) {
+      return res.status(400).json({ error: 'Please enter a valid custom price in MMK.' });
+    }
+
+    const cleanPhotos = sanitizeMarketPhotos(photos);
+    if (Array.isArray(photos) && photos.length > 3) {
+      return res.status(400).json({ error: 'Maximum 3 photos are allowed per item.' });
+    }
+
+    const resolvedSellerId = await resolveMemberIdForAuthUser(db, authUser);
+    const cleanId = id.startsWith('market-') ? id.slice(0, 100) : `market-${id}`.slice(0, 100);
+    const cleanTitle = title.trim();
+    const cleanDesc = description.trim();
+    const cleanCondNote = typeof conditionNote === 'string' ? conditionNote.trim().slice(0, 120) : '';
+    const cleanPriceNote = typeof priceNote === 'string' ? priceNote.trim().slice(0, 160) : '';
+    const cleanContact = typeof contactNote === 'string' ? contactNote.trim().slice(0, 120) : '';
+    const cleanLoc = typeof locationLabel === 'string' ? locationLabel.trim().slice(0, 120) : '';
+
+    try {
+      const insertRow = {
+        id: cleanId,
+        seller_id: resolvedSellerId,
+        seller_name: authUser.name.slice(0, 100),
+        seller_handle: (authUser.handle || '@mother').slice(0, 100),
+        avatar_key: authUser.avatarKey,
+        title: cleanTitle,
+        description: cleanDesc,
+        category,
+        condition,
+        condition_note: cleanCondNote,
+        status,
+        price_type: priceType,
+        price_mmk: parsedPrice ?? 0,
+        price_note: cleanPriceNote,
+        photos: cleanPhotos,
+        contact_note: cleanContact,
+        location_label: cleanLoc,
+      };
+
+      const { data: createdRow, error } = await db
+        .from('market_items')
+        .insert(insertRow)
+        .select('*')
+        .limit(1);
+
+      if (!error) {
+        const dto = Array.isArray(createdRow) && createdRow[0]
+          ? mapMarketRow(createdRow[0])
+          : mapMarketRow({ ...insertRow, created_at: new Date().toISOString() });
+        return res.status(201).json({ ok: true, item: dto });
+      }
+
+      if (!isMarketTableMissingError(error)) {
+        throw error;
+      }
+
+      // Seamless fallback to forum_posts if market_items table hasn't been created in Supabase yet
+      const fallbackPostRow = {
+        id: cleanId,
+        author_id: resolvedSellerId,
+        author_name: authUser.name.slice(0, 100),
+        author_handle: (authUser.handle || '@mother').slice(0, 100),
+        avatar_key: authUser.avatarKey,
+        is_anonymous: false,
+        time_label: 'ယခုလေးတင်',
+        minutes_ago: 0,
+        category: 'parenting',
+        category_label: 'Kids Share Market',
+        title: cleanTitle,
+        body: cleanDesc,
+        image: cleanPhotos[0] ?? null,
+        image_alt: cleanTitle,
+        tags: [],
+        likes: 0,
+        liked_by_me: false,
+        saved_by_me: false,
+        poll: {
+          __market: {
+            category,
+            condition,
+            conditionNote: cleanCondNote,
+            status,
+            priceType,
+            priceMmk: parsedPrice ?? 0,
+            priceNote: cleanPriceNote,
+            photos: cleanPhotos,
+            contactNote: cleanContact,
+            locationLabel: cleanLoc,
+          },
+        },
+      };
+      const { data: fallbackCreated, error: fallbackErr } = await db
+        .from('forum_posts')
+        .insert(fallbackPostRow)
+        .select('*')
+        .limit(1);
+      if (fallbackErr) throw fallbackErr;
+
+      const dto = Array.isArray(fallbackCreated) && fallbackCreated[0]
+        ? mapFallbackPostToMarketItem(fallbackCreated[0])
+        : mapFallbackPostToMarketItem({ ...fallbackPostRow, created_at: new Date().toISOString() });
+      return res.status(201).json({ ok: true, item: dto });
+    } catch (err) {
+      console.error('Create market item error:', err);
+      const { message } = extractErrorDetails(err);
+      return res.status(500).json({
+        error: message ? `Failed to post market item: ${message}` : 'Failed to post market item.',
+      });
+    }
+  });
+
+  app.patch('/api/market/:id', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const authUser = res.locals.authUser as AuthUser;
+    const db = getDbForRequest(res);
+    const { id } = req.params;
+    if (!isValidId(id)) return res.status(400).json({ error: 'Invalid item id.' });
+
+    try {
+      const callerMemberId = await resolveMemberIdForAuthUser(db, authUser);
+      const { data: existingRow, error: fetchErr } = await db
+        .from('market_items')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+
+      const useFallback = Boolean(fetchErr && isMarketTableMissingError(fetchErr));
+      if (fetchErr && !useFallback) throw fetchErr;
+
+      let existingItem: MarketItem | null = existingRow ? mapMarketRow(existingRow) : null;
+      if (!existingItem && useFallback) {
+        const { data: fallbackRow, error: fbErr } = await db
+          .from('forum_posts')
+          .select('*')
+          .eq('id', id)
+          .maybeSingle();
+        if (fbErr) throw fbErr;
+        if (fallbackRow) existingItem = mapFallbackPostToMarketItem(fallbackRow);
+      }
+
+      if (!existingItem) {
+        return res.status(404).json({ error: 'Market item not found.' });
+      }
+      if (
+        authUser.role !== 'admin' &&
+        existingItem.sellerId !== authUser.id &&
+        existingItem.sellerId !== authUser.memberId &&
+        existingItem.sellerId !== callerMemberId
+      ) {
+        return res.status(403).json({ error: 'You can only update your own items.' });
+      }
+
+      const body = req.body ?? {};
+      const nextTitle =
+        typeof body.title === 'string' && body.title.trim()
+          ? body.title.trim().slice(0, 180)
+          : existingItem.title;
+      const nextDesc =
+        typeof body.description === 'string' && body.description.trim()
+          ? body.description.trim().slice(0, 3000)
+          : existingItem.description;
+      const nextCategory = ALLOWED_MARKET_CATEGORIES.has(body.category)
+        ? body.category
+        : existingItem.category;
+      const nextCondition = ALLOWED_MARKET_CONDITIONS.has(body.condition)
+        ? body.condition
+        : existingItem.condition;
+      const nextCondNote =
+        typeof body.conditionNote === 'string'
+          ? body.conditionNote.trim().slice(0, 120)
+          : existingItem.conditionNote ?? '';
+      const nextStatus = ALLOWED_MARKET_STATUSES.has(body.status)
+        ? body.status
+        : existingItem.status;
+      const nextPriceType = ALLOWED_MARKET_PRICE_TYPES.has(body.priceType)
+        ? body.priceType
+        : existingItem.priceType;
+      const nextPriceMmk =
+        nextPriceType === 'custom'
+          ? body.priceMmk !== undefined
+            ? parseBudgetAmount(body.priceMmk) ?? existingItem.priceMmk ?? 0
+            : existingItem.priceMmk ?? 0
+          : 0;
+      if (nextPriceType === 'custom' && (!nextPriceMmk || nextPriceMmk <= 0)) {
+        return res.status(400).json({ error: 'Please enter a valid custom price in MMK.' });
+      }
+      const nextPriceNote =
+        typeof body.priceNote === 'string'
+          ? body.priceNote.trim().slice(0, 160)
+          : existingItem.priceNote ?? '';
+      const nextPhotos =
+        body.photos !== undefined ? sanitizeMarketPhotos(body.photos) : existingItem.photos;
+      const nextContact =
+        typeof body.contactNote === 'string'
+          ? body.contactNote.trim().slice(0, 120)
+          : existingItem.contactNote ?? '';
+      const nextLoc =
+        typeof body.locationLabel === 'string'
+          ? body.locationLabel.trim().slice(0, 120)
+          : existingItem.locationLabel ?? '';
+
+      if (!useFallback) {
+        const { data: updated, error: updateErr } = await db
+          .from('market_items')
+          .update({
+            title: nextTitle,
+            description: nextDesc,
+            category: nextCategory,
+            condition: nextCondition,
+            condition_note: nextCondNote,
+            status: nextStatus,
+            price_type: nextPriceType,
+            price_mmk: nextPriceMmk,
+            price_note: nextPriceNote,
+            photos: nextPhotos,
+            contact_note: nextContact,
+            location_label: nextLoc,
+          })
+          .eq('id', id)
+          .select('*')
+          .limit(1);
+        if (updateErr) throw updateErr;
+        const dto = Array.isArray(updated) && updated[0] ? mapMarketRow(updated[0]) : undefined;
+        return res.json({ ok: true, item: dto });
+      }
+
+      const { data: updatedFb, error: fbUpdErr } = await db
+        .from('forum_posts')
+        .update({
+          title: nextTitle,
+          body: nextDesc,
+          image: nextPhotos[0] ?? null,
+          image_alt: nextTitle,
+          poll: {
+            __market: {
+              category: nextCategory,
+              condition: nextCondition,
+              conditionNote: nextCondNote,
+              status: nextStatus,
+              priceType: nextPriceType,
+              priceMmk: nextPriceMmk,
+              priceNote: nextPriceNote,
+              photos: nextPhotos,
+              contactNote: nextContact,
+              locationLabel: nextLoc,
+            },
+          },
+        })
+        .eq('id', id)
+        .select('*')
+        .limit(1);
+      if (fbUpdErr) throw fbUpdErr;
+      const dto =
+        Array.isArray(updatedFb) && updatedFb[0]
+          ? mapFallbackPostToMarketItem(updatedFb[0])
+          : undefined;
+      return res.json({ ok: true, item: dto });
+    } catch (err) {
+      console.error('Update market item error:', err);
+      return res.status(500).json({ error: 'Failed to update market item.' });
+    }
+  });
+
+  app.delete('/api/market/:id', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const authUser = res.locals.authUser as AuthUser;
+    const db = getDbForRequest(res);
+    const { id } = req.params;
+    if (!isValidId(id)) return res.status(400).json({ error: 'Invalid item id.' });
+
+    try {
+      const callerMemberId = await resolveMemberIdForAuthUser(db, authUser);
+      const { data: existingRow, error: fetchErr } = await db
+        .from('market_items')
+        .select('id, seller_id')
+        .eq('id', id)
+        .maybeSingle();
+
+      const useFallback = Boolean(fetchErr && isMarketTableMissingError(fetchErr));
+      if (fetchErr && !useFallback) throw fetchErr;
+
+      if (!useFallback) {
+        if (!existingRow) return res.status(404).json({ error: 'Market item not found.' });
+        if (
+          authUser.role !== 'admin' &&
+          existingRow.seller_id !== authUser.id &&
+          existingRow.seller_id !== authUser.memberId &&
+          existingRow.seller_id !== callerMemberId
+        ) {
+          return res.status(403).json({ error: 'You can only delete your own items.' });
+        }
+        const delClient = authUser.role === 'admin' && hasServiceRoleKey ? supabase : db;
+        const { error: delErr } = await delClient.from('market_items').delete().eq('id', id);
+        if (delErr) throw delErr;
+        return res.json({ ok: true });
+      }
+
+      const { data: fbRow, error: fbFetchErr } = await db
+        .from('forum_posts')
+        .select('id, author_id')
+        .eq('id', id)
+        .maybeSingle();
+      if (fbFetchErr) throw fbFetchErr;
+      if (!fbRow) return res.status(404).json({ error: 'Market item not found.' });
+      if (
+        authUser.role !== 'admin' &&
+        fbRow.author_id !== authUser.id &&
+        fbRow.author_id !== authUser.memberId &&
+        fbRow.author_id !== callerMemberId
+      ) {
+        return res.status(403).json({ error: 'You can only delete your own items.' });
+      }
+      const delClient = authUser.role === 'admin' && hasServiceRoleKey ? supabase : db;
+      const { error: fbDelErr } = await delClient.from('forum_posts').delete().eq('id', id);
+      if (fbDelErr) throw fbDelErr;
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('Delete market item error:', err);
+      return res.status(500).json({ error: 'Failed to delete market item.' });
     }
   });
 

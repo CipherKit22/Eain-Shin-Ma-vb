@@ -11,6 +11,7 @@ import type {
   ForumPost,
   GeneratedMemberCredentials,
   HouseholdTask,
+  MarketItem,
   NotificationItem,
   PublicSummary,
   TaskStatus,
@@ -31,6 +32,7 @@ export interface BootstrapResponse {
     budgetPlan?: FinanceBudgetPlan;
     notifications: NotificationItem[];
     locations?: FamilyLocationShare[];
+    marketItems?: MarketItem[];
   };
 }
 
@@ -413,5 +415,51 @@ export const api = {
 
   getAdminOverview() {
     return requestJson<AdminOverviewData>('/api/admin/overview');
+  },
+
+  getMarketItems() {
+    return requestJson<{ items: MarketItem[] }>('/api/market');
+  },
+
+  createMarketItem(item: MarketItem) {
+    return requestJson<{ ok: boolean; item: MarketItem }>('/api/market', {
+      method: 'POST',
+      body: JSON.stringify(item),
+    });
+  },
+
+  updateMarketItem(
+    itemId: string,
+    updates: Partial<
+      Pick<
+        MarketItem,
+        | 'title'
+        | 'description'
+        | 'category'
+        | 'condition'
+        | 'conditionNote'
+        | 'status'
+        | 'priceType'
+        | 'priceMmk'
+        | 'priceNote'
+        | 'photos'
+        | 'contactNote'
+        | 'locationLabel'
+      >
+    >
+  ) {
+    return requestJson<{ ok: boolean; item?: MarketItem }>(
+      `/api/market/${encodeURIComponent(itemId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(updates),
+      }
+    );
+  },
+
+  deleteMarketItem(itemId: string) {
+    return requestJson<{ ok: boolean }>(`/api/market/${encodeURIComponent(itemId)}`, {
+      method: 'DELETE',
+    });
   },
 };

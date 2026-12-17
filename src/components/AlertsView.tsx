@@ -20,6 +20,8 @@ function getAlertIcon(targetView: AppView): string {
   switch (targetView) {
     case 'admin':
       return 'admin_panel_settings';
+    case 'market':
+      return 'storefront';
     case 'household':
       return 'checklist';
     case 'history':
@@ -40,6 +42,8 @@ function getTargetLabel(targetView: AppView, language: Language): string {
   switch (targetView) {
     case 'admin':
       return t.navAdmin;
+    case 'market':
+      return t.navMarket;
     case 'household':
       return t.navHousehold;
     case 'history':

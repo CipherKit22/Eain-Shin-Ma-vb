@@ -40,6 +40,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     ? [
         { id: 'admin', label: t.navAdmin },
         { id: 'community', label: t.navCommunity },
+        { id: 'market', label: t.navMarket },
         { id: 'household', label: t.navHousehold },
         { id: 'history', label: t.navHistory },
         { id: 'finance', label: t.navFinance },
@@ -48,6 +49,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     : canAccessFullApp
     ? [
         { id: 'community', label: t.navCommunity },
+        { id: 'market', label: t.navMarket },
         { id: 'household', label: t.navHousehold },
         { id: 'history', label: t.navHistory },
         { id: 'finance', label: t.navFinance },

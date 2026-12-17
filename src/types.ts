@@ -1,6 +1,7 @@
 export type AppView =
   | 'admin'
   | 'community'
+  | 'market'
   | 'household'
   | 'history'
   | 'finance'
@@ -215,6 +216,33 @@ export interface GeneratedMemberCredentials {
   loginId: string;
   password: string;
   mode?: 'created' | 'reset';
+}
+
+export type MarketItemCondition = 'new' | 'like_new' | 'second_hand' | 'other';
+export type MarketItemStatus = 'available' | 'reserved' | 'shared';
+export type MarketPriceType = 'free' | 'custom' | 'other';
+export type MarketCategory = 'clothes' | 'toys' | 'gear' | 'feeding' | 'school' | 'other';
+
+export interface MarketItem {
+  id: string;
+  sellerId: string;
+  sellerName: string;
+  sellerHandle: string;
+  avatarKey: AvatarKey;
+  title: string;
+  description: string;
+  category: MarketCategory;
+  condition: MarketItemCondition;
+  conditionNote?: string;
+  status: MarketItemStatus;
+  priceType: MarketPriceType;
+  priceMmk?: number;
+  priceNote?: string;
+  photos: string[];
+  contactNote?: string;
+  locationLabel?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface AdminUserRecord {

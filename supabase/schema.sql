@@ -248,6 +248,38 @@ alter table public.notifications
 
 create index if not exists idx_notifications_household_created on public.notifications (household_id, created_at desc);
 
+-- 9. Mom Kids Share Market (Mother & Admin Community Share)
+create table if not exists public.market_items (
+  id text primary key default ('market-' || replace(gen_random_uuid()::text, '-', '')),
+  seller_id text not null,
+  seller_name text not null check (char_length(trim(seller_name)) between 1 and 100),
+  seller_handle text not null default '@mother',
+  avatar_key text not null default 'thiri',
+  title text not null check (char_length(trim(title)) between 1 and 180),
+  description text not null check (char_length(trim(description)) between 1 and 3000),
+  category text not null default 'other' check (category in ('clothes', 'toys', 'gear', 'feeding', 'school', 'other')),
+  condition text not null default 'second_hand' check (condition in ('new', 'like_new', 'second_hand', 'other')),
+  condition_note text not null default '',
+  status text not null default 'available' check (status in ('available', 'reserved', 'shared')),
+  price_type text not null default 'free' check (price_type in ('free', 'custom', 'other')),
+  price_mmk bigint not null default 0 check (price_mmk >= 0),
+  price_note text not null default '',
+  photos jsonb not null default '[]'::jsonb,
+  contact_note text not null default '',
+  location_label text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_market_items_status on public.market_items (status);
+create index if not exists idx_market_items_created_at on public.market_items (created_at desc);
+create index if not exists idx_market_items_seller on public.market_items (seller_id);
+
+drop trigger if exists trg_market_items_updated_at on public.market_items;
+create trigger trg_market_items_updated_at
+before update on public.market_items
+for each row execute function public.set_updated_at();
+
 -- ============================================================================
 -- Row Level Security (RLS)
 -- Backend API routes enforce auth + household isolation using SUPABASE_SERVICE_ROLE_KEY,
@@ -339,3 +371,12 @@ create policy "notifications_household_all"
   to authenticated
   using (household_id = coalesce(auth.jwt()->'user_metadata'->>'householdId', auth.uid()::text))
   with check (household_id = coalesce(auth.jwt()->'user_metadata'->>'householdId', auth.uid()::text));
+
+alter table public.market_items enable row level security;
+drop policy if exists "market_items_authenticated_all" on public.market_items;
+create policy "market_items_authenticated_all"
+  on public.market_items
+  for all
+  to authenticated
+  using (true)
+  with check (true);

@@ -8,6 +8,7 @@ import { FinanceView } from './components/ExtrasViews';
 import { FamilyHistoryView } from './components/FamilyHistoryView';
 import { HouseholdView } from './components/HouseholdView';
 import { LandingView } from './components/LandingView';
+import { MarketView } from './components/MarketView';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { DetailModal } from './components/ModalsAndDrawers';
 import { ProfileView } from './components/ProfileView';
@@ -30,6 +31,11 @@ import type {
   ForumPost,
   GeneratedMemberCredentials,
   HouseholdTask,
+  MarketCategory,
+  MarketItem,
+  MarketItemCondition,
+  MarketItemStatus,
+  MarketPriceType,
   NotificationItem,
   OccupationRole,
   TaskStatus,
@@ -64,6 +70,7 @@ function useUiPreference<T>(
 const VALID_VIEWS = new Set<AppView>([
   'admin',
   'community',
+  'market',
   'household',
   'history',
   'finance',
@@ -110,6 +117,7 @@ export default function App() {
   const [budgetPlan, setBudgetPlan] = React.useState<FinanceBudgetPlan>(DEFAULT_BUDGET_PLAN);
   const [notifications, setNotifications] = React.useState<NotificationItem[]>([]);
   const [locations, setLocations] = React.useState<FamilyLocationShare[]>([]);
+  const [marketItems, setMarketItems] = React.useState<MarketItem[]>([]);
 
   const [generatedCredentials, setGeneratedCredentials] =
     React.useState<GeneratedMemberCredentials | null>(null);
@@ -214,6 +222,7 @@ export default function App() {
     setBudgetPlan(DEFAULT_BUDGET_PLAN);
     setNotifications([]);
     setLocations([]);
+    setMarketItems([]);
     setGeneratedCredentials(null);
     setSessionCredentials({});
     setDbStatus('idle');
@@ -249,6 +258,9 @@ export default function App() {
           setNotifications(res.data.notifications);
           if (Array.isArray(res.data.locations)) {
             setLocations(res.data.locations);
+          }
+          if (Array.isArray(res.data.marketItems)) {
+            setMarketItems(res.data.marketItems);
           }
         })
         .catch(() => {});
@@ -303,6 +315,7 @@ export default function App() {
     }
     setNotifications(res.data.notifications);
     setLocations(res.data.locations ?? []);
+    setMarketItems(res.data.marketItems ?? []);
   }, [clearSessionData]);
 
   React.useEffect(() => {
@@ -344,7 +357,7 @@ export default function App() {
     }
     if (
       authUser.role === 'member' &&
-      (currentView === 'community' || currentView === 'finance')
+      (currentView === 'community' || currentView === 'market' || currentView === 'finance')
     ) {
       setCurrentView('household');
     }
@@ -500,7 +513,7 @@ export default function App() {
     }
     if (
       authUser.role === 'member' &&
-      (view === 'community' || view === 'finance')
+      (view === 'community' || view === 'market' || view === 'finance')
     ) {
       showToast(
         language === 'my'
@@ -1001,6 +1014,129 @@ export default function App() {
     }
   };
 
+  // Kids Share Market Handlers
+  const handleCreateMarketItem = async (payload: {
+    title: string;
+    description: string;
+    category: MarketCategory;
+    condition: MarketItemCondition;
+    conditionNote?: string;
+    status: MarketItemStatus;
+    priceType: MarketPriceType;
+    priceMmk?: number;
+    priceNote?: string;
+    photos: string[];
+    contactNote?: string;
+    locationLabel?: string;
+  }): Promise<boolean> => {
+    const sellerId = currentUser?.id ?? authUser?.memberId ?? authUser?.id ?? 'mother';
+    const newItem: MarketItem = {
+      id: `market-${Date.now()}`,
+      sellerId,
+      sellerName: currentUser?.name ?? authUser?.name ?? 'Mother',
+      sellerHandle: currentUser?.handle ?? authUser?.handle ?? '@mother',
+      avatarKey: currentUser?.avatarKey ?? authUser?.avatarKey ?? 'thiri',
+      title: payload.title,
+      description: payload.description,
+      category: payload.category,
+      condition: payload.condition,
+      conditionNote: payload.conditionNote,
+      status: payload.status,
+      priceType: payload.priceType,
+      priceMmk: payload.priceMmk,
+      priceNote: payload.priceNote,
+      photos: payload.photos.slice(0, 3),
+      contactNote: payload.contactNote,
+      locationLabel: payload.locationLabel,
+      createdAt: new Date().toISOString(),
+    };
+    try {
+      const res = await withActionLoader(() => api.createMarketItem(newItem));
+      setMarketItems((prev) => [res.item ?? newItem, ...prev.filter((i) => i.id !== newItem.id)]);
+      showToast(
+        language === 'my'
+          ? 'ကလေးပစ္စည်းကို မျှဝေဈေးတွင် တင်ပြီးပါပြီ။'
+          : 'Child item published to market.'
+      );
+      return true;
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : language === 'my'
+          ? 'ပစ္စည်းတင်၍ မရပါ။'
+          : 'Could not publish item.'
+      );
+      return false;
+    }
+  };
+
+  const handleUpdateMarketItem = async (
+    itemId: string,
+    updates: Partial<
+      Pick<
+        MarketItem,
+        | 'title'
+        | 'description'
+        | 'category'
+        | 'condition'
+        | 'conditionNote'
+        | 'status'
+        | 'priceType'
+        | 'priceMmk'
+        | 'priceNote'
+        | 'photos'
+        | 'contactNote'
+        | 'locationLabel'
+      >
+    >
+  ): Promise<boolean> => {
+    const prevItems = marketItems;
+    setMarketItems((prev) =>
+      prev.map((item) => (item.id === itemId ? { ...item, ...updates } : item))
+    );
+    try {
+      const res = await withActionLoader(() => api.updateMarketItem(itemId, updates));
+      if (res.item) {
+        setMarketItems((prev) =>
+          prev.map((item) => (item.id === itemId ? res.item! : item))
+        );
+      }
+      showToast(
+        language === 'my' ? 'ပစ္စည်းအချက်အလက်ကို သိမ်းဆည်းပြီးပါပြီ။' : 'Item updated.'
+      );
+      return true;
+    } catch (err) {
+      setMarketItems(prevItems);
+      showToast(
+        err instanceof Error
+          ? err.message
+          : language === 'my'
+          ? 'ပြင်ဆင်၍ မရပါ။'
+          : 'Could not update item.'
+      );
+      return false;
+    }
+  };
+
+  const handleDeleteMarketItem = async (itemId: string): Promise<boolean> => {
+    const prevItems = marketItems;
+    setMarketItems((prev) => prev.filter((item) => item.id !== itemId));
+    try {
+      await withActionLoader(() => api.deleteMarketItem(itemId));
+      showToast(
+        language === 'my' ? 'ပစ္စည်းကို ဖျက်သိမ်းပြီးပါပြီ။' : 'Market item deleted.'
+      );
+      return true;
+    } catch {
+      setMarketItems(prevItems);
+      showToast(
+        language === 'my' ? 'ဖျက်သိမ်း၍ မရပါ။' : 'Could not delete market item.'
+      );
+      return false;
+    }
+  };
+
   // Household & Smart Coordination Handlers
   const handleUpdateTaskStatus = (taskId: string, status: TaskStatus) => {
     const prevTasks = tasks;
@@ -1369,6 +1505,19 @@ export default function App() {
               onCloseComposer={() => setIsComposerOpen(false)}
               onCreatePost={handleCreatePost}
               onOpenProfile={() => handleNavigate('profile')}
+              onShowToast={showToast}
+            />
+          )}
+
+          {currentView === 'market' && canAccessFullApp && (
+            <MarketView
+              language={language}
+              items={marketItems}
+              authUser={authUser}
+              currentUser={currentUser}
+              onCreateItem={handleCreateMarketItem}
+              onUpdateItem={handleUpdateMarketItem}
+              onDeleteItem={handleDeleteMarketItem}
               onShowToast={showToast}
             />
           )}
