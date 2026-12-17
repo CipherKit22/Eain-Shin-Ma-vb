@@ -896,32 +896,45 @@ export default function App() {
       });
   };
 
-  const handleToggleRestDay = (memberId: string) => {
+  const handleToggleRestDay = (memberId: string, desiredRest?: boolean) => {
     const target = members.find((m) => m.id === memberId);
-    if (!target) return;
-    const nextRest = !target.isRestDay;
+    const nextRest =
+      typeof desiredRest === 'boolean' ? desiredRest : !(target?.isRestDay ?? false);
     const nextAvailability: AvailabilityStatus = nextRest ? 'rest' : 'available';
     const nextLabel = nextRest ? 'Rest Day Active' : 'Available now';
 
-    setMembers((prev) =>
-      prev.map((m) =>
-        m.id === memberId
-          ? {
-              ...m,
-              isRestDay: nextRest,
-              availability: nextAvailability,
-              availabilityLabel: nextLabel,
-            }
-          : m
-      )
-    );
+    if (target) {
+      setMembers((prev) =>
+        prev.map((m) =>
+          m.id === memberId
+            ? {
+                ...m,
+                isRestDay: nextRest,
+                availability: nextAvailability,
+                availabilityLabel: nextLabel,
+              }
+            : m
+        )
+      );
+    }
     api
       .updateMember(memberId, {
         isRestDay: nextRest,
         availability: nextAvailability,
         availabilityLabel: nextLabel,
       })
-      .then(() => refreshHistory())
+      .then(() => {
+        refreshHistory();
+        showToast(
+          nextRest
+            ? language === 'my'
+              ? 'ယနေ့ အနားယူရက် ဖွင့်ပြီးပါပြီ။'
+              : 'Rest Day turned ON.'
+            : language === 'my'
+            ? 'ယနေ့ အနားယူရက် ပိတ်ပြီးပါပြီ။'
+            : 'Rest Day turned OFF.'
+        );
+      })
       .catch(() =>
         showToast(
           language === 'my' ? 'Rest Day ပြောင်းလဲ၍ မရပါ။' : 'Could not toggle Rest Day.'

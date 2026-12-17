@@ -2045,8 +2045,8 @@ export function createApiApp(): Express {
     }
   });
 
-  // Household Tasks (All Authenticated Family Roles)
-  app.post('/api/tasks', async (req, res) => {
+  // Household Tasks (Create: Mother & Admin; Update own tasks: All Family Roles)
+  app.post('/api/tasks', requireRoles('admin', 'mother'), async (req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
     const authUser = res.locals.authUser as AuthUser;
     const { id, title, category, priority, status, timeLabel, durationMinutes, assigneeId, dayOfWeek } =
