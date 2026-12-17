@@ -38,7 +38,7 @@ interface SmartCoordinationViewProps {
   onOpenProfile: () => void;
 }
 
-const BAR_PALETTE = ['bg-terracotta', 'bg-light-secondary', 'bg-information', 'bg-success'];
+const BAR_PALETTE = ['bg-niagara', 'bg-aqua-splash', 'bg-foam-green', 'bg-cuban-sand'];
 
 const AVAILABILITY_LABELS: Record<AvailabilityStatus, { my: string; en: string }> = {
   available: { my: 'အားလပ်နေသည်', en: 'Available' },

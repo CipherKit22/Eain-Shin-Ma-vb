@@ -1060,9 +1060,9 @@ export default function App() {
           <div
             role="status"
             aria-live="polite"
-            className="fixed top-18 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-3.5 py-1.5 rounded-full bg-white/95 backdrop-blur-md border border-light-outline-variant shadow-lg flex items-center gap-2"
+            className="fixed top-18 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4 py-2 rounded-full bg-white/95 backdrop-blur-md border border-light-outline-variant shadow-lg flex items-center gap-2.5 animate-fade-slide"
           >
-            <span className="w-4 h-4 rounded-full border-2 border-light-primary border-t-transparent animate-spin" />
+            <span className="w-4 h-4 rounded-full border-2 border-light-primary border-t-aqua-splash animate-loader-ring" />
             <span className="font-label text-label-sm text-light-on-surface font-semibold">
               {t.actionLoadingText}
             </span>
@@ -1091,16 +1091,44 @@ export default function App() {
       )}
 
       {authLoading || (authUser && dbStatus === 'loading') ? (
-        <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-8">
-          <div className="relative w-14 h-14 flex items-center justify-center">
-            <span className="absolute inset-0 rounded-2xl border-2 border-light-primary/30 animate-ping" />
-            <div className="w-12 h-12 rounded-2xl bg-light-primary flex items-center justify-center text-light-on-primary shadow-card">
-              <span className="material-symbols-outlined text-headline-md" aria-hidden="true">
+        <div className="min-h-screen flex flex-col items-center justify-center gap-5 p-8 relative">
+          <div
+            aria-hidden="true"
+            className="fixed top-0 inset-x-0 z-50 h-1 bg-light-primary/20 overflow-hidden pointer-events-none"
+          >
+            <div className="h-full bg-saffron animate-loader-bar rounded-full" />
+          </div>
+          <div className="relative w-16 h-16 flex items-center justify-center">
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 rounded-full border-[3px] border-surf-spray border-t-light-primary border-r-aqua-splash animate-loader-ring"
+            />
+            <div className="w-11 h-11 rounded-2xl bg-light-primary flex items-center justify-center text-light-on-primary shadow-card">
+              <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
                 cottage
               </span>
             </div>
           </div>
-          <p className="font-label text-label-lg text-light-on-surface-variant">{t.loadingDb}</p>
+          <div className="flex flex-col items-center gap-2">
+            <span className="font-display text-title-md text-light-on-surface font-bold">
+              {t.brandName}
+            </span>
+            <div className="flex items-center gap-1.5" aria-hidden="true">
+              <span
+                className="w-2 h-2 rounded-full bg-niagara animate-loader-wave"
+                style={{ animationDelay: '0ms' }}
+              />
+              <span
+                className="w-2 h-2 rounded-full bg-aqua-splash animate-loader-wave"
+                style={{ animationDelay: '150ms' }}
+              />
+              <span
+                className="w-2 h-2 rounded-full bg-foam-green animate-loader-wave"
+                style={{ animationDelay: '300ms' }}
+              />
+            </div>
+            <p className="font-label text-label-md text-light-on-surface-variant">{t.loadingDb}</p>
+          </div>
         </div>
       ) : !authUser ? (
         <AuthScreen

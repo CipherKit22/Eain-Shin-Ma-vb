@@ -1,37 +1,49 @@
 @import "tailwindcss";
 
 @theme {
-  /* Botanical Mint + Crisp White + Warm Saffron Palette */
-  --color-saffron: #F4CB56;
-  --color-saffron-hover: #EBC042;
-  --color-on-saffron: #18231B;
+  /* Coastal Pantone Palette: Foam Green, Surf Spray, Aqua Splash, Niagara, Seed Pearl, Sun Kiss, Cuban Sand, Dolphin */
+  --color-foam-green: #B5C79B;
+  --color-surf-spray: #B3CBC4;
+  --color-aqua-splash: #7AD1D3;
+  --color-niagara: #5282A4;
+  --color-seed-pearl: #E6E0D0;
+  --color-sun-kiss: #EED5C1;
+  --color-cuban-sand: #BC9F82;
+  --color-dolphin: #96949B;
 
-  --color-terracotta: #216E43;
-  --color-warm-beige: #ECF6EB;
-  --color-soft-brown: #18231B;
-  --color-sage-green: #2F7D4C;
-  --color-light-sage: #DCF1DA;
+  /* Primary Action Accent: Aqua Splash */
+  --color-saffron: #7AD1D3;
+  --color-saffron-hover: #64C2C5;
+  --color-on-saffron: #0F2B34;
+
+  /* Brand & Structural Aliases mapped to Niagara, Foam Green, Surf Spray, Seed Pearl & Dolphin */
+  --color-terracotta: #437193;
+  --color-warm-beige: #F5F2EB;
+  --color-soft-brown: #1A262E;
+  --color-sage-green: #5B794B;
+  --color-light-sage: #E5EED9;
   --color-cream: #FFFFFF;
-  --color-light-gray: #E2F0E0;
-  --color-border: #D5E5D3;
-  --color-muted-text: #4E6153;
+  --color-light-gray: #EAE4D7;
+  --color-border: #DDD7C9;
+  --color-muted-text: #555E66;
 
-  --color-success: #1F7A4A;
-  --color-success-container: #D8F3DC;
-  --color-on-success-container: #0F3822;
+  --color-success: #4E7644;
+  --color-success-container: #E5EED9;
+  --color-on-success-container: #1F3519;
 
-  --color-warning: #8C6200;
-  --color-warning-container: #FEF3CC;
-  --color-on-warning-container: #402C00;
+  --color-warning: #8C5E35;
+  --color-warning-container: #F5E5D7;
+  --color-on-warning-container: #452811;
 
   --color-error: #B43832;
   --color-error-container: #FEEAE8;
   --color-on-error-container: #4E0D0A;
 
-  --color-information: #2563EB;
-  --color-info-container: #E6F0FD;
-  --color-on-info-container: #133163;
+  --color-information: #437193;
+  --color-info-container: #DCECE9;
+  --color-on-info-container: #133442;
 
+  /* Semantic Availability Status (Green / Yellow / Red) */
   --color-status-green: #16A34A;
   --color-status-green-bg: #DCFCE7;
   --color-status-green-text: #14532D;
@@ -42,25 +54,28 @@
   --color-status-red-bg: #FEE2E2;
   --color-status-red-text: #7F1D1D;
 
-  --color-light-primary: #216E43;
+  /* Primary: Niagara Slate Blue */
+  --color-light-primary: #437193;
   --color-light-on-primary: #FFFFFF;
-  --color-light-primary-container: #FEF3CC;
-  --color-light-on-primary-container: #402C00;
+  --color-light-primary-container: #DCECE9;
+  --color-light-on-primary-container: #133442;
 
-  --color-light-secondary: #2F7D4C;
+  /* Secondary: Foam Green */
+  --color-light-secondary: #5B794B;
   --color-light-on-secondary: #FFFFFF;
-  --color-light-secondary-container: #DCF1DA;
-  --color-on-secondary-container: #143B23;
+  --color-light-secondary-container: #E5EED9;
+  --color-on-secondary-container: #22321B;
 
-  --color-light-surface: #ECF6EB;
-  --color-light-on-surface: #18231B;
+  /* Surface Canvas: Seed Pearl Neutrals & Crisp White */
+  --color-light-surface: #F5F2EB;
+  --color-light-on-surface: #1A262E;
   --color-light-surface-container-lowest: #FFFFFF;
-  --color-light-surface-container-low: #F6FBF5;
-  --color-light-surface-container: #E2F0E0;
-  --color-light-surface-container-high: #D3E7D1;
-  --color-light-on-surface-variant: #4E6153;
-  --color-light-outline: #738878;
-  --color-light-outline-variant: #D5E5D3;
+  --color-light-surface-container-low: #F9F7F2;
+  --color-light-surface-container: #EAE4D7;
+  --color-light-surface-container-high: #DFD8C8;
+  --color-light-on-surface-variant: #555E66;
+  --color-light-outline: #86848B;
+  --color-light-outline-variant: #DDD7C9;
 
   --radius-sm: 10px;
   --radius-md: 16px;
@@ -156,7 +171,7 @@
 }
 
 .shadow-card {
-  box-shadow: 0 8px 28px -10px rgba(24, 35, 27, 0.08);
+  box-shadow: 0 8px 28px -10px rgba(26, 38, 46, 0.08);
 }
 
 .material-symbols-outlined {
@@ -186,9 +201,54 @@
   }
 }
 
+@keyframes loaderSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes loaderWave {
+  0%,
+  80%,
+  100% {
+    transform: translateY(0) scale(0.85);
+    opacity: 0.45;
+  }
+  40% {
+    transform: translateY(-5px) scale(1.05);
+    opacity: 1;
+  }
+}
+
+@keyframes fadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .animate-loader-bar {
   width: 32%;
   animation: indeterminateBar 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.animate-loader-ring {
+  animation: loaderSpin 0.9s linear infinite;
+}
+
+.animate-loader-wave {
+  animation: loaderWave 1.05s ease-in-out infinite;
+}
+
+.animate-fade-slide {
+  animation: fadeSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
