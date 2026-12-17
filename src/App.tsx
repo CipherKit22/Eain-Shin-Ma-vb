@@ -1063,6 +1063,7 @@ export default function App() {
               tasks={tasks}
               members={members}
               currentUser={currentUser}
+              authUser={authUser}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
               onNavigate={handleNavigate}
