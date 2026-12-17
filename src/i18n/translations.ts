@@ -415,9 +415,9 @@ export const TRANSLATIONS = {
     financeSafeDailyLabel: 'ကျန်ရှိရက်အတွက် ၁ရက်စာ သုံးနိုင်ငွေ',
     financeBudgetUsedLabel: 'သုံးစွဲပြီး',
     financePrioritiesTitle: 'ကဏ္ဍအလိုက် ဦးစားပေးအဆင့်',
-    prioHigh: 'အရေးကြီးဆုံး',
-    prioMedium: 'ပုံမှန်လိုအပ်',
-    prioLow: 'လျှော့သုံးနိုင်',
+    prioHigh: 'မြင့်',
+    prioMedium: 'ပုံမှန်',
+    prioLow: 'နိမ့်',
     saveBudgetBtn: 'ဘတ်ဂျက်နှင့် ဦးစားပေး သိမ်းမယ်',
 
     // Alerts Page & Task Assistant
@@ -751,9 +751,9 @@ export const TRANSLATIONS = {
     financeSafeDailyLabel: 'Safe Daily Budget (Remaining Days)',
     financeBudgetUsedLabel: 'Budget Used',
     financePrioritiesTitle: 'Category Priorities',
-    prioHigh: 'Must-Pay (High)',
-    prioMedium: 'Normal (Medium)',
-    prioLow: 'Flexible (Low)',
+    prioHigh: 'High',
+    prioMedium: 'Medium',
+    prioLow: 'Low',
     saveBudgetBtn: 'Save Budget Plan',
 
     // Alerts Page & Task Assistant
