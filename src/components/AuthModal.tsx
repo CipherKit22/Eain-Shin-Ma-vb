@@ -13,17 +13,6 @@ interface AuthModalProps {
   onAuthSuccess: (user: AuthUser, token: string) => void;
 }
 
-const AVATAR_CHOICES: {
-  key: Exclude<AvatarKey, 'anon'>;
-  role: { my: string; en: string };
-}[] = [
-  { key: 'thiri', role: { my: 'မေမေ', en: 'Mother' } },
-  { key: 'koaung', role: { my: 'ဖေဖေ', en: 'Father' } },
-  { key: 'maungmaung', role: { my: 'သား', en: 'Son' } },
-  { key: 'hinn', role: { my: 'သမီး', en: 'Daughter' } },
-  { key: 'maymay', role: { my: 'မိသားစုဝင်', en: 'Family Member' } },
-];
-
 function isValidPhoneOrEmail(raw: string): boolean {
   const trimmed = raw.trim();
   if (!trimmed) return false;
@@ -34,6 +23,14 @@ function isValidPhoneOrEmail(raw: string): boolean {
   if (!/^\+?\d+$/.test(digits)) return false;
   const count = digits.startsWith('+') ? digits.length - 1 : digits.length;
   return count >= 8 && count <= 15;
+}
+
+function isValidLoginInput(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (isValidPhoneOrEmail(trimmed)) return true;
+  // Also allow Mother-generated Family Member Login IDs (3–40 chars)
+  return /^[a-zA-Z0-9._-]{3,40}$/.test(trimmed);
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -50,8 +47,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [password, setPassword] = React.useState('');
   const [showPassword, setShowPassword] = React.useState(false);
   const [name, setName] = React.useState('');
-  const [avatarKey, setAvatarKey] = React.useState<Exclude<AvatarKey, 'anon'>>('thiri');
-  const [roleLabel, setRoleLabel] = React.useState(AVATAR_CHOICES[0].role[language]);
+  const avatarKey: Exclude<AvatarKey, 'anon'> = 'thiri';
   const [error, setError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
 
@@ -63,13 +59,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   }, [open, initialMode]);
 
-  React.useEffect(() => {
-    const matched = AVATAR_CHOICES.find((c) => c.key === avatarKey);
-    if (matched) {
-      setRoleLabel(matched.role[language]);
-    }
-  }, [avatarKey, language]);
-
   if (!open) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -77,11 +66,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setError(null);
 
     const cleanIdentifier = identifier.trim();
-    if (!isValidPhoneOrEmail(cleanIdentifier)) {
+    if (mode === 'signup') {
+      if (!isValidPhoneOrEmail(cleanIdentifier)) {
+        setError(
+          language === 'my'
+            ? 'မိခင်အကောင့်ဖွင့်ရန် မှန်ကန်သော ဖုန်းနံပါတ် သို့မဟုတ် အီးမေးလ် ထည့်သွင်းပါ။'
+            : 'Mothers must register with a valid phone number or email address.'
+        );
+        return;
+      }
+      if (!name.trim()) {
+        setError(
+          language === 'my' ? 'မိခင်အမည်ကို ထည့်သွင်းပါ။' : 'Please enter your name.'
+        );
+        return;
+      }
+    } else if (!isValidLoginInput(cleanIdentifier)) {
       setError(
         language === 'my'
-          ? 'မှန်ကန်သော ဖုန်းနံပါတ် (သို့) အီးမေးလ် ထည့်သွင်းပါ။'
-          : 'Please enter a valid phone number or email address.'
+          ? 'မှန်ကန်သော ဖုန်းနံပါတ်၊ အီးမေးလ် သို့မဟုတ် Login ID ထည့်သွင်းပါ။'
+          : 'Please enter a valid phone number, email, or family Login ID.'
       );
       return;
     }
@@ -95,13 +99,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
 
-    if (mode === 'signup' && !name.trim()) {
-      setError(
-        language === 'my' ? 'သင့်အမည်ကို ထည့်သွင်းပါ။' : 'Please enter your name.'
-      );
-      return;
-    }
-
     setSubmitting(true);
     try {
       const result =
@@ -111,7 +108,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               identifier: cleanIdentifier,
               password,
               name: name.trim(),
-              roleLabel: roleLabel.trim() || AVATAR_CHOICES[0].role[language],
               avatarKey,
             });
       onAuthSuccess(result.user, result.token);
@@ -203,52 +199,37 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
           {mode === 'signup' && (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-md text-light-on-surface">
-                    {t.memberNameLabel}
-                  </span>
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder={language === 'my' ? 'ဥပမာ - သီရိ' : 'e.g. Thiri'}
-                    className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-md text-light-on-surface">
-                    {t.memberRoleLabel}
-                  </span>
-                  <select
-                    value={avatarKey}
-                    onChange={(e) =>
-                      setAvatarKey(e.target.value as Exclude<AvatarKey, 'anon'>)
-                    }
-                    className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none"
-                  >
-                    {AVATAR_CHOICES.map((choice) => (
-                      <option key={choice.key} value={choice.key}>
-                        {choice.role[language]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+              <div className="px-3.5 py-2.5 rounded-xl bg-light-secondary-container/70 border border-light-primary/20 text-light-on-secondary-container text-label-sm">
+                {t.authSignupOnlyMotherHint}
               </div>
+
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-md text-light-on-surface">
+                  {t.memberNameLabel}
+                </span>
+                <input
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={language === 'my' ? 'ဥပမာ - ဒေါ်သီရိ' : 'e.g. Daw Thiri'}
+                  className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none"
+                />
+              </label>
 
               <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-light-surface-container-low border border-light-outline-variant">
                 <Avatar
                   avatarKey={avatarKey}
-                  alt={name.trim() || roleLabel}
+                  alt={name.trim() || (language === 'my' ? 'မေမေ' : 'Mother')}
                   className="w-8 h-8"
                 />
                 <div className="flex flex-col min-w-0">
                   <span className="font-label text-label-md text-light-on-surface truncate">
-                    {name.trim() || (language === 'my' ? 'သင့်အမည်' : 'Your Name')}
+                    {name.trim() || (language === 'my' ? 'မေမေ' : 'Mother')}
                   </span>
-                  <span className="text-label-sm text-light-on-surface-variant">{roleLabel}</span>
+                  <span className="text-label-sm text-light-primary font-semibold">
+                    {language === 'my' ? 'မိခင် (Admin / Full Access)' : 'Mother (Full Access)'}
+                  </span>
                 </div>
               </div>
             </>
@@ -256,21 +237,25 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
           <label className="flex flex-col gap-1">
             <span className="font-label text-label-md text-light-on-surface">
-              {t.authEmailLabel}
+              {mode === 'signup' ? t.authSignupEmailLabel : t.authEmailLabel}
             </span>
             <input
               type="text"
-              inputMode="email"
+              inputMode={mode === 'signup' ? 'email' : 'text'}
               required
               autoComplete="username"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
-              placeholder={t.authEmailPlaceholder}
+              placeholder={
+                mode === 'signup' ? t.authSignupEmailPlaceholder : t.authEmailPlaceholder
+              }
               className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none"
             />
-            <span className="text-label-sm text-light-on-surface-variant">
-              {t.authIdentifierHint}
-            </span>
+            {mode === 'login' && (
+              <span className="text-label-sm text-light-on-surface-variant">
+                {t.authIdentifierHint}
+              </span>
+            )}
           </label>
 
           <label className="flex flex-col gap-1">

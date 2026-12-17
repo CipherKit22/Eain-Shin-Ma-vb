@@ -1,20 +1,7 @@
 import React from 'react';
-import {
-  TRANSLATIONS,
-  formatDigits,
-  formatMmk,
-  localizeTimeLabel,
-  type Language,
-} from '../i18n/translations';
-import type {
-  AppView,
-  ArticleItem,
-  DirectMessage,
-  FamilyMember,
-  NotificationItem,
-  RecipeItem,
-} from '../types';
-import { Avatar, ResilientImage } from './Avatar';
+import { TRANSLATIONS, localizeTimeLabel, type Language } from '../i18n/translations';
+import type { AppView, DirectMessage, FamilyMember, NotificationItem } from '../types';
+import { Avatar } from './Avatar';
 
 interface NotificationsModalProps {
   open: boolean;
@@ -223,12 +210,9 @@ export const MessagesModal: React.FC<MessagesModalProps> = ({
 };
 
 interface DetailModalProps {
-  recipe: RecipeItem | null;
-  article: ArticleItem | null;
   infoTopic: string | null;
   language: Language;
   onClose: () => void;
-  onAddShoppingTask: (recipeTitle: string) => void;
 }
 
 const INFO_COPY: Record<string, { title: { my: string; en: string }; body: { my: string; en: string } }> = {
@@ -270,15 +254,11 @@ const INFO_COPY: Record<string, { title: { my: string; en: string }; body: { my:
 };
 
 export const DetailModal: React.FC<DetailModalProps> = ({
-  recipe,
-  article,
   infoTopic,
   language,
   onClose,
-  onAddShoppingTask,
 }) => {
-  const t = TRANSLATIONS[language];
-  if (!recipe && !article && !infoTopic) return null;
+  if (!infoTopic) return null;
 
   return (
     <div
@@ -289,10 +269,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
       <div className="bg-white border border-light-outline-variant rounded-2xl max-w-2xl w-full p-4 sm:p-6 flex flex-col gap-4 sm:gap-5 shadow-xl max-h-[90dvh] overflow-y-auto">
         <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
           <h2 className="font-display text-headline-sm text-light-on-surface">
-            {recipe?.title ??
-              article?.title ??
-              INFO_COPY[infoTopic ?? '']?.title[language] ??
-              infoTopic}
+            {INFO_COPY[infoTopic]?.title[language] ?? infoTopic}
           </h2>
           <button
             type="button"
@@ -304,80 +281,9 @@ export const DetailModal: React.FC<DetailModalProps> = ({
           </button>
         </div>
 
-        {recipe && (
-          <div className="flex flex-col gap-gutter-md">
-            <ResilientImage
-              src={recipe.image}
-              alt={recipe.imageAlt}
-              className="w-full h-56 object-cover rounded-sm"
-              fallbackIcon="skillet"
-            />
-            <p className="text-label-md text-light-primary tabular-nums">
-              {recipe.categoryLabel} · {t.durationLabel}{' '}
-              {formatDigits(recipe.durationMinutes, language)} {t.minutesUnit} ·{' '}
-              {formatMmk(recipe.estimatedCostMmk, language)}
-            </p>
-            <p className="text-body-md text-light-on-surface">{recipe.description}</p>
-            <div className="flex flex-col gap-gutter-xs">
-              <h3 className="font-title text-title-md text-light-on-surface">
-                {t.ingredientsHeading}
-              </h3>
-              <ul className="list-disc pl-6 text-body-md text-light-on-surface-variant space-y-1">
-                {recipe.ingredients.map((ing, i) => (
-                  <li key={i}>{ing}</li>
-                ))}
-              </ul>
-            </div>
-            <div className="flex flex-col gap-gutter-xs">
-              <h3 className="font-title text-title-md text-light-on-surface">{t.stepsHeading}</h3>
-              <ol className="list-decimal pl-6 text-body-md text-light-on-surface-variant space-y-1">
-                {recipe.steps.map((step, i) => (
-                  <li key={i}>{step}</li>
-                ))}
-              </ol>
-            </div>
-            <div className="flex justify-end gap-gutter-sm pt-gutter-md border-t border-light-outline-variant">
-              <button
-                type="button"
-                onClick={() => {
-                  onAddShoppingTask(recipe.title);
-                  onClose();
-                }}
-                className="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
-              >
-                {t.addShoppingBtn}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {article && (
-          <div className="flex flex-col gap-gutter-md">
-            <ResilientImage
-              src={article.image}
-              alt={article.imageAlt}
-              className="w-full h-56 object-cover rounded-sm"
-              fallbackIcon="menu_book"
-            />
-            <p className="text-label-md text-light-secondary">
-              {article.categoryLabel} · {t.readTimeLabel}{' '}
-              {formatDigits(article.readMinutes, language)} {t.minutesUnit} · {article.authorName}
-            </p>
-            <div className="flex flex-col gap-gutter-md">
-              {article.paragraphs.map((p, i) => (
-                <p key={i} className="text-body-lg text-light-on-surface">
-                  {p}
-                </p>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {infoTopic && (
-          <p className="text-body-lg text-light-on-surface">
-            {INFO_COPY[infoTopic]?.body[language] ?? ''}
-          </p>
-        )}
+        <p className="text-body-lg text-light-on-surface">
+          {INFO_COPY[infoTopic]?.body[language] ?? ''}
+        </p>
       </div>
     </div>
   );

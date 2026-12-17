@@ -31,14 +31,19 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 }) => {
   const t = TRANSLATIONS[language];
   const isHouseholdActive = currentView === 'household' || currentView === 'smart';
+  const canAccessFullApp = authUser?.role === 'admin' || authUser?.role === 'mother';
 
-  const navItems: { id: AppView; label: string }[] = [
-    { id: 'community', label: t.navCommunity },
-    { id: 'household', label: t.navHousehold },
-    { id: 'recipes', label: t.navRecipes },
-    { id: 'finance', label: t.navFinance },
-    { id: 'resources', label: t.navResources },
-  ];
+  const navItems: { id: AppView; label: string }[] = canAccessFullApp
+    ? [
+        { id: 'community', label: t.navCommunity },
+        { id: 'household', label: t.navHousehold },
+        { id: 'history', label: t.navHistory },
+        { id: 'finance', label: t.navFinance },
+      ]
+    : [
+        { id: 'household', label: t.navHousehold },
+        { id: 'history', label: t.navHistory },
+      ];
 
   const displayName = currentUser?.name ?? authUser?.name ?? t.navProfile;
 
@@ -48,7 +53,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         {/* Zone 1: Brand Wordmark */}
         <button
           type="button"
-          onClick={() => onNavigate('landing')}
+          onClick={() => onNavigate(canAccessFullApp ? 'landing' : 'household')}
           className="flex items-center gap-2.5 min-w-0 shrink text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary rounded-xl cursor-pointer"
         >
           <div className="w-9 h-9 rounded-xl bg-light-primary flex items-center justify-center text-light-on-primary shrink-0">
@@ -61,7 +66,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </span>
         </button>
 
-        {/* Zone 2: Clean Single-Line Navigation */}
+        {/* Zone 2: Role-Filtered Navigation */}
         <nav aria-label="Main navigation" className="hidden md:flex items-center gap-1">
           {navItems.map((item) => {
             const active =
@@ -137,21 +142,23 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             />
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenComposer}
-            aria-label={t.newPostBtn}
-            className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 h-9 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron font-label text-label-md font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-              add
-            </span>
-            <span className="hidden sm:inline">{t.newPostBtn}</span>
-          </button>
+          {canAccessFullApp && (
+            <button
+              type="button"
+              onClick={onOpenComposer}
+              aria-label={t.newPostBtn}
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 h-9 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron font-label text-label-md font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                add
+              </span>
+              <span className="hidden sm:inline">{t.newPostBtn}</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Slim Mobile Quick Strip for Finance & Guides */}
+      {/* Slim Mobile Quick Strip */}
       <div className="md:hidden border-t border-light-outline-variant bg-light-surface-container-low px-3 h-10 flex items-center justify-between gap-2 overflow-x-auto">
         <div className="flex items-center gap-1">
           {navItems.map((item) => {

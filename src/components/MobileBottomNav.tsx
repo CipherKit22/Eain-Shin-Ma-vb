@@ -1,9 +1,10 @@
 import React from 'react';
 import { TRANSLATIONS, type Language } from '../i18n/translations';
-import type { AppView } from '../types';
+import type { AppView, UserRole } from '../types';
 
 interface MobileBottomNavProps {
   currentView: AppView;
+  userRole: UserRole;
   onNavigate: (view: AppView) => void;
   onOpenNotifications: () => void;
   unreadNotifications: number;
@@ -12,6 +13,7 @@ interface MobileBottomNavProps {
 
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   currentView,
+  userRole,
   onNavigate,
   onOpenNotifications,
   unreadNotifications,
@@ -19,26 +21,33 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
 }) => {
   const t = TRANSLATIONS[language];
   const isHousehold = currentView === 'household' || currentView === 'smart';
+  const canAccessFullApp = userRole === 'admin' || userRole === 'mother';
 
   return (
     <nav
       aria-label="Mobile bottom navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-light-outline-variant min-h-16 grid grid-cols-5 items-center px-1 pb-[env(safe-area-inset-bottom)] shadow-sm"
+      className={`md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-light-outline-variant min-h-16 grid ${
+        canAccessFullApp ? 'grid-cols-5' : 'grid-cols-4'
+      } items-center px-1 pb-[env(safe-area-inset-bottom)] shadow-sm`}
     >
-      <button
-        type="button"
-        onClick={() => onNavigate('community')}
-        className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-colors ${
-          currentView === 'community'
-            ? 'text-light-primary font-semibold'
-            : 'text-light-on-surface-variant'
-        }`}
-      >
-        <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-          forum
-        </span>
-        <span className="text-[11px] leading-tight truncate max-w-full px-1">{t.navCommunity}</span>
-      </button>
+      {canAccessFullApp && (
+        <button
+          type="button"
+          onClick={() => onNavigate('community')}
+          className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-colors ${
+            currentView === 'community'
+              ? 'text-light-primary font-semibold'
+              : 'text-light-on-surface-variant'
+          }`}
+        >
+          <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+            forum
+          </span>
+          <span className="text-[11px] leading-tight truncate max-w-full px-1">
+            {t.navCommunity}
+          </span>
+        </button>
+      )}
 
       <button
         type="button"
@@ -55,32 +64,51 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
 
       <button
         type="button"
-        onClick={() => onNavigate('recipes')}
+        onClick={() => onNavigate('history')}
         className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-colors ${
-          currentView === 'recipes'
+          currentView === 'history'
             ? 'text-light-primary font-semibold'
             : 'text-light-on-surface-variant'
         }`}
       >
         <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-          skillet
+          history
         </span>
-        <span className="text-[11px] leading-tight truncate max-w-full px-1">{t.navRecipes}</span>
+        <span className="text-[11px] leading-tight truncate max-w-full px-1">{t.navHistory}</span>
       </button>
 
-      <button
-        type="button"
-        onClick={onOpenNotifications}
-        className="relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-light-on-surface-variant cursor-pointer"
-      >
-        <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-          notifications
-        </span>
-        {unreadNotifications > 0 && (
-          <span className="absolute top-1.5 right-4 w-2 h-2 rounded-full bg-light-primary" />
-        )}
-        <span className="text-[11px] leading-tight truncate max-w-full px-1">{t.navAlerts}</span>
-      </button>
+      {canAccessFullApp ? (
+        <button
+          type="button"
+          onClick={() => onNavigate('finance')}
+          className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-colors ${
+            currentView === 'finance'
+              ? 'text-light-primary font-semibold'
+              : 'text-light-on-surface-variant'
+          }`}
+        >
+          <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+            account_balance_wallet
+          </span>
+          <span className="text-[11px] leading-tight truncate max-w-full px-1">
+            {t.navFinance}
+          </span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={onOpenNotifications}
+          className="relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-light-on-surface-variant cursor-pointer"
+        >
+          <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+            notifications
+          </span>
+          {unreadNotifications > 0 && (
+            <span className="absolute top-1.5 right-6 w-2 h-2 rounded-full bg-light-primary" />
+          )}
+          <span className="text-[11px] leading-tight truncate max-w-full px-1">{t.navAlerts}</span>
+        </button>
+      )}
 
       <button
         type="button"

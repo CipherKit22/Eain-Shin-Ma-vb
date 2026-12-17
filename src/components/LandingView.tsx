@@ -4,20 +4,17 @@ import {
   CATEGORY_LABELS,
   TRANSLATIONS,
   formatDigits,
-  formatMmk,
   localizeTimeLabel,
   type Language,
 } from '../i18n/translations';
 import type {
   AppView,
-  ArticleItem,
   AuthUser,
   FamilyMember,
   ForumCategoryId,
   ForumPost,
   HouseholdTask,
   PublicSummary,
-  RecipeItem,
 } from '../types';
 import { Avatar, ResilientImage } from './Avatar';
 import { LanguageSwitcher } from './LanguageSwitcher';
@@ -29,16 +26,12 @@ interface LandingViewProps {
   posts: ForumPost[];
   tasks: HouseholdTask[];
   members: FamilyMember[];
-  recipes: RecipeItem[];
-  articles: ArticleItem[];
   currentUser: FamilyMember | null;
   language: Language;
   onChangeLanguage: (lang: Language) => void;
   onNavigate: (view: AppView) => void;
   onOpenCommunityCategory: (category: ForumCategoryId) => void;
   onOpenAuth: (mode: 'login' | 'signup') => void;
-  onOpenRecipe: (recipe: RecipeItem) => void;
-  onOpenArticle: (article: ArticleItem) => void;
   onOpenInfoModal: (topic: string) => void;
 }
 
@@ -80,8 +73,8 @@ const COMMUNITY_CATEGORIES: {
     icon: 'savings',
     title: { my: 'မိသားစု ငွေကြေး', en: 'Finance' },
     description: {
-      my: 'လစဉ်ဘတ်ဂျက်စီမံမှုနှင့် စုဆောင်းငွေ မှတ်တမ်းတင်ခြင်း။',
-      en: 'Monthly budgets and smart household spending.',
+      my: 'လစဉ်ဘတ်ဂျက်စီမံမှုနှင့် ၁ရက်စာ ငွေစာရင်း မှတ်တမ်းတင်ခြင်း။',
+      en: '1-day summaries, monthly budgets, and receipt tracking.',
     },
   },
   {
@@ -111,29 +104,26 @@ export const LandingView: React.FC<LandingViewProps> = ({
   posts,
   tasks,
   members,
-  recipes,
-  articles,
   currentUser,
   language,
   onChangeLanguage,
   onNavigate,
   onOpenCommunityCategory,
   onOpenAuth,
-  onOpenRecipe,
-  onOpenArticle,
   onOpenInfoModal,
 }) => {
   const t = TRANSLATIONS[language];
+  const canAccessFullApp = authUser?.role === 'admin' || authUser?.role === 'mother';
+  const defaultWorkspaceView: AppView = canAccessFullApp ? 'community' : 'household';
+
   const completedCount = tasks.filter((item) => item.status === 'completed').length;
   const displayPct = tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 0;
 
   const memberCount = isAuthenticated ? members.length : publicSummary?.members ?? 0;
   const postCount = isAuthenticated ? posts.length : publicSummary?.posts ?? 0;
-  const recipeCount = isAuthenticated ? recipes.length : publicSummary?.recipes ?? 0;
+  const taskCount = isAuthenticated ? tasks.length : publicSummary?.tasks ?? 0;
 
   const featuredPosts = posts.slice(0, 2);
-  const featuredRecipe = recipes[0];
-  const featuredArticle = articles[0];
 
   const requireLoginThen = (action: () => void) => {
     if (!isAuthenticated) {
@@ -172,14 +162,6 @@ export const LandingView: React.FC<LandingViewProps> = ({
             >
               {t.landingNavCommunity}
             </a>
-            {isAuthenticated && (
-              <a
-                href="#recipes-resources"
-                className="font-label text-label-md text-light-on-surface-variant hover:text-light-primary transition-colors whitespace-nowrap"
-              >
-                {t.landingNavRecipes}
-              </a>
-            )}
           </nav>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
@@ -204,7 +186,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onNavigate('community')}
+                  onClick={() => onNavigate(defaultWorkspaceView)}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron font-label text-label-md font-semibold transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <span>{t.authOpenWorkspace}</span>
@@ -257,7 +239,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
                   <>
                     <button
                       type="button"
-                      onClick={() => onNavigate('community')}
+                      onClick={() => onNavigate(defaultWorkspaceView)}
                       className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron font-label text-label-lg font-semibold transition-colors cursor-pointer"
                     >
                       <span>{t.landingEnterCommunity}</span>
@@ -317,9 +299,9 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 </span>
                 <span className="hidden sm:inline">
                   <strong className="font-display text-title-md text-light-on-surface tabular-nums">
-                    {formatDigits(recipeCount, language)}
+                    {formatDigits(taskCount, language)}
                   </strong>{' '}
-                  {t.navRecipes}
+                  {t.heroTasksLabel}
                 </span>
               </div>
             </div>
@@ -357,7 +339,9 @@ export const LandingView: React.FC<LandingViewProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
               <button
                 type="button"
-                onClick={() => requireLoginThen(() => onNavigate('community'))}
+                onClick={() =>
+                  requireLoginThen(() => onNavigate(canAccessFullApp ? 'community' : 'household'))
+                }
                 className="text-left bg-white border border-light-outline-variant rounded-2xl p-6 flex flex-col gap-3 hover:border-light-primary transition-colors cursor-pointer"
               >
                 <span className="material-symbols-outlined text-headline-md text-light-primary" aria-hidden="true">
@@ -385,11 +369,13 @@ export const LandingView: React.FC<LandingViewProps> = ({
 
               <button
                 type="button"
-                onClick={() => requireLoginThen(() => onNavigate('recipes'))}
+                onClick={() =>
+                  requireLoginThen(() => onNavigate(canAccessFullApp ? 'finance' : 'history'))
+                }
                 className="text-left bg-white border border-light-outline-variant rounded-2xl p-6 flex flex-col gap-3 hover:border-light-primary transition-colors cursor-pointer"
               >
                 <span className="material-symbols-outlined text-headline-md text-warning" aria-hidden="true">
-                  menu_book
+                  calendar_month
                 </span>
                 <h3 className="font-display text-title-lg text-light-on-surface font-semibold">
                   {t.help3Title}
@@ -410,28 +396,35 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 </h2>
                 <p className="text-body-md text-light-on-surface-variant">{t.categoriesSubtitle}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => requireLoginThen(() => onOpenCommunityCategory('all'))}
-                className="self-start sm:self-auto font-label text-label-md text-light-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
-              >
-                <span>{t.viewAllCategories}</span>
-                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                  arrow_forward
-                </span>
-              </button>
+              {(!isAuthenticated || canAccessFullApp) && (
+                <button
+                  type="button"
+                  onClick={() => requireLoginThen(() => onOpenCommunityCategory('all'))}
+                  className="self-start sm:self-auto font-label text-label-md text-light-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <span>{t.viewAllCategories}</span>
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    arrow_forward
+                  </span>
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
               {COMMUNITY_CATEGORIES.map((cat) => {
-                const count = isAuthenticated
-                  ? posts.filter((p) => p.category === cat.id).length
-                  : null;
+                const count =
+                  isAuthenticated && canAccessFullApp
+                    ? posts.filter((p) => p.category === cat.id).length
+                    : null;
                 return (
                   <button
                     key={cat.id}
                     type="button"
-                    onClick={() => requireLoginThen(() => onOpenCommunityCategory(cat.id))}
+                    onClick={() =>
+                      requireLoginThen(() =>
+                        canAccessFullApp ? onOpenCommunityCategory(cat.id) : onNavigate('household')
+                      )
+                    }
                     className="text-left h-full bg-white border border-light-outline-variant rounded-2xl p-5 hover:border-light-primary transition-colors flex flex-col gap-2.5 cursor-pointer"
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -462,66 +455,65 @@ export const LandingView: React.FC<LandingViewProps> = ({
 
         {/* Live Authenticated Previews */}
         {isAuthenticated && (
-          <section
-            id="recipes-resources"
-            className="bg-light-surface-container-low border-t border-light-outline-variant py-12 md:py-16"
-          >
+          <section className="bg-light-surface-container-low border-t border-light-outline-variant py-12 md:py-16">
             <div className="max-w-7xl mx-auto px-4 md:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              <div className="lg:col-span-7 flex flex-col gap-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-display text-headline-md text-light-on-surface">
-                    {t.recentDiscussionsTitle}
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('community')}
-                    className="font-label text-label-md text-light-primary hover:underline cursor-pointer"
-                  >
-                    {t.navCommunity}
-                  </button>
-                </div>
-
-                {featuredPosts.length === 0 ? (
-                  <div className="bg-white border border-light-outline-variant rounded-2xl p-6 flex flex-col gap-3">
-                    <p className="text-body-md text-light-on-surface-variant">
-                      {t.noDiscussionsHint}
-                    </p>
+              {canAccessFullApp && (
+                <div className="lg:col-span-7 flex flex-col gap-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-display text-headline-md text-light-on-surface">
+                      {t.recentDiscussionsTitle}
+                    </h2>
                     <button
                       type="button"
                       onClick={() => onNavigate('community')}
-                      className="self-start px-4 py-2 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron font-label text-label-md font-semibold cursor-pointer"
+                      className="font-label text-label-md text-light-primary hover:underline cursor-pointer"
                     >
-                      {t.createFirstPost}
+                      {t.navCommunity}
                     </button>
                   </div>
-                ) : (
-                  <div className="flex flex-col gap-3">
-                    {featuredPosts.map((post) => (
-                      <article
-                        key={post.id}
-                        onClick={() => onNavigate('community')}
-                        className="bg-white border border-light-outline-variant rounded-2xl p-5 flex flex-col gap-2 hover:border-light-primary transition-colors cursor-pointer"
-                      >
-                        <div className="flex items-center justify-between gap-2 text-label-sm text-light-on-surface-variant">
-                          <span className="font-medium text-light-on-surface">{post.authorName}</span>
-                          <span>
-                            {CATEGORY_LABELS[post.category]?.[language] ?? post.categoryLabel} ·{' '}
-                            {localizeTimeLabel(post.timeLabel, language)}
-                          </span>
-                        </div>
-                        <h3 className="font-display text-title-md text-light-on-surface font-semibold">
-                          {post.title}
-                        </h3>
-                        <p className="text-body-md text-light-on-surface-variant line-clamp-2">
-                          {post.body}
-                        </p>
-                      </article>
-                    ))}
-                  </div>
-                )}
-              </div>
 
-              <div className="lg:col-span-5 flex flex-col gap-4">
+                  {featuredPosts.length === 0 ? (
+                    <div className="bg-white border border-light-outline-variant rounded-2xl p-6 flex flex-col gap-3">
+                      <p className="text-body-md text-light-on-surface-variant">
+                        {t.noDiscussionsHint}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('community')}
+                        className="self-start px-4 py-2 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron font-label text-label-md font-semibold cursor-pointer"
+                      >
+                        {t.createFirstPost}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-3">
+                      {featuredPosts.map((post) => (
+                        <article
+                          key={post.id}
+                          onClick={() => onNavigate('community')}
+                          className="bg-white border border-light-outline-variant rounded-2xl p-5 flex flex-col gap-2 hover:border-light-primary transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-label-sm text-light-on-surface-variant">
+                            <span className="font-medium text-light-on-surface">{post.authorName}</span>
+                            <span>
+                              {CATEGORY_LABELS[post.category]?.[language] ?? post.categoryLabel} ·{' '}
+                              {localizeTimeLabel(post.timeLabel, language)}
+                            </span>
+                          </div>
+                          <h3 className="font-display text-title-md text-light-on-surface font-semibold">
+                            {post.title}
+                          </h3>
+                          <p className="text-body-md text-light-on-surface-variant line-clamp-2">
+                            {post.body}
+                          </p>
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className={`${canAccessFullApp ? 'lg:col-span-5' : 'lg:col-span-12'} flex flex-col gap-4`}>
                 <div className="flex items-center justify-between">
                   <h2 className="font-display text-headline-md text-light-on-surface">
                     {t.householdPreviewTitle}
@@ -553,36 +545,17 @@ export const LandingView: React.FC<LandingViewProps> = ({
                       style={{ width: `${displayPct}%` }}
                     />
                   </div>
-                  {featuredRecipe && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenRecipe(featuredRecipe);
-                      }}
-                      className="text-left pt-3 border-t border-light-outline-variant flex items-center justify-between gap-2 text-label-md text-light-on-surface hover:text-light-primary cursor-pointer"
-                    >
-                      <span className="truncate">{featuredRecipe.title}</span>
-                      <span className="text-label-sm text-light-on-surface-variant shrink-0 tabular-nums">
-                        {formatMmk(featuredRecipe.estimatedCostMmk, language)}
-                      </span>
-                    </button>
-                  )}
-                  {featuredArticle && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenArticle(featuredArticle);
-                      }}
-                      className="text-left pt-3 border-t border-light-outline-variant flex items-center justify-between gap-2 text-label-md text-light-on-surface hover:text-light-primary cursor-pointer"
-                    >
-                      <span className="truncate">{featuredArticle.title}</span>
-                      <span className="text-label-sm text-light-on-surface-variant shrink-0 tabular-nums">
-                        {formatDigits(featuredArticle.readMinutes, language)} {t.minutesUnit}
-                      </span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onNavigate('history');
+                    }}
+                    className="text-left pt-3 border-t border-light-outline-variant flex items-center justify-between gap-2 text-label-md text-light-primary hover:underline cursor-pointer"
+                  >
+                    <span>{t.navHistory}</span>
+                    <span className="material-symbols-outlined text-title-md">arrow_forward</span>
+                  </button>
                 </div>
               </div>
             </div>

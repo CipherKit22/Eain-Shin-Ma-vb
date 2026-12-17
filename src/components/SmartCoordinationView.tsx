@@ -3,6 +3,7 @@ import {
   TASK_CATEGORY_LABELS,
   TRANSLATIONS,
   formatDigits,
+  formatOccupationRole,
   localizeTimeLabel,
   type Language,
 } from '../i18n/translations';
@@ -40,14 +41,22 @@ const AVAILABILITY_LABELS: Record<AvailabilityStatus, { my: string; en: string }
   available: { my: 'အားလပ်နေသည်', en: 'Available' },
   partially: { my: 'တစ်ပိုင်းအားလပ်', en: 'Partly free' },
   busy: { my: 'အလုပ်များနေသည်', en: 'Busy' },
-  rest: { my: 'အနားယူနေသည်', en: 'Resting' },
+  rest: { my: 'အနားယူနေသည်', en: 'Rest' },
 };
 
+// Strict Green / Yellow / Red availability indicators
 const AVAILABILITY_DOTS: Record<AvailabilityStatus, string> = {
-  available: 'bg-success',
-  partially: 'bg-warning',
-  busy: 'bg-error',
-  rest: 'bg-light-primary',
+  available: 'bg-status-green',
+  partially: 'bg-status-yellow',
+  busy: 'bg-status-red',
+  rest: 'bg-status-red',
+};
+
+const AVAILABILITY_PILLS: Record<AvailabilityStatus, string> = {
+  available: 'bg-status-green-bg text-status-green-text border-status-green/40',
+  partially: 'bg-status-yellow-bg text-status-yellow-text border-status-yellow/40',
+  busy: 'bg-status-red-bg text-status-red-text border-status-red/40',
+  rest: 'bg-status-red-bg text-status-red-text border-status-red/40',
 };
 
 export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
@@ -178,7 +187,7 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
 
   return (
     <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-8 py-6 flex flex-col gap-6 pb-24 md:pb-12">
-      {/* Unified Header with Task Board | Fair Share Switcher */}
+      {/* Unified Header with Task Board | Fair Share | History Switcher */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="font-display text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
@@ -201,6 +210,13 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
               className="px-3.5 py-1.5 rounded-lg bg-white text-light-on-surface font-label text-label-md font-semibold shadow-xs"
             >
               {t.tasksTabFairShare}
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('history')}
+              className="px-3.5 py-1.5 rounded-lg text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md cursor-pointer"
+            >
+              {t.tasksTabHistory}
             </button>
           </div>
 
@@ -228,7 +244,7 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
         </div>
       </div>
 
-      {/* Availability Status Strip */}
+      {/* Availability Status Strip with Green / Yellow / Red & Time Slots */}
       {members.length === 0 ? (
         <section className="bg-white border border-light-outline-variant rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex flex-col gap-1">
@@ -251,14 +267,26 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
           {members.map((member) => (
             <div
               key={member.id}
-              className="bg-white border border-light-outline-variant rounded-2xl p-4 flex items-center gap-3"
+              className="bg-white border border-light-outline-variant rounded-2xl p-4 flex flex-col gap-2.5"
             >
-              <Avatar avatarKey={member.avatarKey} alt={member.name} className="w-10 h-10" />
-              <div className="flex flex-col min-w-0">
-                <span className="font-title text-title-md text-light-on-surface truncate">
-                  {member.name}
-                </span>
-                <span className="inline-flex items-center gap-1.5 text-label-md text-light-on-surface-variant">
+              <div className="flex items-center gap-3">
+                <Avatar avatarKey={member.avatarKey} alt={member.name} className="w-10 h-10" />
+                <div className="flex flex-col min-w-0">
+                  <span className="font-title text-title-md text-light-on-surface truncate">
+                    {member.name}
+                  </span>
+                  <span className="text-label-sm text-light-on-surface-variant truncate">
+                    {member.roleLabel} · {formatOccupationRole(member.occupationRole, language)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg border text-label-sm font-label font-semibold ${
+                    AVAILABILITY_PILLS[member.availability]
+                  }`}
+                >
                   <span
                     className={`w-2 h-2 rounded-full shrink-0 ${
                       AVAILABILITY_DOTS[member.availability]
@@ -270,21 +298,59 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                   </span>
                 </span>
               </div>
+
+              {member.availableSlots && member.availableSlots.length > 0 && (
+                <div className="flex flex-wrap gap-1 pt-1 border-t border-light-outline-variant">
+                  {member.availableSlots.map((slot) => (
+                    <span
+                      key={slot.id}
+                      className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-light-surface-container-low text-light-on-surface-variant"
+                    >
+                      {slot.from}–{slot.to}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           ))}
         </section>
       )}
 
-      {/* Your Quick Status Bar */}
+      {/* Your Quick Status Bar (Green / Yellow / Red) */}
       {currentUser && (
         <div className="flex flex-wrap items-center gap-2 bg-white border border-light-outline-variant rounded-2xl px-4 py-3">
           <span className="font-label text-label-md text-light-on-surface-variant mr-1">
             {t.yourStatusLabel}
           </span>
           {[
-            { status: 'available' as const, label: t.statusAvailable, badge: 'Available now' },
-            { status: 'busy' as const, label: t.statusBusy, badge: 'Busy right now' },
-            { status: 'rest' as const, label: t.statusRest, badge: 'Taking Rest' },
+            {
+              status: 'available' as const,
+              dot: 'bg-status-green',
+              activeCls: 'bg-status-green-bg border-status-green text-status-green-text',
+              label: t.statusAvailable,
+              badge: 'Available now',
+            },
+            {
+              status: 'partially' as const,
+              dot: 'bg-status-yellow',
+              activeCls: 'bg-status-yellow-bg border-status-yellow text-status-yellow-text',
+              label: t.statusPartially,
+              badge: 'Partly free',
+            },
+            {
+              status: 'busy' as const,
+              dot: 'bg-status-red',
+              activeCls: 'bg-status-red-bg border-status-red text-status-red-text',
+              label: t.statusBusy,
+              badge: 'Busy right now',
+            },
+            {
+              status: 'rest' as const,
+              dot: 'bg-status-red',
+              activeCls: 'bg-status-red-bg border-status-red text-status-red-text',
+              label: t.statusRest,
+              badge: 'Taking Rest',
+            },
           ].map((opt) => {
             const active = currentUser.availability === opt.status;
             return (
@@ -292,13 +358,14 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                 key={opt.status}
                 type="button"
                 onClick={() => onUpdateAvailability(currentUser.id, opt.status, opt.badge)}
-                className={`px-3.5 py-1.5 rounded-xl font-label text-label-md border transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl font-label text-label-md border transition-colors cursor-pointer ${
                   active
-                    ? 'bg-light-primary-container border-light-primary text-light-on-primary-container font-semibold'
+                    ? `${opt.activeCls} font-semibold`
                     : 'bg-light-surface-container-low border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface'
                 }`}
               >
-                {opt.label}
+                <span className={`w-2.5 h-2.5 rounded-full ${opt.dot}`} aria-hidden="true" />
+                <span>{opt.label}</span>
               </button>
             );
           })}
@@ -307,7 +374,6 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
 
       {/* Main 2-Column Smart Distribution Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Suggested Assignments & Task Exchange */}
         <div className="lg:col-span-7 flex flex-col gap-5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-headline-sm text-light-on-surface">
@@ -594,7 +660,7 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                   onClick={() => onToggleRestDay(currentUser.id)}
                   className={`self-start px-3.5 py-2 rounded-xl font-label text-label-md font-semibold cursor-pointer ${
                     currentUser.isRestDay
-                      ? 'bg-light-primary text-light-on-primary'
+                      ? 'bg-status-red text-white'
                       : 'bg-white border border-light-outline-variant text-light-on-surface'
                   }`}
                 >

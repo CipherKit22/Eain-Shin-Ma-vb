@@ -1,19 +1,20 @@
 import type {
-  ArticleItem,
   AuthUser,
   AvailabilityStatus,
   AvatarKey,
   DirectMessage,
   ExchangeRequest,
+  FamilyHistoryItem,
   FamilyMember,
   FinanceEntry,
   ForumPost,
+  GeneratedMemberCredentials,
   HouseholdTask,
   NotificationItem,
   PublicSummary,
-  RecipeItem,
   SmartSuggestion,
   TaskStatus,
+  TimeSlot,
 } from '../types';
 
 export interface BootstrapResponse {
@@ -27,8 +28,7 @@ export interface BootstrapResponse {
     tasks: HouseholdTask[];
     suggestions: SmartSuggestion[];
     exchanges: ExchangeRequest[];
-    recipes: RecipeItem[];
-    articles: ArticleItem[];
+    history: FamilyHistoryItem[];
     financeEntries: FinanceEntry[];
     notifications: NotificationItem[];
     messages: DirectMessage[];
@@ -68,7 +68,7 @@ export const api = {
     try {
       return await requestJson<PublicSummary>('/api/public-summary');
     } catch {
-      return { members: 0, posts: 0, tasks: 0, recipes: 0, articles: 0 };
+      return { members: 0, posts: 0, tasks: 0 };
     }
   },
 
@@ -86,7 +86,6 @@ export const api = {
     identifier: string;
     password: string;
     name: string;
-    roleLabel: string;
     avatarKey: AvatarKey;
   }) {
     return requestJson<{ user: AuthUser; token: string }>('/api/auth/signup', {
@@ -136,13 +135,31 @@ export const api = {
     id: string;
     name: string;
     roleLabel: string;
+    occupationRole: string;
+    availableSlots: TimeSlot[];
     handle?: string;
     avatarKey: AvatarKey;
+    loginId?: string;
+    password?: string;
   }) {
-    return requestJson('/api/members', {
+    return requestJson<{
+      ok: boolean;
+      authUserId: string;
+      credentials: GeneratedMemberCredentials;
+    }>('/api/members', {
       method: 'POST',
       body: JSON.stringify(member),
     });
+  },
+
+  resetMemberCredentials(memberId: string, password?: string) {
+    return requestJson<{ ok: boolean; credentials: GeneratedMemberCredentials }>(
+      `/api/members/${encodeURIComponent(memberId)}/credentials`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ password }),
+      }
+    );
   },
 
   updateMember(
@@ -152,11 +169,19 @@ export const api = {
       availabilityLabel?: string;
       weeklyHours?: number;
       isRestDay?: boolean;
+      occupationRole?: string;
+      availableSlots?: TimeSlot[];
     }
   ) {
     return requestJson(`/api/members/${encodeURIComponent(memberId)}`, {
       method: 'PATCH',
       body: JSON.stringify(updates),
+    });
+  },
+
+  deleteMember(memberId: string) {
+    return requestJson(`/api/members/${encodeURIComponent(memberId)}`, {
+      method: 'DELETE',
     });
   },
 
@@ -259,37 +284,8 @@ export const api = {
     });
   },
 
-  createRecipe(recipe: Omit<RecipeItem, 'saved'>) {
-    return requestJson('/api/recipes', {
-      method: 'POST',
-      body: JSON.stringify(recipe),
-    });
-  },
-
-  updateRecipeSave(recipeId: string, saved: boolean) {
-    return requestJson(`/api/recipes/${encodeURIComponent(recipeId)}/save`, {
-      method: 'PATCH',
-      body: JSON.stringify({ saved }),
-    });
-  },
-
-  deleteRecipe(recipeId: string) {
-    return requestJson(`/api/recipes/${encodeURIComponent(recipeId)}`, {
-      method: 'DELETE',
-    });
-  },
-
-  createArticle(article: ArticleItem) {
-    return requestJson('/api/articles', {
-      method: 'POST',
-      body: JSON.stringify(article),
-    });
-  },
-
-  deleteArticle(articleId: string) {
-    return requestJson(`/api/articles/${encodeURIComponent(articleId)}`, {
-      method: 'DELETE',
-    });
+  getHistory() {
+    return requestJson<{ history: FamilyHistoryItem[] }>('/api/history');
   },
 
   createFinanceEntry(entry: FinanceEntry) {

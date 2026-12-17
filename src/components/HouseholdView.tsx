@@ -187,6 +187,13 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
             >
               {t.tasksTabFairShare}
             </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('history')}
+              className="px-3.5 py-1.5 rounded-lg text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md cursor-pointer"
+            >
+              {t.tasksTabHistory}
+            </button>
           </div>
 
           <button

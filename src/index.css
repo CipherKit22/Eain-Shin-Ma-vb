@@ -32,6 +32,16 @@
   --color-info-container: #E6F0FD;
   --color-on-info-container: #133163;
 
+  --color-status-green: #16A34A;
+  --color-status-green-bg: #DCFCE7;
+  --color-status-green-text: #14532D;
+  --color-status-yellow: #EAB308;
+  --color-status-yellow-bg: #FEF9C3;
+  --color-status-yellow-text: #713F12;
+  --color-status-red: #DC2626;
+  --color-status-red-bg: #FEE2E2;
+  --color-status-red-text: #7F1D1D;
+
   --color-light-primary: #216E43;
   --color-light-on-primary: #FFFFFF;
   --color-light-primary-container: #FEF3CC;

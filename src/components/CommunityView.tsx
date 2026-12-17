@@ -19,14 +19,11 @@ import { Avatar, ResilientImage } from './Avatar';
 interface CommunityViewProps {
   language: Language;
   posts: ForumPost[];
-  members: FamilyMember[];
   currentUser: FamilyMember | null;
   activeCategory: ForumCategoryId;
   onCategoryChange: (cat: ForumCategoryId) => void;
   searchQuery: string;
   onSearchChange: (q: string) => void;
-  followedAuthorIds: string[];
-  onToggleFollow: (authorId: string) => void;
   onToggleLike: (postId: string) => void;
   onToggleSave: (postId: string) => void;
   onVotePoll: (postId: string, optionId: string) => void;
@@ -78,14 +75,11 @@ function isValidHttpsOrAssetUrl(url: string): boolean {
 export const CommunityView: React.FC<CommunityViewProps> = ({
   language,
   posts,
-  members,
   currentUser,
   activeCategory,
   onCategoryChange,
   searchQuery,
   onSearchChange,
-  followedAuthorIds,
-  onToggleFollow,
   onToggleLike,
   onToggleSave,
   onVotePoll,
@@ -146,10 +140,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     };
   }, [openMenuPostId]);
 
+  // Only All, Saved, My Posts (Following and For You removed)
   const feedTabs: { id: ForumFeedTab; label: string }[] = [
     { id: 'home', label: t.feedHome },
-    { id: 'my-feed', label: t.feedMyFeed },
-    { id: 'following', label: t.feedFollowing },
     { id: 'saved', label: t.feedSaved },
     { id: 'my-discussions', label: t.feedMyDiscussions },
   ];
@@ -170,27 +163,13 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       .map(([tag]) => tag);
   }, [posts]);
 
-  const activeMembers = React.useMemo(() => {
-    return members.filter((m) => m.id !== currentUser?.id);
-  }, [members, currentUser]);
-
   const filteredPosts = React.useMemo(() => {
     let list = [...posts];
 
-    if (feedTab === 'following') {
-      list = list.filter((p) => followedAuthorIds.includes(p.authorId));
-    } else if (feedTab === 'saved') {
+    if (feedTab === 'saved') {
       list = list.filter((p) => p.savedByMe);
     } else if (feedTab === 'my-discussions') {
       list = currentUser ? list.filter((p) => p.authorId === currentUser.id) : [];
-    } else if (feedTab === 'my-feed') {
-      list = list.filter(
-        (p) =>
-          followedAuthorIds.includes(p.authorId) ||
-          (currentUser && p.authorId === currentUser.id) ||
-          p.category === 'cooking' ||
-          p.category === 'household'
-      );
     }
 
     if (activeCategory !== 'all') {
@@ -222,7 +201,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     }
 
     return list;
-  }, [posts, feedTab, activeCategory, activeTag, searchQuery, sortTab, followedAuthorIds, currentUser]);
+  }, [posts, feedTab, activeCategory, activeTag, searchQuery, sortTab, currentUser]);
 
   const handleCopyPostLink = (postId: string) => {
     const shareUrl = `${window.location.origin}${window.location.pathname}#${postId}`;
@@ -239,7 +218,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       setFormError(
         language === 'my'
           ? 'ပရိုဖိုင်တစ်ခု ရွေးချယ်ပါ သို့မဟုတ် အမည်မဖော်ဘဲ တင်ပါ။'
-          : 'Select a family profile or enable "Post anonymously".'
+          : 'Select a profile or enable "Post anonymously".'
       );
       return;
     }
@@ -319,9 +298,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start pb-24 md:pb-12">
-      {/* Main Feed (8 columns on desktop) */}
+      {/* Main Feed */}
       <main className="lg:col-span-8 flex flex-col gap-5">
-        {/* Top Toolbar: Feed Tabs + Inline Search */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-1 p-1 rounded-xl bg-light-surface-container border border-light-outline-variant overflow-x-auto max-w-full">
             {feedTabs.map((tab) => {
@@ -331,7 +309,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setFeedTab(tab.id)}
-                  className={`px-3 py-1.5 rounded-lg font-label text-label-md whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-lg font-label text-label-md whitespace-nowrap transition-colors cursor-pointer ${
                     active
                       ? 'bg-white text-light-on-surface font-semibold shadow-xs'
                       : 'text-light-on-surface-variant hover:text-light-on-surface'
@@ -361,7 +339,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           </label>
         </div>
 
-        {/* Mobile Category Strip (Desktop uses clean right sidebar) */}
+        {/* Mobile Category Strip */}
         <div className="flex lg:hidden items-center gap-2 overflow-x-auto pb-1">
           {CATEGORIES_META.map((cat) => (
             <button
@@ -383,8 +361,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         <div className="bg-white border border-light-outline-variant rounded-2xl p-4 sm:p-5 flex flex-col gap-3.5">
           <div className="flex items-center gap-3">
             <Avatar
-              avatarKey={currentUser?.avatarKey ?? 'anon'}
-              alt={currentUser?.name ?? 'Guest'}
+              avatarKey={currentUser?.avatarKey ?? 'thiri'}
+              alt={currentUser?.name ?? 'Mother'}
               className="w-10 h-10"
             />
             <button
@@ -513,9 +491,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         {filteredPosts.map((post) => {
           const commentsOpen = Boolean(expandedComments[post.id]);
           const commentDraft = commentDrafts[post.id] ?? '';
-          const canFollowAuthor =
-            !post.isAnonymous && post.authorId !== 'anon' && post.authorId !== currentUser?.id;
-          const isFollowingAuthor = followedAuthorIds.includes(post.authorId);
 
           return (
             <article
@@ -548,10 +523,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   </div>
                 </div>
 
-                <div
-                  className="relative shrink-0"
-                  onClick={(e) => e.stopPropagation()}
-                >
+                <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
                     aria-label="More options"
@@ -566,20 +538,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   </button>
                   {openMenuPostId === post.id && (
                     <div className="absolute right-0 top-9 z-20 w-48 bg-white border border-light-outline-variant rounded-xl shadow-md py-1 flex flex-col">
-                      {canFollowAuthor && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onToggleFollow(post.authorId);
-                            setOpenMenuPostId(null);
-                          }}
-                          className="px-3.5 py-2 text-left text-label-md text-light-on-surface hover:bg-light-surface-container cursor-pointer"
-                        >
-                          {isFollowingAuthor
-                            ? `${t.following} (${post.authorName})`
-                            : `${t.follow} ${post.authorName}`}
-                        </button>
-                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -836,9 +794,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         })}
       </main>
 
-      {/* Right Sidebar (4 columns on desktop) */}
+      {/* Clean Right Sidebar (Categories, Trending Topics, Guidelines — Family Members removed) */}
       <aside className="hidden lg:flex lg:col-span-4 flex-col gap-5 sticky top-20">
-        {/* Categories */}
         <section className="bg-white border border-light-outline-variant rounded-2xl p-5 flex flex-col gap-3">
           <h2 className="font-display text-title-md text-light-on-surface">{t.categoriesHeading}</h2>
           <div className="flex flex-col gap-1">
@@ -874,7 +831,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           </div>
         </section>
 
-        {/* Trending Topics */}
         {trendingTags.length > 0 && (
           <section className="bg-white border border-light-outline-variant rounded-2xl p-5 flex flex-col gap-3">
             <h2 className="font-display text-title-md text-light-on-surface">{t.trendingTagsTitle}</h2>
@@ -899,55 +855,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             </div>
           </section>
         )}
-
-        {/* Family Members */}
-        <section className="bg-white border border-light-outline-variant rounded-2xl p-5 flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-title-md text-light-on-surface">{t.activeMembersTitle}</h2>
-            <button
-              type="button"
-              onClick={onOpenProfile}
-              className="text-label-md text-light-primary hover:underline cursor-pointer"
-            >
-              {t.navProfile}
-            </button>
-          </div>
-          {activeMembers.length === 0 ? (
-            <p className="text-body-md text-light-on-surface-variant">{t.noOtherMembersHint}</p>
-          ) : (
-            <div className="flex flex-col gap-3">
-              {activeMembers.map((member) => {
-                const isFollowing = followedAuthorIds.includes(member.id);
-                return (
-                  <div key={member.id} className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Avatar avatarKey={member.avatarKey} alt={member.name} className="w-9 h-9" />
-                      <div className="flex flex-col min-w-0">
-                        <span className="font-label text-label-md text-light-on-surface truncate">
-                          {member.name}
-                        </span>
-                        <span className="text-label-sm text-light-on-surface-variant truncate">
-                          {member.roleLabel}
-                        </span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onToggleFollow(member.id)}
-                      className={`px-3 py-1 rounded-xl font-label text-label-sm shrink-0 transition-colors cursor-pointer ${
-                        isFollowing
-                          ? 'bg-light-secondary text-light-on-secondary'
-                          : 'bg-light-surface-container-low border border-light-outline-variant text-light-on-surface hover:border-light-primary'
-                      }`}
-                    >
-                      {isFollowing ? t.following : t.follow}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
 
         <section className="bg-light-secondary-container/70 border border-light-outline-variant rounded-2xl p-4 flex flex-col gap-1.5">
           <div className="flex items-center gap-2 text-light-on-secondary-container">

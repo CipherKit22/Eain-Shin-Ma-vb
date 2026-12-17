@@ -3,10 +3,11 @@ export type AppView =
   | 'community'
   | 'household'
   | 'smart'
-  | 'recipes'
+  | 'history'
   | 'finance'
-  | 'resources'
   | 'profile';
+
+export type UserRole = 'admin' | 'mother' | 'member';
 
 export type ForumCategoryId =
   | 'all'
@@ -17,15 +18,33 @@ export type ForumCategoryId =
   | 'wellness'
   | 'business';
 
-export type ForumFeedTab = 'home' | 'my-feed' | 'following' | 'saved' | 'my-discussions';
+export type ForumFeedTab = 'home' | 'saved' | 'my-discussions';
 export type ForumSortTab = 'popular' | 'latest' | 'unanswered';
+
+export interface TimeSlot {
+  id: string;
+  from: string; // HH:MM (24h)
+  to: string;   // HH:MM (24h)
+}
+
+export type OccupationRole =
+  | 'student'
+  | 'office_worker'
+  | 'homemaker'
+  | 'self_employed'
+  | 'rest'
+  | 'other';
 
 export interface AuthUser {
   id: string;
   email: string;
   phone?: string;
+  loginId?: string;
   name: string;
+  role: UserRole;
   roleLabel: string;
+  householdId: string;
+  memberId?: string;
   avatarKey: AvatarKey;
   handle?: string;
 }
@@ -34,8 +53,6 @@ export interface PublicSummary {
   members: number;
   posts: number;
   tasks: number;
-  recipes: number;
-  articles: number;
 }
 
 export interface PollOption {
@@ -86,8 +103,14 @@ export type AvailabilityStatus = 'available' | 'partially' | 'busy' | 'rest';
 
 export interface FamilyMember {
   id: string;
+  householdId?: string;
+  authUserId?: string;
+  loginId?: string;
+  systemRole: UserRole;
   name: string;
   roleLabel: string;
+  occupationRole: string;
+  availableSlots: TimeSlot[];
   handle: string;
   avatarKey: AvatarKey;
   availability: AvailabilityStatus;
@@ -102,6 +125,7 @@ export type TaskPriority = 'High Priority' | 'Medium' | 'Low';
 
 export interface HouseholdTask {
   id: string;
+  householdId?: string;
   title: string;
   category: TaskCategory;
   priority: TaskPriority;
@@ -111,10 +135,14 @@ export interface HouseholdTask {
   assigneeId: string;
   dayOfWeek: string;
   isOverdue?: boolean;
+  completedById?: string;
+  completedByName?: string;
+  completedAt?: string;
 }
 
 export interface SmartSuggestion {
   id: string;
+  householdId?: string;
   taskTitle: string;
   category: TaskCategory;
   timeLabel: string;
@@ -126,6 +154,7 @@ export interface SmartSuggestion {
 
 export interface ExchangeRequest {
   id: string;
+  householdId?: string;
   fromMemberId: string;
   toMemberId: string;
   taskTitle: string;
@@ -135,44 +164,42 @@ export interface ExchangeRequest {
   status: 'pending' | 'approved' | 'adjusted';
 }
 
-export interface RecipeItem {
-  id: string;
-  title: string;
-  categoryLabel: string;
-  durationMinutes: number;
-  estimatedCostMmk: number;
-  servings: number;
-  image: string;
-  imageAlt: string;
-  description: string;
-  ingredients: string[];
-  steps: string[];
-  saved?: boolean;
-}
-
-export interface ArticleItem {
-  id: string;
-  title: string;
-  categoryLabel: string;
-  readMinutes: number;
-  authorName: string;
-  image: string;
-  imageAlt: string;
-  summary: string;
-  paragraphs: string[];
-}
-
 export interface FinanceEntry {
   id: string;
+  householdId?: string;
   title: string;
   category: 'Food' | 'Utilities' | 'Education' | 'Savings' | 'Household';
   type: 'expense' | 'income';
   amountMmk: number;
+  entryDate: string; // YYYY-MM-DD
   dateLabel: string;
+  note?: string;
+  image?: string;
+}
+
+export interface FamilyHistoryItem {
+  id: string;
+  householdId?: string;
+  actorId: string;
+  actorName: string;
+  actionType:
+    | 'task_created'
+    | 'task_started'
+    | 'task_completed'
+    | 'task_reopened'
+    | 'task_deleted'
+    | 'swap_requested'
+    | 'swap_approved'
+    | 'availability_updated'
+    | 'member_added';
+  summary: string;
+  targetTitle?: string;
+  createdAt: string;
 }
 
 export interface NotificationItem {
   id: string;
+  householdId?: string;
   title: string;
   body: string;
   timeLabel: string;
@@ -182,10 +209,18 @@ export interface NotificationItem {
 
 export interface DirectMessage {
   id: string;
+  householdId?: string;
   senderId?: string;
   senderName: string;
   avatarKey: AvatarKey;
   text: string;
   timeLabel: string;
   isMe?: boolean;
+}
+
+export interface GeneratedMemberCredentials {
+  memberId: string;
+  name: string;
+  loginId: string;
+  password: string;
 }
