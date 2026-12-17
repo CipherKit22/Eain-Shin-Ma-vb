@@ -50,10 +50,10 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-light-outline-variant">
       <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-8 h-16 flex items-center justify-between gap-3">
-        {/* Zone 1: Brand Wordmark */}
+        {/* Zone 1: Brand Wordmark (Press logo or text to reach Home screen) */}
         <button
           type="button"
-          onClick={() => onNavigate(canAccessFullApp ? 'landing' : 'household')}
+          onClick={() => onNavigate(canAccessFullApp ? 'community' : 'household')}
           className="flex items-center gap-2.5 min-w-0 shrink text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary rounded-xl cursor-pointer"
         >
           <div className="w-9 h-9 rounded-xl bg-light-primary flex items-center justify-center text-light-on-primary shrink-0">

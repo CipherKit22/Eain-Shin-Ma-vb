@@ -81,7 +81,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
     ) {
       return 'household';
     }
-    return targetView === 'landing' ? 'household' : targetView;
+    return targetView;
   };
 
   return (

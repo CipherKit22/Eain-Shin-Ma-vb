@@ -1,12 +1,11 @@
 import React from 'react';
 import { AlertsView } from './components/AlertsView';
 import { AppHeader } from './components/AppHeader';
-import { AuthModal } from './components/AuthModal';
+import { AuthScreen } from './components/AuthModal';
 import { CommunityView } from './components/CommunityView';
 import { FinanceView } from './components/ExtrasViews';
 import { FamilyHistoryView } from './components/FamilyHistoryView';
 import { HouseholdView } from './components/HouseholdView';
-import { LandingView } from './components/LandingView';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { DetailModal, MessagesModal } from './components/ModalsAndDrawers';
 import { ProfileView } from './components/ProfileView';
@@ -30,7 +29,6 @@ import type {
   HouseholdTask,
   NotificationItem,
   OccupationRole,
-  PublicSummary,
   SmartSuggestion,
   TaskStatus,
   TimeSlot,
@@ -62,7 +60,6 @@ function useUiPreference<T>(
 }
 
 const VALID_VIEWS = new Set<AppView>([
-  'landing',
   'community',
   'household',
   'smart',
@@ -87,17 +84,13 @@ type DbStatus = 'idle' | 'loading' | 'ready' | 'not-configured' | 'schema-error'
 
 export default function App() {
   const [language, setLanguage] = useUiPreference<Language>('esm_lang', 'my');
-  const [currentView, setCurrentView] = useUiPreference<AppView>('esm_view', 'landing');
+  const [currentView, setCurrentView] = useUiPreference<AppView>('esm_view', 'community');
 
   const t = TRANSLATIONS[language];
 
   // Auth state (tokens held strictly in memory via api.setAccessToken + HttpOnly cookie)
   const [authUser, setAuthUser] = React.useState<AuthUser | null>(null);
   const [authLoading, setAuthLoading] = React.useState(true);
-  const [publicSummary, setPublicSummary] = React.useState<PublicSummary | null>(null);
-  const [authModalOpen, setAuthModalOpen] = React.useState(false);
-  const [authModalMode, setAuthModalMode] = React.useState<'login' | 'signup'>('login');
-  const [authNotice, setAuthNotice] = React.useState<string | null>(null);
 
   // Live Supabase state (loaded ONLY when authenticated)
   const [members, setMembers] = React.useState<FamilyMember[]>([]);
@@ -174,7 +167,7 @@ export default function App() {
     setMessages([]);
     setGeneratedCredentials(null);
     setDbStatus('idle');
-    setCurrentView('landing');
+    setCurrentView('community');
     setIsMessagesOpen(false);
     setIsComposerOpen(false);
   }, [setCurrentView]);
@@ -237,9 +230,8 @@ export default function App() {
     let active = true;
     (async () => {
       setAuthLoading(true);
-      const [meRes, summaryRes] = await Promise.all([api.getMe(), api.publicSummary()]);
+      const meRes = await api.getMe();
       if (!active) return;
-      setPublicSummary(summaryRes);
       if (meRes.authenticated && meRes.user) {
         api.setAccessToken(meRes.token ?? null);
         setAuthUser(meRes.user);
@@ -247,14 +239,13 @@ export default function App() {
       } else {
         api.setAccessToken(null);
         setAuthUser(null);
-        setCurrentView('landing');
       }
       if (active) setAuthLoading(false);
     })();
     return () => {
       active = false;
     };
-  }, [loadDatabase, setCurrentView]);
+  }, [loadDatabase]);
 
   // Enforce valid & role-permitted view whenever authUser or currentView changes
   React.useEffect(() => {
@@ -277,17 +268,9 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
-  const handleOpenAuth = (mode: 'login' | 'signup', notice?: string) => {
-    setAuthModalMode(mode);
-    setAuthNotice(notice ?? null);
-    setAuthModalOpen(true);
-  };
-
   const handleAuthSuccess = async (user: AuthUser, token: string) => {
     api.setAccessToken(token);
     setAuthUser(user);
-    setAuthModalOpen(false);
-    setAuthNotice(null);
     await loadDatabase();
     const isFull = user.role === 'admin' || user.role === 'mother';
     setCurrentView(isFull ? 'community' : 'household');
@@ -304,18 +287,13 @@ export default function App() {
       // Ignore network errors and clear local session state
     }
     clearSessionData();
-    const summary = await api.publicSummary();
-    setPublicSummary(summary);
     showToast(language === 'my' ? 'အကောင့်မှ ထွက်ပြီးပါပြီ။' : 'You have logged out.');
   };
 
   const handleNavigate = (view: AppView) => {
-    if (view !== 'landing' && !authUser) {
-      handleOpenAuth('login', t.authGateNotice);
-      return;
-    }
+    if (!authUser) return;
     if (
-      authUser?.role === 'member' &&
+      authUser.role === 'member' &&
       (view === 'community' || view === 'finance')
     ) {
       showToast(
@@ -330,27 +308,10 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleOpenCommunityCategory = (cat: ForumCategoryId) => {
-    if (!authUser) {
-      handleOpenAuth('login', t.authGateNotice);
-      return;
-    }
-    if (!canAccessFullApp) {
-      handleNavigate('household');
-      return;
-    }
-    setActiveCategory(cat);
-    handleNavigate('community');
-  };
-
   const handleOpenComposer = (
     preset: 'default' | 'photo' | 'poll' | 'anonymous' = 'default'
   ) => {
-    if (!authUser) {
-      handleOpenAuth('login', t.authGateNotice);
-      return;
-    }
-    if (!canAccessFullApp) return;
+    if (!authUser || !canAccessFullApp) return;
     setComposerPreset(preset);
     if (currentView !== 'community') {
       setCurrentView('community');
@@ -634,7 +595,7 @@ export default function App() {
         ? language === 'my'
           ? 'အမည်မဖော်လိုသူ'
           : 'Anonymous Member'
-        : currentUser?.name ?? (language === 'my' ? 'အိမ်ရှင်မ' : 'Eain Shin Ma'),
+        : currentUser?.name ?? 'AMoe-အမိုး',
       authorHandle: payload.isAnonymous ? 'Anonymous' : currentUser?.handle ?? '@member',
       avatarKey: payload.isAnonymous ? 'anon' : currentUser?.avatarKey ?? 'thiri',
       isAnonymous: payload.isAnonymous,
@@ -1039,8 +1000,6 @@ export default function App() {
       );
   };
 
-  const showWorkspace = Boolean(authUser) && currentView !== 'landing';
-
   return (
     <div className="min-h-screen bg-light-surface text-light-on-surface font-body">
       {authUser && (dbStatus === 'not-configured' || dbStatus === 'schema-error') && (
@@ -1072,21 +1031,11 @@ export default function App() {
           </div>
           <p className="font-label text-label-lg text-light-on-surface-variant">{t.loadingDb}</p>
         </div>
-      ) : !showWorkspace ? (
-        <LandingView
-          isAuthenticated={Boolean(authUser)}
-          authUser={authUser}
-          publicSummary={publicSummary}
-          posts={authUser && canAccessFullApp ? posts : []}
-          tasks={authUser ? tasks : []}
-          members={authUser ? members : []}
-          currentUser={currentUser}
+      ) : !authUser ? (
+        <AuthScreen
           language={language}
           onChangeLanguage={setLanguage}
-          onNavigate={handleNavigate}
-          onOpenCommunityCategory={handleOpenCommunityCategory}
-          onOpenAuth={(mode) => handleOpenAuth(mode)}
-          onOpenInfoModal={(topic) => setActiveInfoTopic(topic)}
+          onAuthSuccess={(user, token) => void handleAuthSuccess(user, token)}
         />
       ) : (
         <>
@@ -1288,19 +1237,6 @@ export default function App() {
           )}
         </>
       )}
-
-      {/* Auth Modal (Log In / Mother Sign Up) */}
-      <AuthModal
-        open={authModalOpen}
-        initialMode={authModalMode}
-        language={language}
-        noticeMessage={authNotice}
-        onClose={() => {
-          setAuthModalOpen(false);
-          setAuthNotice(null);
-        }}
-        onAuthSuccess={(user, token) => void handleAuthSuccess(user, token)}
-      />
 
       {/* Authenticated Interactive Modals */}
       {authUser && (

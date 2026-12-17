@@ -1,5 +1,4 @@
 export type AppView =
-  | 'landing'
   | 'community'
   | 'household'
   | 'smart'

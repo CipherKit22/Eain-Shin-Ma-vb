@@ -132,10 +132,10 @@ interface DetailModalProps {
 
 const INFO_COPY: Record<string, { title: { my: string; en: string }; body: { my: string; en: string } }> = {
   'About Us': {
-    title: { my: 'Eain Shin Ma (အိမ်ရှင်မ) အကြောင်း', en: 'About Eain Shin Ma' },
+    title: { my: 'AMoe-အမိုး အကြောင်း', en: 'About AMoe-အမိုး' },
     body: {
-      my: 'Eain Shin Ma သည် မြန်မာမိသားစုများ နေ့စဉ်အိမ်မှုဘဝအတွေ့အကြုံများကို မျှဝေသင်ယူနိုင်ပြီး မိသားစုဝင်အားလုံး တာဝန်များကို မျှတစွာ ခွဲဝေဆောင်ရွက်နိုင်ရန် ဖန်တီးထားသော နွေးထွေးသည့် အသိုင်းအဝိုင်း ပလက်ဖောင်း ဖြစ်ပါသည်။',
-      en: 'Eain Shin Ma is a warm community platform built to help Myanmar families share everyday home wisdom and coordinate household responsibilities fairly together.',
+      my: 'AMoe-အမိုး သည် မြန်မာမိသားစုများ နေ့စဉ်အိမ်မှုဘဝအတွေ့အကြုံများကို မျှဝေသင်ယူနိုင်ပြီး မိသားစုဝင်အားလုံး တာဝန်များကို မျှတစွာ ခွဲဝေဆောင်ရွက်နိုင်ရန် ဖန်တီးထားသော နွေးထွေးသည့် အသိုင်းအဝိုင်း ပလက်ဖောင်း ဖြစ်ပါသည်။',
+      en: 'AMoe-အမိုး is a warm community platform built to help Myanmar families share everyday home wisdom and coordinate household responsibilities fairly together.',
     },
   },
   'Community Guidelines': {
@@ -155,8 +155,8 @@ const INFO_COPY: Record<string, { title: { my: string; en: string }; body: { my:
   'Terms of Service': {
     title: { my: 'အသုံးပြုမှု စည်းကမ်းချက်များ', en: 'Terms of Service' },
     body: {
-      my: 'Eain Shin Ma ကို မိသားစုနှင့် အသိုင်းအဝိုင်းအတွက် ဘေးကင်းပျော်ရွှင်သော နေရာအဖြစ် အတူတကွ ထိန်းသိမ်းကြပါစို့။',
-      en: 'Let us keep Eain Shin Ma a safe, welcoming, and supportive place for families and communities.',
+      my: 'AMoe-အမိုး ကို မိသားစုနှင့် အသိုင်းအဝိုင်းအတွက် ဘေးကင်းပျော်ရွှင်သော နေရာအဖြစ် အတူတကွ ထိန်းသိမ်းကြပါစို့။',
+      en: 'Let us keep AMoe-အမိုး a safe, welcoming, and supportive place for families and communities.',
     },
   },
   Contact: {

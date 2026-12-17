@@ -77,9 +77,9 @@ export function localizeTimeLabel(label: string, lang: Language): string {
 
 export const TRANSLATIONS = {
   my: {
-    brandName: 'Eain Shin Ma',
-    brandFull: 'Eain Shin Ma • အိမ်ရှင်မ',
-    brandSubtitle: 'အိမ်ရှင်မ အသိုင်းအဝိုင်း',
+    brandName: 'AMoe-အမိုး',
+    brandFull: 'AMoe-အမိုး',
+    brandSubtitle: 'မိသားစုနှင့် အိမ်မှုစီမံခန့်ခွဲမှု အသိုင်းအဝိုင်း',
     brandTagline: 'A Community That Feels Like Home',
     loadingDb: 'ခဏစောင့်ပါ...',
     dbNotConfigured:
@@ -406,8 +406,8 @@ export const TRANSLATIONS = {
     authOpenWorkspace: 'App ထဲဝင်မယ်',
   },
   en: {
-    brandName: 'Eain Shin Ma',
-    brandFull: 'Eain Shin Ma • အိမ်ရှင်မ',
+    brandName: 'AMoe-အမိုး',
+    brandFull: 'AMoe-အမိုး',
     brandSubtitle: 'Home & Family Community',
     brandTagline: 'A Community That Feels Like Home',
     loadingDb: 'Loading live family and community data from Supabase...',
