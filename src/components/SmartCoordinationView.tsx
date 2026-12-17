@@ -12,14 +12,17 @@ import type {
   AvailabilityStatus,
   ExchangeRequest,
   FamilyMember,
+  HouseholdTask,
   SmartSuggestion,
   TaskCategory,
 } from '../types';
 import { Avatar } from './Avatar';
+import { TaskAssistantBubble } from './TaskAssistantBubble';
 
 interface SmartCoordinationViewProps {
   language: Language;
   members: FamilyMember[];
+  tasks: HouseholdTask[];
   currentUser: FamilyMember | null;
   suggestions: SmartSuggestion[];
   exchanges: ExchangeRequest[];
@@ -62,6 +65,7 @@ const AVAILABILITY_PILLS: Record<AvailabilityStatus, string> = {
 export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
   language,
   members,
+  tasks,
   currentUser,
   suggestions,
   exchanges,
@@ -935,6 +939,13 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
           </form>
         </div>
       )}
+      <TaskAssistantBubble
+        language={language}
+        members={members}
+        tasks={tasks}
+        currentUser={currentUser}
+        onNavigate={onNavigate}
+      />
     </main>
   );
 };

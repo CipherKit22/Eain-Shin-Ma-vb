@@ -119,6 +119,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
   const completedCount = tasks.filter((item) => item.status === 'completed').length;
   const displayPct = tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 0;
 
+  const familiesCount = publicSummary?.families ?? (isAuthenticated ? 1 : 0);
   const memberCount = isAuthenticated ? members.length : publicSummary?.members ?? 0;
   const postCount = isAuthenticated ? posts.length : publicSummary?.posts ?? 0;
   const taskCount = isAuthenticated ? tasks.length : publicSummary?.tasks ?? 0;
@@ -279,6 +280,13 @@ export const LandingView: React.FC<LandingViewProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-5 pt-4 border-t border-light-outline-variant text-body-md text-light-on-surface-variant">
+                <span>
+                  <strong className="font-display text-title-md text-light-on-surface tabular-nums">
+                    {formatDigits(familiesCount, language)}
+                  </strong>{' '}
+                  {t.heroFamiliesLabel}
+                </span>
+                <span aria-hidden="true">·</span>
                 <span>
                   <strong className="font-display text-title-md text-light-on-surface tabular-nums">
                     {formatDigits(memberCount, language)}

@@ -187,8 +187,10 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           p.title.toLowerCase().includes(q) ||
           p.body.toLowerCase().includes(q) ||
           p.authorName.toLowerCase().includes(q) ||
+          p.authorHandle.toLowerCase().includes(q) ||
           p.categoryLabel.toLowerCase().includes(q) ||
-          p.tags.some((tag) => tag.toLowerCase().includes(q))
+          p.tags.some((tag) => tag.toLowerCase().includes(q)) ||
+          p.comments.some((c) => c.text.toLowerCase().includes(q))
       );
     }
 
@@ -300,6 +302,50 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start pb-24 md:pb-12">
       {/* Main Feed */}
       <main className="lg:col-span-8 flex flex-col gap-5">
+        {/* Prominent Forum Search Bar */}
+        <div className="bg-white border border-light-outline-variant rounded-2xl p-3 sm:p-3.5 flex flex-col gap-2">
+          <div className="relative flex items-center">
+            <span
+              className="material-symbols-outlined text-title-md text-light-on-surface-variant absolute left-3.5 pointer-events-none"
+              aria-hidden="true"
+            >
+              search
+            </span>
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder={t.forumSearchPlaceholder}
+              aria-label={t.forumSearchPlaceholder}
+              className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface focus:border-light-primary focus:bg-white focus:outline-none"
+            />
+            {searchQuery.trim() && (
+              <button
+                type="button"
+                onClick={() => onSearchChange('')}
+                aria-label={t.clearSearchBtn}
+                className="absolute right-2.5 p-1 rounded-lg text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-title-md">close</span>
+              </button>
+            )}
+          </div>
+          {searchQuery.trim() && (
+            <div className="flex items-center justify-between gap-2 px-1 text-label-sm">
+              <span className="text-light-on-surface-variant tabular-nums">
+                {formatDigits(filteredPosts.length, language)} {t.forumSearchCountSuffix}
+              </span>
+              <button
+                type="button"
+                onClick={() => onSearchChange('')}
+                className="font-label font-semibold text-light-primary hover:underline cursor-pointer"
+              >
+                {t.clearSearchBtn}
+              </button>
+            </div>
+          )}
+        </div>
+
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-1 p-1 rounded-xl bg-light-surface-container border border-light-outline-variant overflow-x-auto max-w-full">
             {feedTabs.map((tab) => {
@@ -320,23 +366,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               );
             })}
           </div>
-
-          <label className="relative block w-full sm:w-64 shrink-0">
-            <span
-              className="material-symbols-outlined text-title-md text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            >
-              search
-            </span>
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder={t.searchPlaceholder}
-              aria-label={t.searchPlaceholder}
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-light-outline-variant text-body-md text-light-on-surface focus:border-light-primary focus:outline-none"
-            />
-          </label>
         </div>
 
         {/* Mobile Category Strip */}

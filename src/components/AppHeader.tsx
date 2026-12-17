@@ -8,7 +8,6 @@ interface AppHeaderProps {
   currentView: AppView;
   onNavigate: (view: AppView) => void;
   unreadNotifications: number;
-  onOpenNotifications: () => void;
   onOpenMessages: () => void;
   onOpenComposer: () => void;
   authUser: AuthUser | null;
@@ -21,7 +20,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   currentView,
   onNavigate,
   unreadNotifications,
-  onOpenNotifications,
   onOpenMessages,
   onOpenComposer,
   authUser,
@@ -39,10 +37,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         { id: 'household', label: t.navHousehold },
         { id: 'history', label: t.navHistory },
         { id: 'finance', label: t.navFinance },
+        { id: 'alerts', label: t.navAlerts },
       ]
     : [
         { id: 'household', label: t.navHousehold },
         { id: 'history', label: t.navHistory },
+        { id: 'alerts', label: t.navAlerts },
       ];
 
   const displayName = currentUser?.name ?? authUser?.name ?? t.navProfile;
@@ -97,9 +97,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
           <button
             type="button"
-            onClick={onOpenNotifications}
+            onClick={() => onNavigate('alerts')}
             aria-label={t.navAlerts}
-            className="relative inline-flex items-center justify-center w-9 h-9 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container transition-colors cursor-pointer shrink-0"
+            aria-current={currentView === 'alerts' ? 'page' : undefined}
+            className={`relative inline-flex items-center justify-center w-9 h-9 rounded-xl border transition-colors cursor-pointer shrink-0 ${
+              currentView === 'alerts'
+                ? 'bg-light-primary-container border-light-primary text-light-on-primary-container'
+                : 'bg-light-surface-container-low border-light-outline-variant text-light-on-surface hover:bg-light-surface-container'
+            }`}
           >
             <span className="material-symbols-outlined text-title-md" aria-hidden="true">
               notifications

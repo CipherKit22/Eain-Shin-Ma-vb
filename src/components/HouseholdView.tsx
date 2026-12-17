@@ -15,11 +15,13 @@ import type {
   TaskStatus,
 } from '../types';
 import { Avatar } from './Avatar';
+import { TaskAssistantBubble } from './TaskAssistantBubble';
 
 interface HouseholdViewProps {
   language: Language;
   tasks: HouseholdTask[];
   members: FamilyMember[];
+  currentUser: FamilyMember | null;
   searchQuery: string;
   onSearchChange: (q: string) => void;
   onNavigate: (view: AppView) => void;
@@ -61,6 +63,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
   language,
   tasks,
   members,
+  currentUser,
   searchQuery,
   onSearchChange,
   onNavigate,
@@ -873,6 +876,13 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
           </form>
         </div>
       )}
+      <TaskAssistantBubble
+        language={language}
+        members={members}
+        tasks={tasks}
+        currentUser={currentUser}
+        onNavigate={onNavigate}
+      />
     </main>
   );
 };

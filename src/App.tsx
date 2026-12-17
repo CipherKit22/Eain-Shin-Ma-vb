@@ -1,4 +1,5 @@
 import React from 'react';
+import { AlertsView } from './components/AlertsView';
 import { AppHeader } from './components/AppHeader';
 import { AuthModal } from './components/AuthModal';
 import { CommunityView } from './components/CommunityView';
@@ -7,11 +8,7 @@ import { FamilyHistoryView } from './components/FamilyHistoryView';
 import { HouseholdView } from './components/HouseholdView';
 import { LandingView } from './components/LandingView';
 import { MobileBottomNav } from './components/MobileBottomNav';
-import {
-  DetailModal,
-  MessagesModal,
-  NotificationsModal,
-} from './components/ModalsAndDrawers';
+import { DetailModal, MessagesModal } from './components/ModalsAndDrawers';
 import { ProfileView } from './components/ProfileView';
 import { SmartCoordinationView } from './components/SmartCoordinationView';
 import { CATEGORY_LABELS, TRANSLATIONS, type Language } from './i18n/translations';
@@ -25,6 +22,7 @@ import type {
   ExchangeRequest,
   FamilyHistoryItem,
   FamilyMember,
+  FinanceBudgetPlan,
   FinanceEntry,
   ForumCategoryId,
   ForumPost,
@@ -70,15 +68,26 @@ const VALID_VIEWS = new Set<AppView>([
   'smart',
   'history',
   'finance',
+  'alerts',
   'profile',
 ]);
+
+const DEFAULT_BUDGET_PLAN: FinanceBudgetPlan = {
+  monthlyBudgetMmk: 600000,
+  priorities: {
+    Food: 'high',
+    Utilities: 'high',
+    Education: 'high',
+    Household: 'medium',
+    Savings: 'medium',
+  },
+};
 
 type DbStatus = 'idle' | 'loading' | 'ready' | 'not-configured' | 'schema-error';
 
 export default function App() {
   const [language, setLanguage] = useUiPreference<Language>('esm_lang', 'my');
   const [currentView, setCurrentView] = useUiPreference<AppView>('esm_view', 'landing');
-  const [currentUserId, setCurrentUserId] = useUiPreference<string>('esm_user_id', '');
 
   const t = TRANSLATIONS[language];
 
@@ -98,6 +107,7 @@ export default function App() {
   const [exchanges, setExchanges] = React.useState<ExchangeRequest[]>([]);
   const [history, setHistory] = React.useState<FamilyHistoryItem[]>([]);
   const [financeEntries, setFinanceEntries] = React.useState<FinanceEntry[]>([]);
+  const [budgetPlan, setBudgetPlan] = React.useState<FinanceBudgetPlan>(DEFAULT_BUDGET_PLAN);
   const [notifications, setNotifications] = React.useState<NotificationItem[]>([]);
   const [messages, setMessages] = React.useState<DirectMessage[]>([]);
 
@@ -115,30 +125,22 @@ export default function App() {
     'default' | 'photo' | 'poll' | 'anonymous'
   >('default');
 
-  const [isNotificationsOpen, setIsNotificationsOpen] = React.useState(false);
   const [isMessagesOpen, setIsMessagesOpen] = React.useState(false);
   const [activeInfoTopic, setActiveInfoTopic] = React.useState<string | null>(null);
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
 
   const canAccessFullApp = authUser?.role === 'admin' || authUser?.role === 'mother';
 
+  // Strictly lock currentUser to the signed-in account's own member record (no switching)
   const currentUser = React.useMemo(() => {
     if (!authUser) return null;
-    if (authUser.role === 'member') {
-      return (
-        (authUser.memberId ? members.find((m) => m.id === authUser.memberId) : undefined) ??
-        members.find((m) => m.authUserId === authUser.id) ??
-        members[0] ??
-        null
-      );
-    }
     return (
-      members.find((m) => m.id === currentUserId) ??
+      (authUser.memberId ? members.find((m) => m.id === authUser.memberId) : undefined) ??
       members.find((m) => m.id === authUser.id) ??
-      members[0] ??
+      members.find((m) => m.authUserId === authUser.id) ??
       null
     );
-  }, [authUser, members, currentUserId]);
+  }, [authUser, members]);
 
   const unreadNotifications = notifications.filter((n) => !n.read).length;
 
@@ -167,12 +169,12 @@ export default function App() {
     setExchanges([]);
     setHistory([]);
     setFinanceEntries([]);
+    setBudgetPlan(DEFAULT_BUDGET_PLAN);
     setNotifications([]);
     setMessages([]);
     setGeneratedCredentials(null);
     setDbStatus('idle');
     setCurrentView('landing');
-    setIsNotificationsOpen(false);
     setIsMessagesOpen(false);
     setIsComposerOpen(false);
   }, [setCurrentView]);
@@ -219,11 +221,19 @@ export default function App() {
     setExchanges(res.data.exchanges);
     setHistory(res.data.history);
     setFinanceEntries(res.data.financeEntries);
+    if (res.data.budgetPlan) {
+      setBudgetPlan(res.data.budgetPlan);
+    }
     setNotifications(res.data.notifications);
     setMessages(res.data.messages);
   }, [clearSessionData]);
 
   React.useEffect(() => {
+    try {
+      window.localStorage.removeItem('esm_user_id');
+    } catch {
+      // Ignore storage errors
+    }
     let active = true;
     (async () => {
       setAuthLoading(true);
@@ -276,7 +286,6 @@ export default function App() {
   const handleAuthSuccess = async (user: AuthUser, token: string) => {
     api.setAccessToken(token);
     setAuthUser(user);
-    setCurrentUserId(user.memberId || user.id);
     setAuthModalOpen(false);
     setAuthNotice(null);
     await loadDatabase();
@@ -1085,7 +1094,6 @@ export default function App() {
             currentView={currentView}
             onNavigate={handleNavigate}
             unreadNotifications={unreadNotifications}
-            onOpenNotifications={() => setIsNotificationsOpen(true)}
             onOpenMessages={() => setIsMessagesOpen(true)}
             onOpenComposer={() => handleOpenComposer('default')}
             authUser={authUser}
@@ -1123,6 +1131,7 @@ export default function App() {
               language={language}
               tasks={tasks}
               members={members}
+              currentUser={currentUser}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
               onNavigate={handleNavigate}
@@ -1137,6 +1146,7 @@ export default function App() {
             <SmartCoordinationView
               language={language}
               members={members}
+              tasks={tasks}
               currentUser={currentUser}
               suggestions={suggestions}
               exchanges={exchanges}
@@ -1166,6 +1176,24 @@ export default function App() {
             <FinanceView
               language={language}
               entries={financeEntries}
+              budgetPlan={budgetPlan}
+              onSaveBudgetPlan={async (plan) => {
+                setBudgetPlan(plan);
+                try {
+                  await api.saveBudgetPlan(plan);
+                  showToast(
+                    language === 'my'
+                      ? 'လစဉ်ဘတ်ဂျက်နှင့် ဦးစားပေးများ သိမ်းဆည်းပြီးပါပြီ။'
+                      : 'Monthly budget plan & priorities saved.'
+                  );
+                } catch {
+                  showToast(
+                    language === 'my'
+                      ? 'ဘတ်ဂျက်အစီအစဉ် သိမ်းဆည်း၍ မရပါ။'
+                      : 'Could not save budget plan.'
+                  );
+                }
+              }}
               onAddEntry={(entry) => {
                 const created: FinanceEntry = { ...entry, id: `fin-${Date.now()}` };
                 api
@@ -1203,6 +1231,26 @@ export default function App() {
             />
           )}
 
+          {currentView === 'alerts' && (
+            <AlertsView
+              language={language}
+              notifications={notifications}
+              userRole={authUser?.role ?? 'member'}
+              onMarkAllRead={() => {
+                setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+                api.markAllNotificationsRead().catch(() => {});
+              }}
+              onSelectNotification={(targetView, id) => {
+                setNotifications((prev) =>
+                  prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+                );
+                api.markNotificationRead(id).catch(() => {});
+                handleNavigate(targetView);
+              }}
+              onNavigate={handleNavigate}
+            />
+          )}
+
           {currentView === 'profile' && (
             <ProfileView
               language={language}
@@ -1220,18 +1268,6 @@ export default function App() {
               savedPostsCount={canAccessFullApp ? posts.filter((p) => p.savedByMe).length : 0}
               generatedCredentials={generatedCredentials}
               onDismissCredentials={() => setGeneratedCredentials(null)}
-              onSelectUser={(id) => {
-                if (!canAccessFullApp) return;
-                setCurrentUserId(id);
-                const next = members.find((m) => m.id === id);
-                if (next) {
-                  showToast(
-                    language === 'my'
-                      ? `${next.name} အဖြစ် အကောင့်ပြောင်းလဲပြီးပါပြီ။`
-                      : `Switched profile to ${next.name}.`
-                  );
-                }
-              }}
               onCreateMember={handleCreateMember}
               onUpdateAvailability={handleUpdateAvailability}
               onUpdateSchedule={handleUpdateSchedule}
@@ -1246,7 +1282,6 @@ export default function App() {
               currentView={currentView}
               userRole={authUser.role}
               onNavigate={handleNavigate}
-              onOpenNotifications={() => setIsNotificationsOpen(true)}
               unreadNotifications={unreadNotifications}
               language={language}
             />
@@ -1270,24 +1305,6 @@ export default function App() {
       {/* Authenticated Interactive Modals */}
       {authUser && (
         <>
-          <NotificationsModal
-            open={isNotificationsOpen}
-            notifications={notifications}
-            language={language}
-            onMarkAllRead={() => {
-              setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-              api.markAllNotificationsRead().catch(() => {});
-            }}
-            onSelectNotification={(targetView, id) => {
-              setNotifications((prev) =>
-                prev.map((n) => (n.id === id ? { ...n, read: true } : n))
-              );
-              api.markNotificationRead(id).catch(() => {});
-              setIsNotificationsOpen(false);
-              handleNavigate(targetView);
-            }}
-            onClose={() => setIsNotificationsOpen(false)}
-          />
 
           <MessagesModal
             open={isMessagesOpen}

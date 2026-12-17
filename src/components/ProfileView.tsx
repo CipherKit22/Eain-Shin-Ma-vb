@@ -27,7 +27,6 @@ interface ProfileViewProps {
   savedPostsCount: number;
   generatedCredentials: GeneratedMemberCredentials | null;
   onDismissCredentials: () => void;
-  onSelectUser: (memberId: string) => void;
   onCreateMember: (payload: {
     name: string;
     roleLabel: string;
@@ -100,7 +99,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   savedPostsCount,
   generatedCredentials,
   onDismissCredentials,
-  onSelectUser,
   onCreateMember,
   onUpdateAvailability,
   onUpdateSchedule,
@@ -715,20 +713,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {isManager && !selected && (
-                          <button
-                            type="button"
-                            onClick={() => onSelectUser(m.id)}
-                            className="px-2.5 py-1 rounded-lg bg-light-surface-container-low border border-light-outline-variant text-label-sm font-label text-light-on-surface hover:border-light-primary cursor-pointer"
-                          >
-                            {language === 'my' ? 'ရွေးမယ်' : 'Select'}
-                          </button>
-                        )}
                         {selected && (
-                          <span className="inline-flex items-center gap-1 text-light-primary font-label text-label-sm">
-                            <span className="material-symbols-outlined text-title-md">
-                              check_circle
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-light-primary-container/70 text-light-on-primary-container font-label text-label-sm font-semibold">
+                            <span className="material-symbols-outlined text-body-md">
+                              verified_user
                             </span>
+                            <span>{language === 'my' ? 'သင်' : 'You'}</span>
                           </span>
                         )}
                       </div>

@@ -6,7 +6,6 @@ interface MobileBottomNavProps {
   currentView: AppView;
   userRole: UserRole;
   onNavigate: (view: AppView) => void;
-  onOpenNotifications: () => void;
   unreadNotifications: number;
   language: Language;
 }
@@ -15,7 +14,6 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   currentView,
   userRole,
   onNavigate,
-  onOpenNotifications,
   unreadNotifications,
   language,
 }) => {
@@ -97,8 +95,13 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       ) : (
         <button
           type="button"
-          onClick={onOpenNotifications}
-          className="relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-light-on-surface-variant cursor-pointer"
+          onClick={() => onNavigate('alerts')}
+          aria-current={currentView === 'alerts' ? 'page' : undefined}
+          className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-colors ${
+            currentView === 'alerts'
+              ? 'text-light-primary font-semibold'
+              : 'text-light-on-surface-variant'
+          }`}
         >
           <span className="material-symbols-outlined text-title-md" aria-hidden="true">
             notifications

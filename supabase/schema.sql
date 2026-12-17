@@ -71,10 +71,15 @@ create table if not exists public.forum_posts (
   likes integer not null default 0 check (likes >= 0),
   liked_by_me boolean not null default false,
   saved_by_me boolean not null default false,
+  liked_by jsonb not null default '[]'::jsonb,
+  saved_by jsonb not null default '[]'::jsonb,
   poll jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.forum_posts add column if not exists liked_by jsonb not null default '[]'::jsonb;
+alter table public.forum_posts add column if not exists saved_by jsonb not null default '[]'::jsonb;
 
 create index if not exists idx_forum_posts_category on public.forum_posts (category);
 create index if not exists idx_forum_posts_created_at on public.forum_posts (created_at desc);
@@ -199,6 +204,19 @@ alter table public.finance_entries add column if not exists image text;
 create index if not exists idx_finance_entries_created_at on public.finance_entries (created_at desc);
 create index if not exists idx_finance_entries_entry_date on public.finance_entries (entry_date desc);
 
+-- 7b. Monthly Budget Plans & Priority Preferences per Family
+create table if not exists public.finance_budgets (
+  household_id text primary key,
+  monthly_budget_mmk integer not null default 0 check (monthly_budget_mmk >= 0),
+  priorities jsonb not null default '{"Food":"high","Utilities":"high","Education":"high","Household":"medium","Savings":"medium"}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists trg_finance_budgets_updated_at on public.finance_budgets;
+create trigger trg_finance_budgets_updated_at
+before update on public.finance_budgets
+for each row execute function public.set_updated_at();
+
 -- 8. Family Activity History ("Who did what in their family")
 create table if not exists public.family_history (
   id text primary key default ('hist-' || replace(gen_random_uuid()::text, '-', '')),
@@ -241,7 +259,7 @@ alter table public.notifications add column if not exists household_id text;
 alter table public.notifications drop constraint if exists notifications_target_view_check;
 alter table public.notifications
   add constraint notifications_target_view_check
-  check (target_view in ('landing', 'community', 'household', 'smart', 'history', 'finance', 'profile'));
+  check (target_view in ('landing', 'community', 'household', 'smart', 'history', 'finance', 'alerts', 'profile'));
 
 -- 10. Direct Messages (Family Group Chat)
 create table if not exists public.direct_messages (
@@ -268,6 +286,7 @@ alter table public.household_tasks enable row level security;
 alter table public.smart_suggestions enable row level security;
 alter table public.exchange_requests enable row level security;
 alter table public.finance_entries enable row level security;
+alter table public.finance_budgets enable row level security;
 alter table public.family_history enable row level security;
 alter table public.notifications enable row level security;
 alter table public.direct_messages enable row level security;

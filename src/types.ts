@@ -5,6 +5,7 @@ export type AppView =
   | 'smart'
   | 'history'
   | 'finance'
+  | 'alerts'
   | 'profile';
 
 export type UserRole = 'admin' | 'mother' | 'member';
@@ -50,6 +51,7 @@ export interface AuthUser {
 }
 
 export interface PublicSummary {
+  families?: number;
   members: number;
   posts: number;
   tasks: number;
@@ -162,6 +164,13 @@ export interface ExchangeRequest {
   message: string;
   proposedTime: string;
   status: 'pending' | 'approved' | 'adjusted';
+}
+
+export type FinancePriority = 'high' | 'medium' | 'low';
+
+export interface FinanceBudgetPlan {
+  monthlyBudgetMmk: number;
+  priorities: Record<FinanceEntry['category'], FinancePriority>;
 }
 
 export interface FinanceEntry {

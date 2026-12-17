@@ -6,6 +6,7 @@ import type {
   ExchangeRequest,
   FamilyHistoryItem,
   FamilyMember,
+  FinanceBudgetPlan,
   FinanceEntry,
   ForumPost,
   GeneratedMemberCredentials,
@@ -30,6 +31,7 @@ export interface BootstrapResponse {
     exchanges: ExchangeRequest[];
     history: FamilyHistoryItem[];
     financeEntries: FinanceEntry[];
+    budgetPlan?: FinanceBudgetPlan;
     notifications: NotificationItem[];
     messages: DirectMessage[];
   };
@@ -298,6 +300,13 @@ export const api = {
   deleteFinanceEntry(entryId: string) {
     return requestJson(`/api/finance/${encodeURIComponent(entryId)}`, {
       method: 'DELETE',
+    });
+  },
+
+  saveBudgetPlan(plan: FinanceBudgetPlan) {
+    return requestJson<{ ok: boolean }>('/api/finance/budget', {
+      method: 'PUT',
+      body: JSON.stringify(plan),
     });
   },
 

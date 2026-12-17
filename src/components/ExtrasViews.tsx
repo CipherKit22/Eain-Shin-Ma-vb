@@ -6,13 +6,15 @@ import {
   formatMmk,
   type Language,
 } from '../i18n/translations';
-import type { FinanceEntry } from '../types';
+import type { FinanceBudgetPlan, FinanceEntry, FinancePriority } from '../types';
 
 interface FinanceViewProps {
   language: Language;
   entries: FinanceEntry[];
+  budgetPlan: FinanceBudgetPlan;
   onAddEntry: (entry: Omit<FinanceEntry, 'id'>) => void;
   onDeleteEntry: (id: string) => void;
+  onSaveBudgetPlan: (plan: FinanceBudgetPlan) => Promise<void> | void;
 }
 
 const MONTH_NAMES = {
@@ -112,11 +114,27 @@ async function compressImageToDataUrl(file: File): Promise<string> {
   });
 }
 
+const FINANCE_CATEGORIES: FinanceEntry['category'][] = [
+  'Food',
+  'Utilities',
+  'Education',
+  'Household',
+  'Savings',
+];
+
+const PRIORITY_STYLES: Record<FinancePriority, string> = {
+  high: 'bg-status-red-bg text-status-red-text border-status-red/40 font-semibold',
+  medium: 'bg-status-yellow-bg text-status-yellow-text border-status-yellow/40 font-semibold',
+  low: 'bg-status-green-bg text-status-green-text border-status-green/40 font-semibold',
+};
+
 export const FinanceView: React.FC<FinanceViewProps> = ({
   language,
   entries,
+  budgetPlan,
   onAddEntry,
   onDeleteEntry,
+  onSaveBudgetPlan,
 }) => {
   const t = TRANSLATIONS[language];
   const todayIso = React.useMemo(() => getTodayIso(), []);
@@ -125,6 +143,34 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   const [calendarYear, setCalendarYear] = React.useState(() => Number(todayIso.slice(0, 4)));
   const [calendarMonth, setCalendarMonth] = React.useState(() => Number(todayIso.slice(5, 7)) - 1);
   const [listFilterMode, setListFilterMode] = React.useState<'day' | 'month'>('day');
+
+  // Advisor budget & priorities state
+  const [draftBudget, setDraftBudget] = React.useState<string>(() =>
+    String(budgetPlan?.monthlyBudgetMmk ?? 600000)
+  );
+  const [draftPriorities, setDraftPriorities] = React.useState<
+    Record<FinanceEntry['category'], FinancePriority>
+  >(() => ({
+    Food: budgetPlan?.priorities?.Food ?? 'high',
+    Utilities: budgetPlan?.priorities?.Utilities ?? 'high',
+    Education: budgetPlan?.priorities?.Education ?? 'high',
+    Household: budgetPlan?.priorities?.Household ?? 'medium',
+    Savings: budgetPlan?.priorities?.Savings ?? 'medium',
+  }));
+  const [savingBudget, setSavingBudget] = React.useState(false);
+
+  React.useEffect(() => {
+    if (budgetPlan) {
+      setDraftBudget(String(budgetPlan.monthlyBudgetMmk || 600000));
+      setDraftPriorities({
+        Food: budgetPlan.priorities?.Food ?? 'high',
+        Utilities: budgetPlan.priorities?.Utilities ?? 'high',
+        Education: budgetPlan.priorities?.Education ?? 'high',
+        Household: budgetPlan.priorities?.Household ?? 'medium',
+        Savings: budgetPlan.priorities?.Savings ?? 'medium',
+      });
+    }
+  }, [budgetPlan]);
 
   // Form state
   const [title, setTitle] = React.useState('');
@@ -162,6 +208,258 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     .filter((e) => e.category === 'Savings' && e.type === 'expense')
     .reduce((acc, e) => acc + e.amountMmk, 0);
   const balance = totalIncome - totalExpenses;
+
+  // Advisor calculations
+  const parsedBudget = Math.max(0, Math.round(Number(draftBudget) || 0));
+  const effectiveBudget = parsedBudget > 0 ? parsedBudget : totalIncome > 0 ? totalIncome : 600000;
+  const budgetRemaining = effectiveBudget - totalExpenses;
+  const budgetUsedPct =
+    effectiveBudget > 0 ? Math.min(100, Math.round((totalExpenses / effectiveBudget) * 100)) : 0;
+
+  const remainingDaysInMonth = React.useMemo(() => {
+    const now = new Date();
+    const totalDays = new Date(calendarYear, calendarMonth + 1, 0).getDate();
+    if (calendarYear === now.getFullYear() && calendarMonth === now.getMonth()) {
+      return Math.max(1, totalDays - now.getDate() + 1);
+    }
+    return totalDays;
+  }, [calendarYear, calendarMonth]);
+
+  const safeDailyBudget = Math.max(0, Math.round(budgetRemaining / remainingDaysInMonth));
+
+  const categorySpendMap = React.useMemo(() => {
+    const totals: Record<FinanceEntry['category'], number> = {
+      Food: 0,
+      Utilities: 0,
+      Education: 0,
+      Household: 0,
+      Savings: 0,
+    };
+    for (const item of monthEntries) {
+      if (item.type === 'expense') {
+        totals[item.category] = (totals[item.category] ?? 0) + item.amountMmk;
+      }
+    }
+    return totals;
+  }, [monthEntries]);
+
+  const priorityGroups = React.useMemo(() => {
+    const highCats = FINANCE_CATEGORIES.filter((c) => draftPriorities[c] === 'high');
+    const medCats = FINANCE_CATEGORIES.filter((c) => draftPriorities[c] === 'medium');
+    const lowCats = FINANCE_CATEGORIES.filter((c) => draftPriorities[c] === 'low');
+
+    const highSpend = highCats.reduce((acc, c) => acc + categorySpendMap[c], 0);
+    const medSpend = medCats.reduce((acc, c) => acc + categorySpendMap[c], 0);
+    const lowSpend = lowCats.reduce((acc, c) => acc + categorySpendMap[c], 0);
+
+    return { highCats, medCats, lowCats, highSpend, medSpend, lowSpend };
+  }, [draftPriorities, categorySpendMap]);
+
+  const advisorTips = React.useMemo(() => {
+    const tips: { id: string; tone: 'high' | 'medium' | 'low'; title: string; body: string }[] = [];
+
+    const catName = (cat: FinanceEntry['category']) => FINANCE_CATEGORY_LABELS[cat][language];
+    const highestSpendCat = [...FINANCE_CATEGORIES].sort(
+      (a, b) => categorySpendMap[b] - categorySpendMap[a]
+    )[0];
+
+    // 1. Over-budget or tight-daily pace check
+    if (budgetRemaining < 0) {
+      const lowSorted = [...priorityGroups.lowCats].sort(
+        (a, b) => categorySpendMap[b] - categorySpendMap[a]
+      );
+      const trimTarget = lowSorted[0] ?? priorityGroups.medCats[0] ?? 'Household';
+      tips.push({
+        id: 'over-budget',
+        tone: 'high',
+        title:
+          language === 'my'
+            ? 'သတ်မှတ်ဘတ်ဂျက်ထက် ကျော်လွန်နေပါသည်'
+            : 'Monthly budget limit exceeded',
+        body:
+          language === 'my'
+            ? `ယခုလတွင် ${formatMmk(
+                Math.abs(budgetRemaining),
+                language
+              )} ပိုသုံးထားပါသည်။ "${catName(
+                trimTarget
+              )}" ကဲ့သို့ လျှော့သုံးနိုင်သော အပိုင်းကို ယခုအပတ် ခေတ္တလျှော့ချပါ။`
+            : `You are ${formatMmk(
+                Math.abs(budgetRemaining),
+                language
+              )} over target. Pause non-essential "${catName(trimTarget)}" spending first this week.`,
+      });
+    } else {
+      tips.push({
+        id: 'safe-daily',
+        tone: safeDailyBudget < 10000 ? 'medium' : 'low',
+        title:
+          language === 'my'
+            ? `၁ရက်လျှင် ${formatMmk(safeDailyBudget, language)} အတွင်း သုံးစွဲရန် အကြံပြုပါသည်`
+            : `Aim to stay within ${formatMmk(safeDailyBudget, language)} / day`,
+        body:
+          language === 'my'
+            ? `လကုန်ရန် ကျန်ရှိသေးသော ${formatDigits(
+                remainingDaysInMonth,
+                language
+              )} ရက်အတွက် ကျန်ဘတ်ဂျက် ${formatMmk(
+                budgetRemaining,
+                language
+              )} ကို မျှဝေသုံးစွဲနိုင်ပါသည်။`
+            : `Spreading your remaining ${formatMmk(
+                budgetRemaining,
+                language
+              )} across ${remainingDaysInMonth} days keeps your monthly goal safe.`,
+      });
+    }
+
+    // 2. High-priority coverage check
+    if (priorityGroups.highCats.length > 0) {
+      const unpaidHigh = priorityGroups.highCats.filter((c) => categorySpendMap[c] === 0);
+      const targetReserve = Math.round(effectiveBudget * 0.55);
+      const highLabels = priorityGroups.highCats.map(catName).join(' · ');
+      if (unpaidHigh.length > 0) {
+        const unpaidLabels = unpaidHigh.map(catName).join(' · ');
+        tips.push({
+          id: 'high-reserve',
+          tone: 'high',
+          title:
+            language === 'my'
+              ? 'အရေးကြီးဆုံး ကဏ္ဍများအတွက် ငွေဖယ်ထားပါ'
+              : 'Reserve funds for Must-Pay priorities first',
+          body:
+            language === 'my'
+              ? `ဦးစားပေး "${unpaidLabels}" အတွက် ယခုလ စာရင်းမသွင်းရသေးပါ။ အခြားစျေးဝယ်မှုမပြုမီ လစဉ်ဘတ်ဂျက်၏ ၅၅% (${formatMmk(
+                  targetReserve,
+                  language
+                )}) ဝန်းကျင်ကို အရေးကြီးကဏ္ဍများ (${highLabels}) အတွက် ချန်ထားပါ။`
+              : `No entries logged yet for "${unpaidLabels}". Keep roughly 55% (${formatMmk(
+                  targetReserve,
+                  language
+                )}) protected for Must-Pay items (${highLabels}) before flexible spending.`,
+        });
+      } else {
+        tips.push({
+          id: 'high-ok',
+          tone: 'low',
+          title:
+            language === 'my'
+              ? 'အရေးကြီးဆုံး ကဏ္ဍများ လွှမ်းခြုံနိုင်ပါသည်'
+              : 'Must-Pay priorities are actively covered',
+          body:
+            language === 'my'
+              ? `အရေးကြီးဦးစားပေး (${highLabels}) အတွက် ${formatMmk(
+                  priorityGroups.highSpend,
+                  language
+                )} သုံးစွဲပြီးဖြစ်ပါသည်။`
+              : `You have allocated ${formatMmk(
+                  priorityGroups.highSpend,
+                  language
+                )} toward your Must-Pay categories (${highLabels}) so far.`,
+        });
+      }
+    }
+
+    // 3. Savings & Flexible optimization tip
+    const targetSavings = Math.round(effectiveBudget * 0.15);
+    if (savingsAmount < targetSavings) {
+      const gap = targetSavings - savingsAmount;
+      tips.push({
+        id: 'savings-nudge',
+        tone: 'medium',
+        title:
+          language === 'my'
+            ? 'စုဆောင်းငွေ ၁၅% ရည်မှန်းချက်'
+            : 'Reach your 15% monthly savings cushion',
+        body:
+          language === 'my'
+            ? `ယခုလ စုဆောင်းငွေ ${formatMmk(savingsAmount, language)} ရှိပါသည်။ ရည်မှန်းချက် ${formatMmk(
+                targetSavings,
+                language
+              )} ပြည့်ရန် နောက်ထပ် ${formatMmk(gap, language)} ဖယ်ထားနိုင်လျှင် ပိုစိတ်ချရပါမည်။`
+            : `Setting aside ${formatMmk(
+                gap,
+                language
+              )} more brings you to a healthy 15% (${formatMmk(
+                targetSavings,
+                language
+              )}) household emergency buffer.`,
+      });
+    } else {
+      tips.push({
+        id: 'savings-great',
+        tone: 'low',
+        title:
+          language === 'my'
+            ? 'စုဆောင်းငွေ စီမံမှု အလွန်ကောင်းမွန်ပါသည်'
+            : 'Great monthly savings discipline',
+        body:
+          language === 'my'
+            ? `စုဆောင်းငွေ ${formatMmk(
+                savingsAmount,
+                language
+              )} ဖယ်ထားနိုင်သဖြင့် မိသားစုအရေးပေါ်ရန်ပုံငွေ ခိုင်မာနေပါပြီ။`
+            : `You have already set aside ${formatMmk(
+                savingsAmount,
+                language
+              )}, meeting the 15%+ household buffer benchmark.`,
+      });
+    }
+
+    // 4. Highest category alert if non-zero
+    if (highestSpendCat && categorySpendMap[highestSpendCat] > 0) {
+      const catAmt = categorySpendMap[highestSpendCat];
+      const catPct = totalExpenses > 0 ? Math.round((catAmt / totalExpenses) * 100) : 0;
+      const prio = draftPriorities[highestSpendCat];
+      if (prio === 'low' && catPct >= 25) {
+        tips.push({
+          id: 'low-prio-high-spend',
+          tone: 'high',
+          title:
+            language === 'my'
+              ? `"${catName(highestSpendCat)}" အသုံးစရိတ် မြင့်တက်နေပါသည်`
+              : `"${catName(highestSpendCat)}" is taking ${catPct}% of spending`,
+          body:
+            language === 'my'
+              ? `"${catName(
+                  highestSpendCat
+                )}" ကို လျှော့သုံးနိုင်ကဏ္ဍအဖြစ် သတ်မှတ်ထားသော်လည်း စုစုပေါင်းအသုံးစရိတ်၏ ${formatDigits(
+                  catPct,
+                  language
+                )}% (${formatMmk(catAmt, language)}) အထိ ရှိနေပါသည်။`
+              : `Even though "${catName(
+                  highestSpendCat
+                )}" is marked Flexible, it accounts for ${catPct}% (${formatMmk(
+                  catAmt,
+                  language
+                )}) of your monthly spend.`,
+        });
+      }
+    }
+
+    return tips;
+  }, [
+    language,
+    categorySpendMap,
+    priorityGroups,
+    budgetRemaining,
+    safeDailyBudget,
+    remainingDaysInMonth,
+    effectiveBudget,
+    savingsAmount,
+    totalExpenses,
+    draftPriorities,
+  ]);
+
+  const handleSaveBudgetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingBudget(true);
+    await onSaveBudgetPlan({
+      monthlyBudgetMmk: effectiveBudget,
+      priorities: draftPriorities,
+    });
+    setSavingBudget(false);
+  };
 
   // 1-Day Summary (၁ရက်စာ) for selectedDate
   const dayEntries = React.useMemo(
@@ -324,6 +622,184 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           <span className="font-display text-headline-sm text-light-on-secondary-container tabular-nums">
             {formatMmk(balance, language)}
           </span>
+        </div>
+      </section>
+
+      {/* Housewife Budget & Priority Advisor */}
+      <section className="bg-white border border-light-outline-variant rounded-2xl p-5 sm:p-6 flex flex-col gap-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-light-outline-variant">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+                assistant_navigation
+              </span>
+            </div>
+            <div>
+              <h2 className="font-display text-title-lg text-light-on-surface">
+                {t.financeAdvisorTitle}
+              </h2>
+              <p className="text-body-sm text-light-on-surface-variant">
+                {t.financeAdvisorSubtitle}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left: Budget Target & Priority Settings */}
+          <form
+            onSubmit={(e) => void handleSaveBudgetSubmit(e)}
+            className="lg:col-span-5 flex flex-col gap-4 bg-light-surface-container-low border border-light-outline-variant rounded-2xl p-4"
+          >
+            <label className="flex flex-col gap-1.5">
+              <span className="font-label text-label-md font-semibold text-light-on-surface">
+                {t.financeBudgetLimitLabel}
+              </span>
+              <input
+                type="number"
+                min={10000}
+                step={5000}
+                value={draftBudget}
+                onChange={(e) => setDraftBudget(e.target.value)}
+                className="px-3.5 py-2.5 rounded-xl bg-white border border-light-outline-variant text-body-md font-semibold tabular-nums"
+              />
+            </label>
+
+            <div className="flex flex-col gap-2.5">
+              <span className="font-label text-label-md font-semibold text-light-on-surface">
+                {t.financePrioritiesTitle}
+              </span>
+              {FINANCE_CATEGORIES.map((cat) => {
+                const currentPrio = draftPriorities[cat];
+                return (
+                  <div
+                    key={cat}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white border border-light-outline-variant rounded-xl px-3 py-2.5"
+                  >
+                    <div className="flex items-center justify-between sm:justify-start gap-2 min-w-0">
+                      <span className="font-label text-label-md text-light-on-surface truncate">
+                        {FINANCE_CATEGORY_LABELS[cat][language]}
+                      </span>
+                      <span className="text-[11px] text-light-on-surface-variant tabular-nums">
+                        {formatMmk(categorySpendMap[cat], language)}
+                      </span>
+                    </div>
+                    <div className="inline-flex items-center gap-1 shrink-0">
+                      {(
+                        [
+                          { id: 'high' as const, label: t.prioHigh },
+                          { id: 'medium' as const, label: t.prioMedium },
+                          { id: 'low' as const, label: t.prioLow },
+                        ] as const
+                      ).map((opt) => {
+                        const active = currentPrio === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() =>
+                              setDraftPriorities((prev) => ({ ...prev, [cat]: opt.id }))
+                            }
+                            className={`px-2 py-1 rounded-lg border text-[11px] font-label cursor-pointer transition-colors ${
+                              active
+                                ? PRIORITY_STYLES[opt.id]
+                                : 'bg-light-surface-container-low border-transparent text-light-on-surface-variant hover:text-light-on-surface'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingBudget}
+              className="w-full py-2.5 px-4 rounded-xl bg-light-primary hover:opacity-95 text-light-on-primary font-label text-label-md font-semibold disabled:opacity-60 cursor-pointer"
+            >
+              {savingBudget ? t.savingBtn : t.saveBudgetBtn}
+            </button>
+          </form>
+
+          {/* Right: Safe Daily Pace + Smart Recommendations */}
+          <div className="lg:col-span-7 flex flex-col gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="p-4 rounded-2xl bg-light-secondary-container/60 border border-light-outline-variant flex flex-col gap-1">
+                <span className="font-label text-label-sm text-light-on-secondary-container">
+                  {t.financeSafeDailyLabel}
+                </span>
+                <span className="font-display text-headline-sm font-bold text-light-on-secondary-container tabular-nums">
+                  {formatMmk(safeDailyBudget, language)}
+                </span>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-2">
+                <div className="flex items-center justify-between text-label-sm font-label">
+                  <span className="text-light-on-surface-variant">{t.financeBudgetUsedLabel}</span>
+                  <span
+                    className={`font-semibold tabular-nums ${
+                      budgetRemaining < 0 ? 'text-status-red' : 'text-light-on-surface'
+                    }`}
+                  >
+                    {formatDigits(budgetUsedPct, language)}% · {formatMmk(totalExpenses, language)}{' '}
+                    / {formatMmk(effectiveBudget, language)}
+                  </span>
+                </div>
+                <div className="w-full h-2.5 rounded-full bg-white border border-light-outline-variant overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      budgetRemaining < 0
+                        ? 'bg-status-red'
+                        : budgetUsedPct > 80
+                        ? 'bg-status-yellow'
+                        : 'bg-status-green'
+                    }`}
+                    style={{ width: `${Math.min(100, budgetUsedPct)}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2.5">
+              <h3 className="font-label text-label-md font-semibold text-light-on-surface">
+                {t.financeSuggestionsTitle}
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {advisorTips.map((tip) => (
+                  <article
+                    key={tip.id}
+                    className={`rounded-2xl border p-3.5 flex flex-col gap-1.5 ${
+                      tip.tone === 'high'
+                        ? 'bg-status-red-bg/50 border-status-red/30'
+                        : tip.tone === 'medium'
+                        ? 'bg-status-yellow-bg/50 border-status-yellow/30'
+                        : 'bg-status-green-bg/50 border-status-green/30'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${
+                          tip.tone === 'high'
+                            ? 'bg-status-red'
+                            : tip.tone === 'medium'
+                            ? 'bg-status-yellow'
+                            : 'bg-status-green'
+                        }`}
+                      />
+                      <h4 className="font-title text-title-sm font-semibold text-light-on-surface">
+                        {tip.title}
+                      </h4>
+                    </div>
+                    <p className="text-body-sm text-light-on-surface-variant">{tip.body}</p>
+                  </article>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
