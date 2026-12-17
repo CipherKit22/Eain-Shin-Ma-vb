@@ -99,7 +99,6 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
               </span>
             )}
           </div>
-          <p className="text-body-md text-light-on-surface-variant">{t.alertsSubtitle}</p>
         </div>
 
         <div className="flex items-center gap-2.5 self-start sm:self-auto">

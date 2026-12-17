@@ -197,7 +197,6 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
           <h1 className="font-display text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
             {t.smartTitle}
           </h1>
-          <p className="text-body-md text-light-on-surface-variant">{t.smartSubtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -253,7 +252,6 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
         <section className="bg-white border border-light-outline-variant rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex flex-col gap-1">
             <h2 className="font-title text-title-md text-light-on-surface">{t.noMembersTitle}</h2>
-            <p className="text-body-md text-light-on-surface-variant">{t.noMembersSmartDesc}</p>
           </div>
           <button
             type="button"
@@ -624,7 +622,6 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
               <h2 className="font-display text-headline-sm text-light-on-surface">
                 {t.workloadTitle}
               </h2>
-              <p className="text-body-md text-light-on-surface-variant">{t.workloadDesc}</p>
             </div>
 
             {members.length === 0 ? (
@@ -657,15 +654,14 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
             )}
 
             {currentUser && (
-              <div className="p-4 rounded-xl bg-light-secondary-container/70 text-light-on-secondary-container flex flex-col gap-3">
-                <p className="text-body-md">{t.restDayDesc}</p>
+              <div className="pt-1 flex items-center">
                 <button
                   type="button"
                   onClick={() => onToggleRestDay(currentUser.id)}
-                  className={`self-start px-3.5 py-2 rounded-xl font-label text-label-md font-semibold cursor-pointer ${
+                  className={`px-3.5 py-2 rounded-xl font-label text-label-md font-semibold cursor-pointer ${
                     currentUser.isRestDay
                       ? 'bg-status-red text-white'
-                      : 'bg-white border border-light-outline-variant text-light-on-surface'
+                      : 'bg-light-secondary-container/70 text-light-on-secondary-container hover:bg-light-secondary-container'
                   }`}
                 >
                   {currentUser.isRestDay ? t.restDayActive : t.restDayToggle}

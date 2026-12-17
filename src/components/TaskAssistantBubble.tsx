@@ -495,9 +495,11 @@ export const TaskAssistantBubble: React.FC<TaskAssistantBubbleProps> = ({
                 <h2 className="font-display text-title-md font-bold truncate leading-tight">
                   {t.assistantTitle}
                 </h2>
-                <p className="text-[11px] text-white/85 truncate leading-tight">
-                  {isThinking ? t.assistantThinking : t.assistantSubtitle}
-                </p>
+                {isThinking && (
+                  <p className="text-[11px] text-white/85 truncate leading-tight">
+                    {t.assistantThinking}
+                  </p>
+                )}
               </div>
             </div>
             <div className="flex items-center gap-1 shrink-0">

@@ -163,16 +163,16 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
           <h1 className="font-display text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
             {t.householdTitle}
           </h1>
-          <p className="text-body-md text-light-on-surface-variant">
-            {members.length > 0
-              ? language === 'my'
+          {members.length > 0 && (
+            <p className="text-body-md text-light-on-surface-variant">
+              {language === 'my'
                 ? `${members[0].name} ${t.familySuffix} · မိသားစုဝင် ${formatDigits(
                     members.length,
                     language
                   )} ဦး`
-                : `${members[0].name} ${t.familySuffix} · ${members.length} members`
-              : t.householdSubtitleEmpty}
-          </p>
+                : `${members[0].name} ${t.familySuffix} · ${members.length} members`}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-3">

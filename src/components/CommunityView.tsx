@@ -490,7 +490,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               forum
             </span>
             <h3 className="font-title text-title-lg text-light-on-surface">{t.emptyPostsTitle}</h3>
-            <p className="text-body-md text-light-on-surface-variant max-w-sm">{t.emptyPostsDesc}</p>
             <div className="flex items-center gap-3 pt-2">
               <button
                 type="button"
@@ -885,15 +884,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           </section>
         )}
 
-        <section className="bg-light-secondary-container/70 border border-light-outline-variant rounded-2xl p-4 flex flex-col gap-1.5">
-          <div className="flex items-center gap-2 text-light-on-secondary-container">
-            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-              verified_user
-            </span>
-            <h2 className="font-title text-title-md">{t.guidelinesTitle}</h2>
-          </div>
-          <p className="text-body-md text-light-on-secondary-container">{t.guidelinesBody}</p>
-        </section>
       </aside>
 
       {/* Post Composer Modal */}

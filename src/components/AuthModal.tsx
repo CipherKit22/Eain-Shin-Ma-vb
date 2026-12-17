@@ -141,14 +141,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       {/* Direct Login / Mother Sign Up Card */}
       <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
         <div className="bg-white border border-light-outline-variant rounded-2xl max-w-md w-full p-5 sm:p-7 shadow-sm flex flex-col gap-5">
-          <div className="flex flex-col gap-1">
-            <h1 className="font-display text-headline-sm text-light-on-surface">
-              {mode === 'login' ? t.authWelcomeBack : t.authCreateTitle}
-            </h1>
-            <p className="text-body-md text-light-on-surface-variant">
-              {mode === 'login' ? t.authLoginSubtitle : t.authSignupSubtitle}
-            </p>
-          </div>
+          <h1 className="font-display text-headline-sm text-light-on-surface">
+            {mode === 'login' ? t.authWelcomeBack : t.authCreateTitle}
+          </h1>
 
           {noticeMessage && (
             <div className="px-3.5 py-2.5 rounded-xl bg-light-primary-container/70 border border-light-primary/20 text-light-on-primary-container text-label-md">
@@ -198,10 +193,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
             {mode === 'signup' && (
               <>
-                <div className="px-3.5 py-2.5 rounded-xl bg-light-secondary-container/70 border border-light-primary/20 text-light-on-secondary-container text-label-sm">
-                  {t.authSignupOnlyMotherHint}
-                </div>
-
                 <label className="flex flex-col gap-1">
                   <span className="font-label text-label-md text-light-on-surface">
                     {t.memberNameLabel}
@@ -250,11 +241,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 }
                 className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none"
               />
-              {mode === 'login' && (
-                <span className="text-label-sm text-light-on-surface-variant">
-                  {t.authIdentifierHint}
-                </span>
-              )}
             </label>
 
             <label className="flex flex-col gap-1">

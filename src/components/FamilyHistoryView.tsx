@@ -115,7 +115,6 @@ export const FamilyHistoryView: React.FC<FamilyHistoryViewProps> = ({
           <h1 className="font-display text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
             {t.historyTitle}
           </h1>
-          <p className="text-body-md text-light-on-surface-variant">{t.historySubtitle}</p>
         </div>
 
         <div className="inline-flex flex-wrap items-center p-1 rounded-xl bg-light-surface-container border border-light-outline-variant self-start md:self-auto max-w-full">
@@ -220,9 +219,6 @@ export const FamilyHistoryView: React.FC<FamilyHistoryViewProps> = ({
             history
           </span>
           <h2 className="font-title text-title-lg text-light-on-surface">{t.historyEmptyTitle}</h2>
-          <p className="text-body-md text-light-on-surface-variant max-w-md">
-            {t.historyEmptyDesc}
-          </p>
         </div>
       ) : (
         <div className="bg-white border border-light-outline-variant rounded-2xl divide-y divide-light-outline-variant overflow-hidden">

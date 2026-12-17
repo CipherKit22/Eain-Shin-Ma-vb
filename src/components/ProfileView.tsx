@@ -279,12 +279,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     <main className="max-w-6xl mx-auto px-3 sm:px-4 md:px-8 py-6 sm:py-8 flex flex-col gap-6 pb-24 md:pb-12">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="font-display text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
-            {t.profileTitle}
-          </h1>
-          <p className="text-body-md text-light-on-surface-variant">{t.profileSubtitle}</p>
-        </div>
+        <h1 className="font-display text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
+          {t.profileTitle}
+        </h1>
 
         <button
           type="button"
@@ -310,14 +307,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <span className="material-symbols-outlined text-title-lg text-status-green">
                 key
               </span>
-              <div>
-                <h2 className="font-display text-title-md font-bold text-status-green-text">
-                  {t.credentialsCardTitle} · {generatedCredentials.name}
-                </h2>
-                <p className="text-body-sm text-status-green-text/90">
-                  {t.credentialsCardHint}
-                </p>
-              </div>
+              <h2 className="font-display text-title-md font-bold text-status-green-text">
+                {t.credentialsCardTitle} · {generatedCredentials.name}
+              </h2>
             </div>
             <button
               type="button"
@@ -651,12 +643,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             isManager ? 'lg:col-span-7' : ''
           } bg-white border border-light-outline-variant rounded-2xl p-5 sm:p-6 flex flex-col gap-4`}
         >
-          <div className="flex flex-col gap-0.5">
-            <h2 className="font-display text-title-lg text-light-on-surface">
-              {t.profileModalTitle}
-            </h2>
-            <p className="text-body-md text-light-on-surface-variant">{t.profileModalDesc}</p>
-          </div>
+          <h2 className="font-display text-title-lg text-light-on-surface">
+            {t.profileModalTitle}
+          </h2>
 
           {members.length === 0 ? (
             <p className="text-body-md text-light-on-surface-variant py-4">
@@ -795,16 +784,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             onSubmit={handleAddMemberSubmit}
             className="lg:col-span-5 bg-white border border-light-outline-variant rounded-2xl p-5 sm:p-6 flex flex-col gap-4"
           >
-            <div>
-              <h2 className="font-display text-title-lg text-light-on-surface">
-                {t.addNewMemberHeading}
-              </h2>
-              <p className="text-label-sm text-light-on-surface-variant mt-0.5">
-                {language === 'my'
-                  ? 'မိသားစုဝင် ထည့်သွင်းပြီးသည်နှင့် Login ID နှင့် စကားဝှက် ထွက်ပေါ်လာပါမည်။'
-                  : 'Creates a family member profile with available time slots and a Login ID + password.'}
-              </p>
-            </div>
+            <h2 className="font-display text-title-lg text-light-on-surface">
+              {t.addNewMemberHeading}
+            </h2>
 
             <label className="flex flex-col gap-1">
               <span className="font-label text-label-md text-light-on-surface">
@@ -997,8 +979,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <span className="material-symbols-outlined text-title-lg">close</span>
               </button>
             </div>
-
-            <p className="text-body-sm text-light-on-surface-variant">{t.credentialsCardHint}</p>
 
             <div className="flex flex-col gap-3">
               <div className="bg-light-surface-container-low border border-light-outline-variant rounded-xl px-4 py-3 flex items-center justify-between gap-2">

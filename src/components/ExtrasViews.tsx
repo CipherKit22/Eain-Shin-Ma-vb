@@ -272,14 +272,19 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   }, [draftPriorities, categorySpendMap]);
 
   const advisorTips = React.useMemo(() => {
-    const tips: { id: string; tone: 'high' | 'medium' | 'low'; title: string; body: string }[] = [];
+    const tips: {
+      id: string;
+      tone: 'high' | 'medium' | 'low';
+      title: string;
+      metric?: string;
+    }[] = [];
 
     const catName = (cat: FinanceEntry['category']) => FINANCE_CATEGORY_LABELS[cat][language];
     const highestSpendCat = [...FINANCE_CATEGORIES].sort(
       (a, b) => categorySpendMap[b] - categorySpendMap[a]
     )[0];
 
-    // 1. Over-budget or tight-daily pace check
+    // 1. Over-budget or daily pace metric
     if (budgetRemaining < 0) {
       const lowSorted = [...priorityGroups.lowCats].sort(
         (a, b) => categorySpendMap[b] - categorySpendMap[a]
@@ -290,20 +295,9 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         tone: 'high',
         title:
           language === 'my'
-            ? 'သတ်မှတ်ဘတ်ဂျက်ထက် ကျော်လွန်နေပါသည်'
-            : 'Monthly budget limit exceeded',
-        body:
-          language === 'my'
-            ? `ယခုလတွင် ${formatMmk(
-                Math.abs(budgetRemaining),
-                language
-              )} ပိုသုံးထားပါသည်။ "${catName(
-                trimTarget
-              )}" ကဲ့သို့ လျှော့သုံးနိုင်သော အပိုင်းကို ယခုအပတ် ခေတ္တလျှော့ချပါ။`
-            : `You are ${formatMmk(
-                Math.abs(budgetRemaining),
-                language
-              )} over target. Pause non-essential "${catName(trimTarget)}" spending first this week.`,
+            ? `ဘတ်ဂျက်ထက် ${formatMmk(Math.abs(budgetRemaining), language)} ကျော်နေသည်`
+            : `Over budget by ${formatMmk(Math.abs(budgetRemaining), language)}`,
+        metric: catName(trimTarget),
       });
     } else {
       tips.push({
@@ -311,21 +305,12 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         tone: safeDailyBudget < 10000 ? 'medium' : 'low',
         title:
           language === 'my'
-            ? `၁ရက်လျှင် ${formatMmk(safeDailyBudget, language)} အတွင်း သုံးစွဲရန် အကြံပြုပါသည်`
-            : `Aim to stay within ${formatMmk(safeDailyBudget, language)} / day`,
-        body:
+            ? `၁ရက် ${formatMmk(safeDailyBudget, language)} အတွင်း သုံးရန်`
+            : `Daily limit: ${formatMmk(safeDailyBudget, language)}`,
+        metric:
           language === 'my'
-            ? `လကုန်ရန် ကျန်ရှိသေးသော ${formatDigits(
-                remainingDaysInMonth,
-                language
-              )} ရက်အတွက် ကျန်ဘတ်ဂျက် ${formatMmk(
-                budgetRemaining,
-                language
-              )} ကို မျှဝေသုံးစွဲနိုင်ပါသည်။`
-            : `Spreading your remaining ${formatMmk(
-                budgetRemaining,
-                language
-              )} across ${remainingDaysInMonth} days keeps your monthly goal safe.`,
+            ? `ကျန် ${formatDigits(remainingDaysInMonth, language)} ရက်`
+            : `${remainingDaysInMonth} days left`,
       });
     }
 
@@ -341,18 +326,9 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           tone: 'high',
           title:
             language === 'my'
-              ? 'အရေးကြီးဆုံး ကဏ္ဍများအတွက် ငွေဖယ်ထားပါ'
-              : 'Reserve funds for Must-Pay priorities first',
-          body:
-            language === 'my'
-              ? `ဦးစားပေး "${unpaidLabels}" အတွက် ယခုလ စာရင်းမသွင်းရသေးပါ။ အခြားစျေးဝယ်မှုမပြုမီ လစဉ်ဘတ်ဂျက်၏ ၅၅% (${formatMmk(
-                  targetReserve,
-                  language
-                )}) ဝန်းကျင်ကို အရေးကြီးကဏ္ဍများ (${highLabels}) အတွက် ချန်ထားပါ။`
-              : `No entries logged yet for "${unpaidLabels}". Keep roughly 55% (${formatMmk(
-                  targetReserve,
-                  language
-                )}) protected for Must-Pay items (${highLabels}) before flexible spending.`,
+              ? `အရေးကြီးကဏ္ဍ (${unpaidLabels}) ချန်ထားပါ`
+              : `Reserve for ${unpaidLabels}`,
+          metric: formatMmk(targetReserve, language),
         });
       } else {
         tips.push({
@@ -360,23 +336,14 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           tone: 'low',
           title:
             language === 'my'
-              ? 'အရေးကြီးဆုံး ကဏ္ဍများ လွှမ်းခြုံနိုင်ပါသည်'
-              : 'Must-Pay priorities are actively covered',
-          body:
-            language === 'my'
-              ? `အရေးကြီးဦးစားပေး (${highLabels}) အတွက် ${formatMmk(
-                  priorityGroups.highSpend,
-                  language
-                )} သုံးစွဲပြီးဖြစ်ပါသည်။`
-              : `You have allocated ${formatMmk(
-                  priorityGroups.highSpend,
-                  language
-                )} toward your Must-Pay categories (${highLabels}) so far.`,
+              ? `အရေးကြီးကဏ္ဍများ (${highLabels})`
+              : `Must-Pay (${highLabels})`,
+          metric: formatMmk(priorityGroups.highSpend, language),
         });
       }
     }
 
-    // 3. Savings & Flexible optimization tip
+    // 3. Savings 15% benchmark
     const targetSavings = Math.round(effectiveBudget * 0.15);
     if (savingsAmount < targetSavings) {
       const gap = targetSavings - savingsAmount;
@@ -385,21 +352,9 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         tone: 'medium',
         title:
           language === 'my'
-            ? 'စုဆောင်းငွေ ၁၅% ရည်မှန်းချက်'
-            : 'Reach your 15% monthly savings cushion',
-        body:
-          language === 'my'
-            ? `ယခုလ စုဆောင်းငွေ ${formatMmk(savingsAmount, language)} ရှိပါသည်။ ရည်မှန်းချက် ${formatMmk(
-                targetSavings,
-                language
-              )} ပြည့်ရန် နောက်ထပ် ${formatMmk(gap, language)} ဖယ်ထားနိုင်လျှင် ပိုစိတ်ချရပါမည်။`
-            : `Setting aside ${formatMmk(
-                gap,
-                language
-              )} more brings you to a healthy 15% (${formatMmk(
-                targetSavings,
-                language
-              )}) household emergency buffer.`,
+            ? 'စုဆောင်းငွေ ၁၅% ပြည့်ရန် လိုသေးသည်'
+            : '15% savings target gap',
+        metric: `+ ${formatMmk(gap, language)}`,
       });
     } else {
       tips.push({
@@ -407,22 +362,13 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         tone: 'low',
         title:
           language === 'my'
-            ? 'စုဆောင်းငွေ စီမံမှု အလွန်ကောင်းမွန်ပါသည်'
-            : 'Great monthly savings discipline',
-        body:
-          language === 'my'
-            ? `စုဆောင်းငွေ ${formatMmk(
-                savingsAmount,
-                language
-              )} ဖယ်ထားနိုင်သဖြင့် မိသားစုအရေးပေါ်ရန်ပုံငွေ ခိုင်မာနေပါပြီ။`
-            : `You have already set aside ${formatMmk(
-                savingsAmount,
-                language
-              )}, meeting the 15%+ household buffer benchmark.`,
+            ? 'စုဆောင်းငွေ ၁၅%+ ပြည့်မီပါသည်'
+            : '15%+ savings goal met',
+        metric: formatMmk(savingsAmount, language),
       });
     }
 
-    // 4. Highest category alert if non-zero
+    // 4. Highest low-priority category alert
     if (highestSpendCat && categorySpendMap[highestSpendCat] > 0) {
       const catAmt = categorySpendMap[highestSpendCat];
       const catPct = totalExpenses > 0 ? Math.round((catAmt / totalExpenses) * 100) : 0;
@@ -433,22 +379,9 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           tone: 'high',
           title:
             language === 'my'
-              ? `"${catName(highestSpendCat)}" အသုံးစရိတ် မြင့်တက်နေပါသည်`
-              : `"${catName(highestSpendCat)}" is taking ${catPct}% of spending`,
-          body:
-            language === 'my'
-              ? `"${catName(
-                  highestSpendCat
-                )}" ကို လျှော့သုံးနိုင်ကဏ္ဍအဖြစ် သတ်မှတ်ထားသော်လည်း စုစုပေါင်းအသုံးစရိတ်၏ ${formatDigits(
-                  catPct,
-                  language
-                )}% (${formatMmk(catAmt, language)}) အထိ ရှိနေပါသည်။`
-              : `Even though "${catName(
-                  highestSpendCat
-                )}" is marked Flexible, it accounts for ${catPct}% (${formatMmk(
-                  catAmt,
-                  language
-                )}) of your monthly spend.`,
+              ? `"${catName(highestSpendCat)}" ${formatDigits(catPct, language)}% မြင့်နေသည်`
+              : `${catName(highestSpendCat)} at ${catPct}% of spend`,
+          metric: formatMmk(catAmt, language),
         });
       }
     }
@@ -656,13 +589,10 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   return (
     <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-8 py-6 flex flex-col gap-6 pb-24 md:pb-12">
       {/* Page Title */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h1 className="font-display text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
-            {t.financeTitle}
-          </h1>
-          <p className="text-body-md text-light-on-surface-variant">{t.financeSubtitle}</p>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <h1 className="font-display text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
+          {t.financeTitle}
+        </h1>
         <button
           type="button"
           onClick={() => {
@@ -714,22 +644,15 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
 
       {/* Housewife Budget & Priority Advisor */}
       <section className="bg-white border border-light-outline-variant rounded-2xl p-5 sm:p-6 flex flex-col gap-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-light-outline-variant">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-                assistant_navigation
-              </span>
-            </div>
-            <div>
-              <h2 className="font-display text-title-lg text-light-on-surface">
-                {t.financeAdvisorTitle}
-              </h2>
-              <p className="text-body-sm text-light-on-surface-variant">
-                {t.financeAdvisorSubtitle}
-              </p>
-            </div>
+        <div className="flex items-center gap-3 pb-3 border-b border-light-outline-variant">
+          <div className="w-9 h-9 rounded-xl bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+              assistant_navigation
+            </span>
           </div>
+          <h2 className="font-display text-title-lg text-light-on-surface">
+            {t.financeAdvisorTitle}
+          </h2>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -859,7 +782,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 {advisorTips.map((tip) => (
                   <article
                     key={tip.id}
-                    className={`rounded-2xl border p-3.5 flex flex-col gap-1.5 ${
+                    className={`rounded-2xl border p-3.5 flex items-center justify-between gap-3 ${
                       tip.tone === 'high'
                         ? 'bg-status-red-bg/50 border-status-red/30'
                         : tip.tone === 'medium'
@@ -867,7 +790,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                         : 'bg-status-green-bg/50 border-status-green/30'
                     }`}
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
                       <span
                         className={`w-2 h-2 rounded-full shrink-0 ${
                           tip.tone === 'high'
@@ -877,11 +800,15 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                             : 'bg-status-green'
                         }`}
                       />
-                      <h4 className="font-title text-title-sm font-semibold text-light-on-surface">
+                      <h4 className="font-title text-title-sm font-semibold text-light-on-surface truncate">
                         {tip.title}
                       </h4>
                     </div>
-                    <p className="text-body-sm text-light-on-surface-variant">{tip.body}</p>
+                    {tip.metric && (
+                      <span className="px-2.5 py-0.5 rounded-lg bg-white/80 border border-light-outline-variant font-label text-label-sm font-semibold text-light-on-surface tabular-nums shrink-0">
+                        {tip.metric}
+                      </span>
+                    )}
                   </article>
                 ))}
               </div>
