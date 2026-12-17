@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "Eain Shin Ma (အိမ်ရှင်မ)",
+  "description": "A warm Myanmar community forum and smart household task coordination app for families.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
