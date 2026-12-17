@@ -419,7 +419,6 @@ export const TRANSLATIONS = {
     prioMedium: 'ပုံမှန်လိုအပ်',
     prioLow: 'လျှော့သုံးနိုင်',
     saveBudgetBtn: 'ဘတ်ဂျက်နှင့် ဦးစားပေး သိမ်းမယ်',
-    financeSuggestionsTitle: 'သင့်မိသားစုအတွက် ငွေကြေးအကြံပြုချက်များ',
 
     // Alerts Page & Task Assistant
     alertsSubtitle: 'သင့်မိသားစုနှင့် အိမ်မှုတာဝန်ဆိုင်ရာ အသိပေးချက်များကို တစ်နေရာတည်းတွင် စစ်ဆေးပါ။',
@@ -756,7 +755,6 @@ export const TRANSLATIONS = {
     prioMedium: 'Normal (Medium)',
     prioLow: 'Flexible (Low)',
     saveBudgetBtn: 'Save Budget Plan',
-    financeSuggestionsTitle: 'Smart Priority Recommendations',
 
     // Alerts Page & Task Assistant
     alertsSubtitle: 'Review task updates, swap requests, and family notifications in one dedicated place.',

@@ -1805,11 +1805,30 @@ export function createApiApp(): Express {
 
     const db = getDbForRequest(res);
     try {
-      const { data: existing, error: fetchErr } = await db
+      let { data: existing, error: fetchErr } = await db
         .from('family_members')
         .select('*')
         .eq('id', id)
         .maybeSingle();
+
+      if (!existing && (id === authUser.id || id === authUser.memberId)) {
+        const { data: byAuthUser } = await db
+          .from('family_members')
+          .select('*')
+          .eq('auth_user_id', authUser.id)
+          .maybeSingle();
+        existing = byAuthUser;
+
+        if (!existing && authUser.role === 'mother') {
+          await ensureFamilyMemberForAuthUser(db, authUser);
+          const { data: createdOwn } = await db
+            .from('family_members')
+            .select('*')
+            .eq('auth_user_id', authUser.id)
+            .maybeSingle();
+          existing = createdOwn;
+        }
+      }
 
       if (fetchErr || !existing) {
         return res.status(404).json({ error: 'Family member not found.' });
@@ -1852,7 +1871,7 @@ export function createApiApp(): Express {
         updates.available_slots = cleanSlots;
       }
 
-      const { error } = await db.from('family_members').update(updates).eq('id', id);
+      const { error } = await db.from('family_members').update(updates).eq('id', existing.id);
       if (error) throw error;
 
       if (availability !== undefined && availability !== existing.availability) {

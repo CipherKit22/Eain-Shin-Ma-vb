@@ -278,163 +278,6 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
 
   const safeDailyBudget = Math.max(0, Math.round(budgetRemaining / remainingDaysInMonth));
 
-  const categorySpendMap = React.useMemo(() => {
-    const totals: Record<FinanceEntry['category'], number> = {
-      Food: 0,
-      Utilities: 0,
-      Education: 0,
-      Household: 0,
-      Savings: 0,
-    };
-    for (const item of monthEntries) {
-      if (item.type === 'expense') {
-        totals[item.category] = (totals[item.category] ?? 0) + item.amountMmk;
-      }
-    }
-    return totals;
-  }, [monthEntries]);
-
-  const priorityGroups = React.useMemo(() => {
-    const highCats = FINANCE_CATEGORIES.filter((c) => draftPriorities[c] === 'high');
-    const medCats = FINANCE_CATEGORIES.filter((c) => draftPriorities[c] === 'medium');
-    const lowCats = FINANCE_CATEGORIES.filter((c) => draftPriorities[c] === 'low');
-
-    const highSpend = highCats.reduce((acc, c) => acc + categorySpendMap[c], 0);
-    const medSpend = medCats.reduce((acc, c) => acc + categorySpendMap[c], 0);
-    const lowSpend = lowCats.reduce((acc, c) => acc + categorySpendMap[c], 0);
-
-    return { highCats, medCats, lowCats, highSpend, medSpend, lowSpend };
-  }, [draftPriorities, categorySpendMap]);
-
-  const advisorTips = React.useMemo(() => {
-    const tips: {
-      id: string;
-      tone: 'high' | 'medium' | 'low';
-      title: string;
-      metric?: string;
-    }[] = [];
-
-    const catName = (cat: FinanceEntry['category']) => FINANCE_CATEGORY_LABELS[cat][language];
-    const highestSpendCat = [...FINANCE_CATEGORIES].sort(
-      (a, b) => categorySpendMap[b] - categorySpendMap[a]
-    )[0];
-
-    // 1. Over-budget or daily pace metric
-    if (budgetRemaining < 0) {
-      const lowSorted = [...priorityGroups.lowCats].sort(
-        (a, b) => categorySpendMap[b] - categorySpendMap[a]
-      );
-      const trimTarget = lowSorted[0] ?? priorityGroups.medCats[0] ?? 'Household';
-      tips.push({
-        id: 'over-budget',
-        tone: 'high',
-        title:
-          language === 'my'
-            ? `ဘတ်ဂျက်ထက် ${formatMmk(Math.abs(budgetRemaining), language)} ကျော်နေသည်`
-            : `Over budget by ${formatMmk(Math.abs(budgetRemaining), language)}`,
-        metric: catName(trimTarget),
-      });
-    } else {
-      tips.push({
-        id: 'safe-daily',
-        tone: safeDailyBudget < 10000 ? 'medium' : 'low',
-        title:
-          language === 'my'
-            ? `၁ရက် ${formatMmk(safeDailyBudget, language)} အတွင်း သုံးရန်`
-            : `Daily limit: ${formatMmk(safeDailyBudget, language)}`,
-        metric:
-          language === 'my'
-            ? `ကျန် ${formatDigits(remainingDaysInMonth, language)} ရက်`
-            : `${remainingDaysInMonth} days left`,
-      });
-    }
-
-    // 2. High-priority coverage check
-    if (priorityGroups.highCats.length > 0) {
-      const unpaidHigh = priorityGroups.highCats.filter((c) => categorySpendMap[c] === 0);
-      const targetReserve = Math.round(effectiveBudget * 0.55);
-      const highLabels = priorityGroups.highCats.map(catName).join(' · ');
-      if (unpaidHigh.length > 0) {
-        const unpaidLabels = unpaidHigh.map(catName).join(' · ');
-        tips.push({
-          id: 'high-reserve',
-          tone: 'high',
-          title:
-            language === 'my'
-              ? `အရေးကြီးကဏ္ဍ (${unpaidLabels}) ချန်ထားပါ`
-              : `Reserve for ${unpaidLabels}`,
-          metric: formatMmk(targetReserve, language),
-        });
-      } else {
-        tips.push({
-          id: 'high-ok',
-          tone: 'low',
-          title:
-            language === 'my'
-              ? `အရေးကြီးကဏ္ဍများ (${highLabels})`
-              : `Must-Pay (${highLabels})`,
-          metric: formatMmk(priorityGroups.highSpend, language),
-        });
-      }
-    }
-
-    // 3. Savings 15% benchmark
-    const targetSavings = Math.round(effectiveBudget * 0.15);
-    if (savingsAmount < targetSavings) {
-      const gap = targetSavings - savingsAmount;
-      tips.push({
-        id: 'savings-nudge',
-        tone: 'medium',
-        title:
-          language === 'my'
-            ? 'စုဆောင်းငွေ ၁၅% ပြည့်ရန် လိုသေးသည်'
-            : '15% savings target gap',
-        metric: `+ ${formatMmk(gap, language)}`,
-      });
-    } else {
-      tips.push({
-        id: 'savings-great',
-        tone: 'low',
-        title:
-          language === 'my'
-            ? 'စုဆောင်းငွေ ၁၅%+ ပြည့်မီပါသည်'
-            : '15%+ savings goal met',
-        metric: formatMmk(savingsAmount, language),
-      });
-    }
-
-    // 4. Highest low-priority category alert
-    if (highestSpendCat && categorySpendMap[highestSpendCat] > 0) {
-      const catAmt = categorySpendMap[highestSpendCat];
-      const catPct = totalExpenses > 0 ? Math.round((catAmt / totalExpenses) * 100) : 0;
-      const prio = draftPriorities[highestSpendCat];
-      if (prio === 'low' && catPct >= 25) {
-        tips.push({
-          id: 'low-prio-high-spend',
-          tone: 'high',
-          title:
-            language === 'my'
-              ? `"${catName(highestSpendCat)}" ${formatDigits(catPct, language)}% မြင့်နေသည်`
-              : `${catName(highestSpendCat)} at ${catPct}% of spend`,
-          metric: formatMmk(catAmt, language),
-        });
-      }
-    }
-
-    return tips;
-  }, [
-    language,
-    categorySpendMap,
-    priorityGroups,
-    budgetRemaining,
-    safeDailyBudget,
-    remainingDaysInMonth,
-    effectiveBudget,
-    savingsAmount,
-    totalExpenses,
-    draftPriorities,
-  ]);
-
   const handleSaveBudgetSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const numericBudget = parseBudgetInput(draftBudget);
@@ -870,7 +713,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
             </button>
           </form>
 
-          {/* Right: Safe Daily Pace + Smart Recommendations */}
+          {/* Right: Safe Daily Pace & Budget Progress */}
           <div className="lg:col-span-7 flex flex-col gap-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="p-4 rounded-2xl bg-gradient-to-br from-[#FAD7DF]/45 to-[#F5E5D3]/75 border border-light-outline-variant flex flex-col gap-1">
@@ -906,46 +749,6 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                     style={{ width: `${Math.min(100, budgetUsedPct)}%` }}
                   />
                 </div>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2.5">
-              <h3 className="font-label text-label-md font-semibold text-light-on-surface">
-                {t.financeSuggestionsTitle}
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {advisorTips.map((tip) => (
-                  <article
-                    key={tip.id}
-                    className={`rounded-2xl border p-3.5 flex items-center justify-between gap-3 ${
-                      tip.tone === 'high'
-                        ? 'bg-status-red-bg/50 border-status-red/30'
-                        : tip.tone === 'medium'
-                        ? 'bg-status-yellow-bg/50 border-status-yellow/30'
-                        : 'bg-status-green-bg/50 border-status-green/30'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className={`w-2 h-2 rounded-full shrink-0 ${
-                          tip.tone === 'high'
-                            ? 'bg-status-red'
-                            : tip.tone === 'medium'
-                            ? 'bg-status-yellow'
-                            : 'bg-status-green'
-                        }`}
-                      />
-                      <h4 className="font-title text-title-sm font-semibold text-light-on-surface truncate">
-                        {tip.title}
-                      </h4>
-                    </div>
-                    {tip.metric && (
-                      <span className="px-2.5 py-0.5 rounded-lg bg-white/80 border border-light-outline-variant font-label text-label-sm font-semibold text-light-on-surface tabular-nums shrink-0">
-                        {tip.metric}
-                      </span>
-                    )}
-                  </article>
-                ))}
               </div>
             </div>
           </div>

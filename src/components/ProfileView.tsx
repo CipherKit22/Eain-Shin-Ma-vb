@@ -139,9 +139,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   }, [currentUser]);
 
+  const ownMemberId = currentUser?.id ?? authUser?.memberId ?? authUser?.id ?? '';
   const activeName = currentUser?.name ?? authUser?.name ?? '';
   const activeAvatar = currentUser?.avatarKey ?? authUser?.avatarKey ?? 'thiri';
   const contactText = authUser?.phone || authUser?.email || (authUser?.loginId ? `ID: ${authUser.loginId}` : '—');
+  const ownScheduleSectionRef = React.useRef<HTMLDivElement | null>(null);
 
   const statusLabelFor = (status: AvailabilityStatus) => {
     if (status === 'available') return t.statusAvailable;
@@ -243,7 +245,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const handleSaveOwnSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentUser) return;
+    if (!ownMemberId) return;
     const slotErr = validateSlots(ownSlots);
     if (slotErr) {
       setOwnScheduleError(slotErr);
@@ -251,11 +253,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
     setOwnScheduleError('');
     setSavingOwnSchedule(true);
-    const ok = await onUpdateSchedule(currentUser.id, ownSlots);
+    const ok = await onUpdateSchedule(ownMemberId, ownSlots);
     setSavingOwnSchedule(false);
     if (ok) {
       setEditingOwnSchedule(false);
     }
+  };
+
+  const handleOpenAndAddOwnSlot = () => {
+    if (!editingOwnSchedule) {
+      setEditingOwnSchedule(true);
+      if (ownSlots.length === 0) {
+        setOwnSlots([createEmptySlot(1)]);
+      }
+    } else {
+      setOwnSlots((prev) => [...prev, createEmptySlot(prev.length + 1)]);
+    }
+    window.setTimeout(() => {
+      ownScheduleSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 50);
   };
 
   return (
@@ -320,47 +336,49 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         </div>
 
-        {/* Green / Yellow / Red Availability Bar */}
-        {currentUser && (
-          <div className="flex flex-col gap-3 pt-4 border-t border-light-outline-variant">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-label text-label-md text-light-on-surface-variant mr-1">
-                {t.yourStatusLabel}
-              </span>
-              {(
-                [
-                  { status: 'available' as const, label: t.statusAvailable, badge: 'Available now' },
-                  { status: 'partially' as const, label: t.statusPartially, badge: 'Partly free' },
-                  { status: 'busy' as const, label: t.statusBusy, badge: 'Busy right now' },
-                  { status: 'rest' as const, label: t.statusRest, badge: 'Taking Rest' },
-                ] as const
-              ).map((opt) => {
-                const active = currentUser.availability === opt.status;
-                return (
-                  <button
-                    key={opt.status}
-                    type="button"
-                    onClick={() => onUpdateAvailability(currentUser.id, opt.status, opt.badge)}
-                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl font-label text-label-md border transition-colors cursor-pointer ${
-                      active
-                        ? `${STATUS_PILLS[opt.status]} font-semibold`
-                        : 'bg-light-surface-container-low border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface'
-                    }`}
-                  >
-                    <span className={`w-2.5 h-2.5 rounded-full ${STATUS_DOTS[opt.status]}`} />
-                    <span>{opt.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+        {/* Green / Yellow / Red Availability Bar + Own Time Slots */}
+        {(currentUser || authUser) && (
+          <div ref={ownScheduleSectionRef} className="flex flex-col gap-3 pt-4 border-t border-light-outline-variant">
+            {currentUser && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-label text-label-md text-light-on-surface-variant mr-1">
+                  {t.yourStatusLabel}
+                </span>
+                {(
+                  [
+                    { status: 'available' as const, label: t.statusAvailable, badge: 'Available now' },
+                    { status: 'partially' as const, label: t.statusPartially, badge: 'Partly free' },
+                    { status: 'busy' as const, label: t.statusBusy, badge: 'Busy right now' },
+                    { status: 'rest' as const, label: t.statusRest, badge: 'Taking Rest' },
+                  ] as const
+                ).map((opt) => {
+                  const active = currentUser.availability === opt.status;
+                  return (
+                    <button
+                      key={opt.status}
+                      type="button"
+                      onClick={() => onUpdateAvailability(currentUser.id, opt.status, opt.badge)}
+                      className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl font-label text-label-md border transition-colors cursor-pointer ${
+                        active
+                          ? `${STATUS_PILLS[opt.status]} font-semibold`
+                          : 'bg-light-surface-container-low border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface'
+                      }`}
+                    >
+                      <span className={`w-2.5 h-2.5 rounded-full ${STATUS_DOTS[opt.status]}`} />
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
-            {/* Own Time Slots Preview + Toggle Editor */}
+            {/* Own Time Slots Preview + Add / Edit Controls */}
             <div className="flex flex-wrap items-center justify-between gap-2 bg-light-surface-container-low rounded-xl p-3 border border-light-outline-variant">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-label text-label-sm text-light-on-surface-variant">
                   {t.memberSlotsLabel}:
                 </span>
-                {currentUser.availableSlots.length === 0 ? (
+                {(!currentUser || currentUser.availableSlots.length === 0) ? (
                   <span className="text-label-sm text-light-on-surface-variant">
                     {language === 'my' ? 'အချိန်ဇယား မသတ်မှတ်ရသေးပါ' : 'No time slots set yet'}
                   </span>
@@ -375,17 +393,29 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   ))
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => setEditingOwnSchedule((prev) => !prev)}
-                className="text-label-sm font-label font-semibold text-light-primary hover:underline cursor-pointer"
-              >
-                {editingOwnSchedule
-                  ? t.cancelBtn
-                  : language === 'my'
-                  ? 'အချိန်ဇယား ပြင်မယ်'
-                  : 'Edit Schedule'}
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleOpenAndAddOwnSlot}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-light-primary text-light-on-primary font-label text-label-sm font-semibold hover:opacity-90 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                    add
+                  </span>
+                  <span>{t.addTimeSlotBtn}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingOwnSchedule((prev) => !prev)}
+                  className="text-label-sm font-label font-semibold text-light-primary hover:underline cursor-pointer"
+                >
+                  {editingOwnSchedule
+                    ? t.cancelBtn
+                    : language === 'my'
+                    ? 'အချိန်ဇယား ပြင်မယ်'
+                    : 'Edit Schedule'}
+                </button>
+              </div>
             </div>
 
             {editingOwnSchedule && (
@@ -585,13 +615,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {selected && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-light-primary-container/70 text-light-on-primary-container font-label text-label-sm font-semibold">
-                            <span className="material-symbols-outlined text-body-md">
-                              verified_user
+                        {(selected || m.id === ownMemberId) && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={handleOpenAndAddOwnSlot}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F2F5EC] border border-light-outline-variant text-light-primary font-label text-label-sm font-semibold hover:bg-light-surface-container cursor-pointer"
+                            >
+                              <span className="material-symbols-outlined text-body-md">schedule</span>
+                              <span>{t.addTimeSlotBtn}</span>
+                            </button>
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-light-primary-container/70 text-light-on-primary-container font-label text-label-sm font-semibold">
+                              <span className="material-symbols-outlined text-body-md">
+                                verified_user
+                              </span>
+                              <span>{language === 'my' ? 'သင်' : 'You'}</span>
                             </span>
-                            <span>{language === 'my' ? 'သင်' : 'You'}</span>
-                          </span>
+                          </>
                         )}
                       </div>
                     </div>
