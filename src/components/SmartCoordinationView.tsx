@@ -37,7 +37,7 @@ interface SmartCoordinationViewProps {
   onOpenProfile: () => void;
 }
 
-const BAR_PALETTE = ['bg-niagara', 'bg-aqua-splash', 'bg-foam-green', 'bg-cuban-sand'];
+const BAR_PALETTE = ['bg-ocean-breeze', 'bg-poolside-calm', 'bg-seaside-sky', 'bg-aqua-whisper'];
 
 const AVAILABILITY_LABELS: Record<AvailabilityStatus, { my: string; en: string }> = {
   available: { my: 'အားလပ်နေသည်', en: 'Available' },
@@ -276,6 +276,11 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                   <span className="font-title text-title-md text-light-on-surface truncate">
                     {member.name}
                   </span>
+                  {member.roleLabel && member.roleLabel !== 'Member' && member.roleLabel !== 'Mother' && member.roleLabel !== 'Admin' && (
+                    <span className="text-label-sm text-light-on-surface-variant truncate">
+                      {member.roleLabel}
+                    </span>
+                  )}
                 </div>
               </div>
 

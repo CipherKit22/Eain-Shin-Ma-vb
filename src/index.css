@@ -1,81 +1,89 @@
 @import "tailwindcss";
 
 @theme {
-  /* Coastal Pantone Palette: Foam Green, Surf Spray, Aqua Splash, Niagara, Seed Pearl, Sun Kiss, Cuban Sand, Dolphin */
-  --color-foam-green: #B5C79B;
-  --color-surf-spray: #B3CBC4;
-  --color-aqua-splash: #7AD1D3;
-  --color-niagara: #5282A4;
-  --color-seed-pearl: #E6E0D0;
-  --color-sun-kiss: #EED5C1;
-  --color-cuban-sand: #BC9F82;
-  --color-dolphin: #96949B;
+  /* Poolside Bliss Palette: Ocean Breeze, Seaside Sky, Aqua Whisper, Poolside Calm, Sunlit Glow, Pure White */
+  --color-ocean-breeze: #5EA6C9;
+  --color-seaside-sky: #9FCDE6;
+  --color-aqua-whisper: #B7DFE7;
+  --color-poolside-calm: #8FB7D6;
+  --color-sunlit-glow: #FFF2B5;
+  --color-pure-white: #FAFBFC;
 
-  /* Primary Action Accent: Aqua Splash */
-  --color-saffron: #7AD1D3;
-  --color-saffron-hover: #64C2C5;
-  --color-on-saffron: #0F2B34;
+  /* Compatibility Palette Aliases mapped to Poolside Bliss */
+  --color-foam-green: #B7DFE7;
+  --color-surf-spray: #9FCDE6;
+  --color-aqua-splash: #5EA6C9;
+  --color-niagara: #337DA3;
+  --color-seed-pearl: #E4F2F8;
+  --color-sun-kiss: #FFF2B5;
+  --color-cuban-sand: #8FB7D6;
+  --color-dolphin: #5D7B8E;
 
-  /* Brand & Structural Aliases mapped to Niagara, Foam Green, Surf Spray, Seed Pearl & Dolphin */
-  --color-terracotta: #437193;
-  --color-warm-beige: #F5F2EB;
-  --color-soft-brown: #1A262E;
-  --color-sage-green: #5B794B;
-  --color-light-sage: #E5EED9;
-  --color-cream: #FFFFFF;
-  --color-light-gray: #EAE4D7;
-  --color-border: #DDD7C9;
-  --color-muted-text: #555E66;
+  /* Primary Action Accent: Ocean Breeze */
+  --color-saffron: #5EA6C9;
+  --color-saffron-hover: #4B94B8;
+  --color-on-saffron: #09212E;
 
-  --color-success: #4E7644;
-  --color-success-container: #E5EED9;
-  --color-on-success-container: #1F3519;
+  /* Brand & Structural Aliases mapped to Poolside Bliss */
+  --color-terracotta: #337DA3;
+  --color-warm-beige: #F2F8FC;
+  --color-soft-brown: #10293A;
+  --color-sage-green: #4787AD;
+  --color-light-sage: #DDF1FA;
+  --color-cream: #FAFBFC;
+  --color-light-gray: #E4F2F8;
+  --color-border: #CAE3EE;
+  --color-muted-text: #4A6A7D;
 
-  --color-warning: #8C5E35;
-  --color-warning-container: #F5E5D7;
-  --color-on-warning-container: #452811;
+  --color-success: #2F7D5B;
+  --color-success-container: #DCF4E7;
+  --color-on-success-container: #123D2B;
 
-  --color-error: #B43832;
+  --color-warning: #8C6E19;
+  --color-warning-container: #FFF2B5;
+  --color-on-warning-container: #3D3208;
+
+  --color-error: #C23B35;
   --color-error-container: #FEEAE8;
   --color-on-error-container: #4E0D0A;
 
-  --color-information: #437193;
-  --color-info-container: #DCECE9;
-  --color-on-info-container: #133442;
+  --color-information: #337DA3;
+  --color-info-container: #DDF1FA;
+  --color-on-info-container: #11374D;
 
   /* Semantic Availability Status (Green / Yellow / Red) */
   --color-status-green: #16A34A;
   --color-status-green-bg: #DCFCE7;
   --color-status-green-text: #14532D;
   --color-status-yellow: #EAB308;
-  --color-status-yellow-bg: #FEF9C3;
-  --color-status-yellow-text: #713F12;
+  --color-status-yellow-bg: #FFF2B5;
+  --color-status-yellow-text: #59470B;
   --color-status-red: #DC2626;
   --color-status-red-bg: #FEE2E2;
   --color-status-red-text: #7F1D1D;
 
-  /* Primary: Niagara Slate Blue */
-  --color-light-primary: #437193;
+  /* Primary: Deep Ocean Breeze (accessible white text contrast) */
+  --color-light-primary: #337DA3;
   --color-light-on-primary: #FFFFFF;
-  --color-light-primary-container: #DCECE9;
-  --color-light-on-primary-container: #133442;
+  --color-light-primary-container: #DDF1FA;
+  --color-light-on-primary-container: #11374D;
 
-  /* Secondary: Foam Green */
-  --color-light-secondary: #5B794B;
+  /* Secondary: Poolside Calm & Sunlit Glow */
+  --color-light-secondary: #4787AD;
   --color-light-on-secondary: #FFFFFF;
-  --color-light-secondary-container: #E5EED9;
-  --color-on-secondary-container: #22321B;
+  --color-light-secondary-container: #FFF2B5;
+  --color-on-secondary-container: #3D3208;
 
-  /* Surface Canvas: Seed Pearl Neutrals & Crisp White */
-  --color-light-surface: #F5F2EB;
-  --color-light-on-surface: #1A262E;
+  /* Surface Canvas: Pure White & Seaside Sky Wash */
+  --color-light-surface: #F2F8FC;
+  --color-light-on-surface: #10293A;
   --color-light-surface-container-lowest: #FFFFFF;
-  --color-light-surface-container-low: #F9F7F2;
-  --color-light-surface-container: #EAE4D7;
-  --color-light-surface-container-high: #DFD8C8;
-  --color-light-on-surface-variant: #555E66;
-  --color-light-outline: #86848B;
-  --color-light-outline-variant: #DDD7C9;
+  --color-light-surface-container-low: #FAFBFC;
+  --color-light-surface-container: #E4F2F8;
+  --color-light-surface-container-high: #D2E9F4;
+  --color-light-on-surface-variant: #4A6A7D;
+  --color-light-outline: #8FB7D6;
+  --color-light-outline-variant: #CAE3EE;
 
   --radius-sm: 10px;
   --radius-md: 16px;

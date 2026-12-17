@@ -1090,6 +1090,36 @@ export function createApiApp(): Express {
     }
 
     try {
+      let finalLoginId = requestedLoginId;
+      if (finalLoginId) {
+        const { data: existingLogin } = await supabase
+          .from('family_members')
+          .select('id')
+          .ilike('login_id', finalLoginId)
+          .maybeSingle();
+        if (existingLogin) {
+          return res.status(409).json({
+            error: 'This Login ID is already in use. Choose another Login ID or leave blank to auto-generate.',
+          });
+        }
+      } else {
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const candidate = generateLoginId(cleanName);
+          const { data: existingLogin } = await supabase
+            .from('family_members')
+            .select('id')
+            .ilike('login_id', candidate)
+            .maybeSingle();
+          if (!existingLogin) {
+            finalLoginId = candidate;
+            break;
+          }
+        }
+        if (!finalLoginId) {
+          finalLoginId = `${generateLoginId(cleanName)}${randomInt(10, 99)}`;
+        }
+      }
+
       const authEmail = `mem_${finalLoginId}@${MEMBER_EMAIL_DOMAIN}`;
       const { data: createdAuth, error: authErr } = await supabase.auth.admin.createUser({
         email: authEmail,
@@ -1139,8 +1169,28 @@ export function createApiApp(): Express {
       });
 
       if (insertErr) {
+        console.error('Insert family_members error:', insertErr);
         await supabase.auth.admin.deleteUser(createdAuth.user.id).catch(() => {});
-        throw insertErr;
+        const code = insertErr.code || '';
+        const msg = insertErr.message || 'Database insert failed.';
+        if (code === '23505') {
+          return res.status(409).json({
+            error: 'This member or Login ID already exists. Please use a different Login ID.',
+          });
+        }
+        if (code === '42703' || code === 'PGRST204') {
+          return res.status(500).json({
+            error: `Database schema needs updating (${msg}). Please run supabase/schema.sql in Supabase SQL Editor.`,
+          });
+        }
+        if (code === '23514' || code === '22P02' || code === '23502') {
+          return res.status(400).json({
+            error: `Invalid family member data: ${msg}`,
+          });
+        }
+        return res.status(500).json({
+          error: `Failed to create family member: ${msg}`,
+        });
       }
 
       await recordFamilyHistory(supabase, {
@@ -1164,7 +1214,10 @@ export function createApiApp(): Express {
       });
     } catch (err) {
       console.error('Create member error:', err);
-      return res.status(500).json({ error: 'Failed to create family member.' });
+      const errMsg = err instanceof Error ? err.message : '';
+      return res.status(500).json({
+        error: errMsg ? `Failed to create family member: ${errMsg}` : 'Failed to create family member.',
+      });
     }
   });
 

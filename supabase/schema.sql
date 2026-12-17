@@ -50,6 +50,14 @@ create table if not exists public.family_members (
   updated_at timestamptz not null default now()
 );
 
+alter table public.family_members add column if not exists household_id text;
+alter table public.family_members add column if not exists auth_user_id text;
+alter table public.family_members add column if not exists login_id text;
+alter table public.family_members add column if not exists system_role text not null default 'member';
+alter table public.family_members add column if not exists role_label text not null default 'Member';
+alter table public.family_members add column if not exists occupation_role text not null default 'other';
+alter table public.family_members add column if not exists available_slots jsonb not null default '[]'::jsonb;
+
 create index if not exists idx_family_members_household on public.family_members (household_id);
 create index if not exists idx_family_members_system_role on public.family_members (system_role);
 create unique index if not exists idx_family_members_login_id_unique
@@ -87,6 +95,9 @@ create table if not exists public.forum_posts (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.forum_posts add column if not exists liked_by jsonb not null default '[]'::jsonb;
+alter table public.forum_posts add column if not exists saved_by jsonb not null default '[]'::jsonb;
 
 create index if not exists idx_forum_posts_category on public.forum_posts (category);
 create index if not exists idx_forum_posts_author on public.forum_posts (author_id);
@@ -131,6 +142,11 @@ create table if not exists public.household_tasks (
   updated_at timestamptz not null default now()
 );
 
+alter table public.household_tasks add column if not exists household_id text;
+alter table public.household_tasks add column if not exists completed_by_id text;
+alter table public.household_tasks add column if not exists completed_by_name text;
+alter table public.household_tasks add column if not exists completed_at timestamptz;
+
 create index if not exists idx_household_tasks_status on public.household_tasks (status);
 create index if not exists idx_household_tasks_assignee on public.household_tasks (assignee_id);
 create index if not exists idx_household_tasks_household on public.household_tasks (household_id);
@@ -155,6 +171,8 @@ create table if not exists public.smart_suggestions (
   updated_at timestamptz not null default now()
 );
 
+alter table public.smart_suggestions add column if not exists household_id text;
+
 create index if not exists idx_smart_suggestions_household on public.smart_suggestions (household_id);
 
 drop trigger if exists trg_smart_suggestions_updated_at on public.smart_suggestions;
@@ -177,6 +195,8 @@ create table if not exists public.exchange_requests (
   updated_at timestamptz not null default now()
 );
 
+alter table public.exchange_requests add column if not exists household_id text;
+
 create index if not exists idx_exchange_requests_household on public.exchange_requests (household_id);
 
 drop trigger if exists trg_exchange_requests_updated_at on public.exchange_requests;
@@ -198,6 +218,11 @@ create table if not exists public.finance_entries (
   image text,
   created_at timestamptz not null default now()
 );
+
+alter table public.finance_entries add column if not exists household_id text;
+alter table public.finance_entries add column if not exists entry_date date not null default current_date;
+alter table public.finance_entries add column if not exists note text not null default '';
+alter table public.finance_entries add column if not exists image text;
 
 create index if not exists idx_finance_entries_created_at on public.finance_entries (created_at desc);
 create index if not exists idx_finance_entries_entry_date on public.finance_entries (entry_date desc);
@@ -255,6 +280,12 @@ create table if not exists public.notifications (
   ),
   created_at timestamptz not null default now()
 );
+
+alter table public.notifications add column if not exists household_id text;
+alter table public.notifications drop constraint if exists notifications_target_view_check;
+alter table public.notifications
+  add constraint notifications_target_view_check
+  check (target_view in ('landing', 'community', 'household', 'smart', 'history', 'finance', 'alerts', 'profile'));
 
 create index if not exists idx_notifications_household_created on public.notifications (household_id, created_at desc);
 

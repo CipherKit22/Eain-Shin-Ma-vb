@@ -28,11 +28,12 @@ interface ProfileViewProps {
   onDismissCredentials: () => void;
   onCreateMember: (payload: {
     name: string;
+    roleLabel: string;
     availableSlots: TimeSlot[];
     avatarKey: AvatarKey;
     loginId?: string;
     password?: string;
-  }) => Promise<boolean> | boolean;
+  }) => Promise<string | null> | string | null;
   onUpdateAvailability: (memberId: string, status: AvailabilityStatus, label: string) => void;
   onUpdateSchedule: (
     memberId: string,
@@ -43,12 +44,15 @@ interface ProfileViewProps {
   onLogout: () => void;
 }
 
-const AVATAR_KEYS: Exclude<AvatarKey, 'anon'>[] = [
-  'koaung',
-  'maungmaung',
-  'hinn',
-  'maymay',
-  'thiri',
+const FAMILY_RELATIONS: {
+  id: 'father' | 'son' | 'daughter' | 'other';
+  avatarKey: Exclude<AvatarKey, 'anon'>;
+  label: { my: string; en: string };
+}[] = [
+  { id: 'father', avatarKey: 'koaung', label: { my: 'ဖေဖေ', en: 'Father' } },
+  { id: 'son', avatarKey: 'maungmaung', label: { my: 'သား', en: 'Son' } },
+  { id: 'daughter', avatarKey: 'hinn', label: { my: 'သမီး', en: 'Daughter' } },
+  { id: 'other', avatarKey: 'thiri', label: { my: 'အခြား', en: 'Other' } },
 ];
 
 const STATUS_DOTS: Record<AvailabilityStatus, string> = {
@@ -96,6 +100,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   // Add Member Form State
   const [name, setName] = React.useState('');
+  const [relationId, setRelationId] = React.useState<'father' | 'son' | 'daughter' | 'other'>('father');
   const [slots, setSlots] = React.useState<TimeSlot[]>([
     { id: 'slot-init-1', from: '07:00', to: '08:30' },
     { id: 'slot-init-2', from: '18:00', to: '20:00' },
@@ -203,20 +208,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
     setError('');
     setSubmitting(true);
-    const autoAvatarKey = AVATAR_KEYS[members.length % AVATAR_KEYS.length];
-    const ok = await onCreateMember({
+    const chosenRelation =
+      FAMILY_RELATIONS.find((r) => r.id === relationId) ?? FAMILY_RELATIONS[0];
+    const errMsg = await onCreateMember({
       name: name.trim(),
+      roleLabel: chosenRelation.label[language],
       availableSlots: slots.map((s, idx) => ({
         id: s.id || `slot-${idx + 1}`,
         from: s.from,
         to: s.to,
       })),
-      avatarKey: autoAvatarKey,
+      avatarKey: chosenRelation.avatarKey,
       loginId: customLoginId.trim() || undefined,
       password: customPassword.trim() || undefined,
     });
     setSubmitting(false);
-    if (ok) {
+    if (!errMsg) {
       setName('');
       setCustomLoginId('');
       setCustomPassword('');
@@ -224,6 +231,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         { id: `slot-${Date.now()}-1`, from: '07:00', to: '08:30' },
         { id: `slot-${Date.now()}-2`, from: '18:00', to: '20:00' },
       ]);
+    } else {
+      setError(errMsg);
     }
   };
 
@@ -544,6 +553,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             </span>
                           </div>
                           <span className="text-label-md text-light-on-surface-variant truncate">
+                            {m.roleLabel && m.roleLabel !== 'Member' && m.roleLabel !== 'Mother' && m.roleLabel !== 'Admin'
+                              ? `${m.roleLabel} · `
+                              : ''}
                             {formatDigits(m.weeklyHours, language)} {t.hoursPerWeek}
                           </span>
                           {m.loginId && (
@@ -651,6 +663,32 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md focus:border-light-primary focus:outline-none"
               />
             </label>
+
+            {/* Father / Son / Daughter Relation Selector */}
+            <div className="flex flex-col gap-1.5">
+              <span className="font-label text-label-md text-light-on-surface">
+                {t.memberRoleLabel}
+              </span>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {FAMILY_RELATIONS.map((rel) => {
+                  const active = relationId === rel.id;
+                  return (
+                    <button
+                      key={rel.id}
+                      type="button"
+                      onClick={() => setRelationId(rel.id)}
+                      className={`py-2 px-3 rounded-xl font-label text-label-md border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-light-primary text-light-on-primary border-light-primary font-semibold'
+                          : 'bg-light-surface-container-low text-light-on-surface border-light-outline-variant hover:border-light-primary/50'
+                      }`}
+                    >
+                      {rel.label[language]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             {/* Multiple Available Time Slots */}
             <div className="flex flex-col gap-2 pt-1">

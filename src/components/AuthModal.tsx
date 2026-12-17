@@ -164,7 +164,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             aria-label={welcomeHeadline}
             className="lg:col-span-6 flex flex-col items-start gap-5 animate-fade-slide"
           >
-            <div className="w-12 h-12 rounded-2xl bg-surf-spray/45 border border-light-outline-variant flex items-center justify-center text-light-primary">
+            <div className="w-12 h-12 rounded-2xl bg-aqua-whisper/60 border border-light-outline-variant flex items-center justify-center text-light-primary">
               <span className="material-symbols-outlined text-headline-sm" aria-hidden="true">
                 cottage
               </span>
@@ -178,12 +178,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               {language === 'my' ? t.brandSubtitle : t.brandTagline}
             </p>
 
-            {/* Minimalist Coastal Palette Accent */}
+            {/* Minimalist Poolside Bliss Palette Accent */}
             <div className="flex items-center gap-2 pt-1" aria-hidden="true">
-              <span className="h-1.5 w-8 rounded-full bg-niagara" />
-              <span className="h-1.5 w-6 rounded-full bg-aqua-splash" />
-              <span className="h-1.5 w-5 rounded-full bg-foam-green" />
-              <span className="h-1.5 w-4 rounded-full bg-sun-kiss" />
+              <span className="h-1.5 w-8 rounded-full bg-ocean-breeze" />
+              <span className="h-1.5 w-6 rounded-full bg-seaside-sky" />
+              <span className="h-1.5 w-5 rounded-full bg-aqua-whisper" />
+              <span className="h-1.5 w-5 rounded-full bg-poolside-calm" />
+              <span className="h-1.5 w-4 rounded-full bg-sunlit-glow border border-light-outline-variant" />
             </div>
           </section>
 

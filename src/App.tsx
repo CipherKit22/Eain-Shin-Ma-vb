@@ -366,7 +366,7 @@ export default function App() {
     avatarKey: AvatarKey;
     loginId?: string;
     password?: string;
-  }): Promise<boolean> => {
+  }): Promise<string | null> => {
     const id = `member-${Date.now()}`;
     const handleBase = payload.name
       .toLowerCase()
@@ -420,16 +420,16 @@ export default function App() {
           ? `${payload.name} အတွက် Login ID နှင့် စကားဝှက် ထုတ်ပေးပြီးပါပြီ။`
           : `Added ${payload.name} and generated login credentials.`
       );
-      return true;
+      return null;
     } catch (err) {
-      showToast(
+      const errMsg =
         err instanceof Error
           ? err.message
           : language === 'my'
           ? 'မိသားစုဝင် ထည့်သွင်း၍ မရပါ။'
-          : 'Could not add family member.'
-      );
-      return false;
+          : 'Could not add family member.';
+      showToast(errMsg);
+      return errMsg;
     }
   };
 
@@ -1118,15 +1118,15 @@ export default function App() {
             </span>
             <div className="flex items-center gap-1.5" aria-hidden="true">
               <span
-                className="w-2 h-2 rounded-full bg-niagara animate-loader-wave"
+                className="w-2 h-2 rounded-full bg-ocean-breeze animate-loader-wave"
                 style={{ animationDelay: '0ms' }}
               />
               <span
-                className="w-2 h-2 rounded-full bg-aqua-splash animate-loader-wave"
+                className="w-2 h-2 rounded-full bg-seaside-sky animate-loader-wave"
                 style={{ animationDelay: '150ms' }}
               />
               <span
-                className="w-2 h-2 rounded-full bg-foam-green animate-loader-wave"
+                className="w-2 h-2 rounded-full bg-sunlit-glow animate-loader-wave"
                 style={{ animationDelay: '300ms' }}
               />
             </div>
