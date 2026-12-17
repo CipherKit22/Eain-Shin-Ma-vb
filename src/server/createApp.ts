@@ -536,6 +536,117 @@ async function ensureAdminAccount(supabase: SupabaseClient) {
   }
 }
 
+async function enrichAuthUserFromDatabase(
+  db: SupabaseClient,
+  adminClient: SupabaseClient,
+  authUser: AuthUser,
+  rawMeta: Record<string, unknown>,
+  healMetadata: boolean
+): Promise<AuthUser> {
+  try {
+    let memberRow: any = null;
+
+    if (authUser.memberId) {
+      const { data } = await db
+        .from('family_members')
+        .select('id, household_id, system_role, name, role_label, avatar_key, handle, login_id')
+        .eq('id', authUser.memberId)
+        .limit(1);
+      if (Array.isArray(data) && data.length > 0) memberRow = data[0];
+    }
+
+    if (!memberRow) {
+      const { data } = await db
+        .from('family_members')
+        .select('id, household_id, system_role, name, role_label, avatar_key, handle, login_id')
+        .eq('auth_user_id', authUser.id)
+        .limit(1);
+      if (Array.isArray(data) && data.length > 0) memberRow = data[0];
+    }
+
+    if (!memberRow && authUser.loginId) {
+      const { data } = await db
+        .from('family_members')
+        .select('id, household_id, system_role, name, role_label, avatar_key, handle, login_id')
+        .ilike('login_id', authUser.loginId)
+        .limit(1);
+      if (Array.isArray(data) && data.length > 0) memberRow = data[0];
+    }
+
+    if (!memberRow && authUser.role !== 'member') {
+      const { data } = await db
+        .from('family_members')
+        .select('id, household_id, system_role, name, role_label, avatar_key, handle, login_id')
+        .eq('id', authUser.id)
+        .limit(1);
+      if (Array.isArray(data) && data.length > 0) memberRow = data[0];
+    }
+
+    if (!memberRow) return authUser;
+
+    const resolvedHouseholdId =
+      typeof memberRow.household_id === 'string' && memberRow.household_id.trim()
+        ? memberRow.household_id.trim()
+        : authUser.householdId;
+    const resolvedMemberId =
+      typeof memberRow.id === 'string' && memberRow.id.trim() ? memberRow.id.trim() : authUser.memberId;
+    const resolvedRole: UserRole =
+      authUser.role === 'admin'
+        ? 'admin'
+        : memberRow.system_role === 'mother' || memberRow.system_role === 'member'
+        ? memberRow.system_role
+        : authUser.role;
+
+    const enriched: AuthUser = {
+      ...authUser,
+      householdId: resolvedHouseholdId,
+      memberId: resolvedMemberId,
+      role: resolvedRole,
+      name:
+        typeof memberRow.name === 'string' && memberRow.name.trim()
+          ? memberRow.name.trim()
+          : authUser.name,
+      roleLabel:
+        typeof memberRow.role_label === 'string' && memberRow.role_label.trim()
+          ? memberRow.role_label.trim()
+          : authUser.roleLabel,
+      avatarKey: ALLOWED_AVATAR_KEYS.has(memberRow.avatar_key)
+        ? memberRow.avatar_key
+        : authUser.avatarKey,
+      handle:
+        typeof memberRow.handle === 'string' && memberRow.handle.trim()
+          ? memberRow.handle.trim()
+          : authUser.handle,
+      loginId:
+        typeof memberRow.login_id === 'string' && memberRow.login_id.trim()
+          ? memberRow.login_id.trim()
+          : authUser.loginId,
+    };
+
+    if (
+      healMetadata &&
+      (rawMeta.householdId !== enriched.householdId ||
+        rawMeta.memberId !== enriched.memberId ||
+        rawMeta.role !== enriched.role)
+    ) {
+      void adminClient.auth.admin
+        .updateUserById(authUser.id, {
+          user_metadata: {
+            ...rawMeta,
+            householdId: enriched.householdId,
+            memberId: enriched.memberId,
+            role: enriched.role,
+          },
+        })
+        .catch(() => {});
+    }
+
+    return enriched;
+  } catch {
+    return authUser;
+  }
+}
+
 async function resolveMemberIdForAuthUser(
   supabase: SupabaseClient,
   authUser: AuthUser
@@ -853,21 +964,48 @@ export function createApiApp(): Express {
     }
 
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
+      let signInResult = await supabase.auth.signInWithPassword({
         email: parsed.authEmail,
         password,
       });
+
+      // If someone logged in with an 8+ digit family Login ID, retry as synthetic member email
+      if (
+        (signInResult.error || !signInResult.data.session || !signInResult.data.user) &&
+        parsed.kind === 'phone' &&
+        typeof (identifier ?? email ?? phone) === 'string'
+      ) {
+        const rawTrimmed = String(identifier ?? email ?? phone).trim();
+        if (/^[a-zA-Z0-9._-]{3,40}$/.test(rawTrimmed)) {
+          const memberFallback = await supabase.auth.signInWithPassword({
+            email: `mem_${rawTrimmed.toLowerCase()}@${MEMBER_EMAIL_DOMAIN}`,
+            password,
+          });
+          if (!memberFallback.error && memberFallback.data.session && memberFallback.data.user) {
+            signInResult = memberFallback;
+          }
+        }
+      }
+
+      const { data, error } = signInResult;
       if (error || !data.session || !data.user) {
         return res
           .status(401)
           .json({ error: 'Invalid credentials. Please check your ID/phone/email and password.' });
       }
-      const userDto = toAuthUserDto(data.user);
+      const rawDto = toAuthUserDto(data.user);
       const scopedClient =
         hasServiceRoleKey
           ? supabase
           : createUserScopedSupabase(data.session.access_token) ?? supabase;
-      await ensureFamilyMemberForAuthUser(scopedClient, userDto);
+      await ensureFamilyMemberForAuthUser(scopedClient, rawDto);
+      const userDto = await enrichAuthUserFromDatabase(
+        scopedClient,
+        supabase,
+        rawDto,
+        (data.user.user_metadata ?? {}) as Record<string, unknown>,
+        hasServiceRoleKey
+      );
       setSessionCookie(req, res, data.session.access_token);
       return res.json({
         user: userDto,
@@ -889,10 +1027,17 @@ export function createApiApp(): Express {
         clearSessionCookie(req, res);
         return res.json({ authenticated: false, user: null });
       }
-      const userDto = toAuthUserDto(data.user);
+      const rawDto = toAuthUserDto(data.user);
       const scopedClient =
         hasServiceRoleKey ? supabase : createUserScopedSupabase(token) ?? supabase;
-      await ensureFamilyMemberForAuthUser(scopedClient, userDto);
+      await ensureFamilyMemberForAuthUser(scopedClient, rawDto);
+      const userDto = await enrichAuthUserFromDatabase(
+        scopedClient,
+        supabase,
+        rawDto,
+        (data.user.user_metadata ?? {}) as Record<string, unknown>,
+        hasServiceRoleKey
+      );
       return res.json({ authenticated: true, user: userDto, token });
     } catch {
       return res.json({ authenticated: false, user: null });
@@ -922,9 +1067,20 @@ export function createApiApp(): Express {
         clearSessionCookie(req, res);
         return res.status(401).json({ error: 'Session expired. Please log in again.' });
       }
-      res.locals.authUser = toAuthUserDto(data.user);
+      const rawDto = toAuthUserDto(data.user);
+      const rawMeta = (data.user.user_metadata ?? {}) as Record<string, unknown>;
+      const scopedClient =
+        hasServiceRoleKey ? supabase : createUserScopedSupabase(token) ?? supabase;
+      const authUser = await enrichAuthUserFromDatabase(
+        scopedClient,
+        supabase,
+        rawDto,
+        rawMeta,
+        hasServiceRoleKey
+      );
+      res.locals.authUser = authUser;
       res.locals.authToken = token;
-      res.locals.rawUserMetadata = (data.user.user_metadata ?? {}) as Record<string, unknown>;
+      res.locals.rawUserMetadata = rawMeta;
       return next();
     } catch {
       return res.status(401).json({ error: 'Authentication verification failed.' });
@@ -1087,13 +1243,17 @@ export function createApiApp(): Express {
         console.error(`[bootstrap] ${tableName} query failed:`, err);
       }
 
-      // Only treat schema as unready if all core tables failed together
-      const coreAllFailed =
-        Boolean(membersRes.error) &&
-        Boolean(tasksRes.error) &&
-        (!isMotherOrAdmin || Boolean(postsRes.error));
-      if (coreAllFailed) {
-        throw membersRes.error || postsRes.error || tasksRes.error;
+      // Treat schema as unready if core household tables failed
+      if (membersRes.error || tasksRes.error) {
+        throw membersRes.error || tasksRes.error;
+      }
+      if (isMotherOrAdmin && postsRes.error) {
+        console.error('[bootstrap] forum_posts failed while loading:', postsRes.error);
+      }
+      if ((membersRes.data ?? []).length === 0) {
+        console.warn(
+          `[bootstrap] 0 family_members returned for user=${authUser.id} role=${authUser.role} householdId=${authUser.householdId} memberId=${authUser.memberId ?? ''}`
+        );
       }
 
       const commentsByPost = new Map<string, any[]>();
@@ -1303,7 +1463,6 @@ export function createApiApp(): Express {
         error: 'Login ID must be 3–40 characters using letters, numbers, dots, underscores, or hyphens.',
       });
     }
-    const finalLoginId = requestedLoginId || generateLoginId(cleanName);
 
     const requestedPassword = typeof rawPassword === 'string' ? rawPassword.trim() : '';
     if (requestedPassword && (requestedPassword.length < 6 || requestedPassword.length > 64)) {
@@ -1491,10 +1650,23 @@ export function createApiApp(): Express {
       const authEmail = `mem_${loginId}@${MEMBER_EMAIL_DOMAIN}`;
       let authUserId = member.auth_user_id as string | null;
 
+      const memberMetadata = {
+        role: 'member',
+        householdId: member.household_id || authUser.householdId,
+        memberId: member.id,
+        loginId,
+        name: member.name,
+        roleLabel: member.role_label,
+        occupationRole: member.occupation_role || 'other',
+        avatarKey: member.avatar_key,
+        handle: member.handle,
+      };
+
       if (authUserId) {
         const { error: updErr } = await supabase.auth.admin.updateUserById(authUserId, {
           password: nextPassword,
           email_confirm: true,
+          user_metadata: memberMetadata,
         });
         if (updErr) throw updErr;
       } else {
@@ -1502,17 +1674,7 @@ export function createApiApp(): Express {
           email: authEmail,
           password: nextPassword,
           email_confirm: true,
-          user_metadata: {
-            role: 'member',
-            householdId: member.household_id || authUser.householdId,
-            memberId: member.id,
-            loginId,
-            name: member.name,
-            roleLabel: member.role_label,
-            occupationRole: member.occupation_role || 'other',
-            avatarKey: member.avatar_key,
-            handle: member.handle,
-          },
+          user_metadata: memberMetadata,
         });
         if (createErr || !created.user) throw createErr || new Error('Failed to create login');
         authUserId = created.user.id;
