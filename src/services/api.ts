@@ -377,4 +377,16 @@ export const api = {
       method: 'DELETE',
     });
   },
+
+  chatWithAssistant(payload: {
+    message: string;
+    language: 'my' | 'en';
+    history?: { sender: 'user' | 'assistant'; text: string }[];
+    clientContext?: string;
+  }) {
+    return requestJson<{ reply: string; model?: string; source?: string }>('/api/assistant/chat', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
 };

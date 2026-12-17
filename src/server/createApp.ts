@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto';
+import { GoogleGenAI } from '@google/genai';
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import type { AuthUser, TimeSlot, UserRole } from '../types';
@@ -1210,6 +1211,8 @@ export function createApiApp(): Express {
       '/api/history',
       '/api/finance',
       '/api/notifications',
+      '/api/locations',
+      '/api/assistant',
     ],
     requireAuth
   );
@@ -3155,6 +3158,153 @@ export function createApiApp(): Express {
       console.error('Stop live location error:', err);
       return res.status(500).json({ error: 'Failed to stop live location.' });
     }
+  });
+
+  // Gemini AI Chatbot Endpoint (Server-side GEMINI_API_KEY only)
+  app.post('/api/assistant/chat', async (req, res) => {
+    const authUser = res.locals.authUser as AuthUser;
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+      return res.status(503).json({
+        error: 'GEMINI_API_KEY is not configured on the server.',
+        fallback: true,
+      });
+    }
+
+    const { message, language, history, clientContext } = req.body ?? {};
+    if (typeof message !== 'string' || !message.trim()) {
+      return res.status(400).json({ error: 'Message text is required.' });
+    }
+
+    const lang = language === 'en' ? 'en' : 'my';
+    const userMessage = message.trim().slice(0, 1200);
+
+    let liveMembersText = '';
+    let liveTasksText = '';
+
+    if (supabase) {
+      try {
+        const db = getDbForRequest(res);
+        const [mRes, tRes] = await Promise.all([
+          db
+            .from('family_members')
+            .select('name, role_label, availability, availability_label, is_rest_day, available_slots, weekly_hours')
+            .eq('household_id', authUser.householdId),
+          db
+            .from('household_tasks')
+            .select('title, category, priority, status, time_label, duration_minutes, day_of_week, assignee_id')
+            .eq('household_id', authUser.householdId)
+            .limit(40),
+        ]);
+        if (!mRes.error && Array.isArray(mRes.data) && mRes.data.length > 0) {
+          liveMembersText = mRes.data
+            .map((m: any) => {
+              const slots = Array.isArray(m.available_slots)
+                ? m.available_slots.map((s: any) => `${s.from}-${s.to}`).join(', ')
+                : 'none';
+              return `- ${m.name} (${m.role_label}): status=${
+                m.is_rest_day ? 'Rest Day' : m.availability
+              }, freeSlots=[${slots}], weeklyHours=${m.weekly_hours ?? 0}`;
+            })
+            .join('\n');
+        }
+        if (!tRes.error && Array.isArray(tRes.data) && tRes.data.length > 0) {
+          liveTasksText = tRes.data
+            .slice(0, 25)
+            .map(
+              (t: any) =>
+                `- "${t.title}" (${t.category}, ${t.priority}, status=${t.status}, day=${t.day_of_week}, time=${t.time_label}, ${t.duration_minutes}m)`
+            )
+            .join('\n');
+        }
+      } catch {
+        // Non-fatal: continue with clientContext if DB fetch fails
+      }
+    }
+
+    const fallbackSummary =
+      typeof clientContext === 'string' ? clientContext.trim().slice(0, 2000) : '';
+
+    const systemInstruction = [
+      `You are AMoe AI, a warm, helpful family & household assistant for the "AMoe-အမိုး" Myanmar family app.`,
+      `User signed in: ${authUser.name} (role: ${authUser.role}).`,
+      `Reply in ${
+        lang === 'my'
+          ? 'natural, polite Myanmar (Burmese) language. Keep formatting clean and easy to read on mobile.'
+          : 'clear, friendly English. Keep responses concise and well-structured.'
+      }`,
+      `You help with household task planning, checking who is free to help, Myanmar cooking ideas, parenting tips, and monthly family budget planning.`,
+      `Use the live family context below when answering household questions, and avoid making up family members or tasks that are not listed.`,
+      liveMembersText ? `Family Members:\n${liveMembersText}` : '',
+      liveTasksText ? `Household Tasks:\n${liveTasksText}` : '',
+      fallbackSummary ? `Additional Context:\n${fallbackSummary}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    const safeHistory = Array.isArray(history)
+      ? history
+          .slice(-8)
+          .filter(
+            (item: any) =>
+              item &&
+              (item.sender === 'user' || item.sender === 'assistant') &&
+              typeof item.text === 'string' &&
+              item.text.trim()
+          )
+          .map((item: any) => ({
+            role: item.sender === 'user' ? 'user' : 'model',
+            parts: [{ text: item.text.trim().slice(0, 1200) }],
+          }))
+      : [];
+
+    const contents = [
+      ...safeHistory,
+      { role: 'user', parts: [{ text: userMessage }] },
+    ];
+
+    const candidateModels = Array.from(
+      new Set(
+        [
+          process.env.GEMINI_MODEL?.trim(),
+          'gemini-3.5-flash-lite',
+          'gemini-3.8-flash',
+        ].filter((m): m is string => Boolean(m))
+      )
+    );
+
+    const ai = new GoogleGenAI({ apiKey });
+    let lastError: unknown = null;
+
+    for (const modelName of candidateModels) {
+      try {
+        const response = await ai.models.generateContent({
+          model: modelName,
+          contents,
+          config: {
+            systemInstruction,
+            temperature: 0.65,
+            maxOutputTokens: 700,
+          },
+        });
+        const replyText = response.text?.trim();
+        if (replyText) {
+          return res.json({
+            reply: replyText,
+            model: modelName,
+            source: 'gemini',
+          });
+        }
+      } catch (err) {
+        lastError = err;
+      }
+    }
+
+    console.error('Gemini assistant error:', lastError);
+    return res.status(502).json({
+      error: 'Gemini assistant is temporarily unavailable.',
+      fallback: true,
+    });
   });
 
   return app;

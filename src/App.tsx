@@ -10,6 +10,7 @@ import { LandingView } from './components/LandingView';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { DetailModal } from './components/ModalsAndDrawers';
 import { ProfileView } from './components/ProfileView';
+import { TaskAssistantBubble } from './components/TaskAssistantBubble';
 import type { AppTheme } from './components/ThemeToggle';
 import { CATEGORY_LABELS, TRANSLATIONS, type Language } from './i18n/translations';
 import { APP_LOGO } from './data/images';
@@ -1450,6 +1451,18 @@ export default function App() {
               onResetCredentials={handleResetCredentials}
               onDeleteMember={handleDeleteMember}
               onLogout={() => void handleLogout()}
+            />
+          )}
+
+          {authUser && canAccessFullApp && (
+            <TaskAssistantBubble
+              language={language}
+              members={members}
+              tasks={tasks}
+              currentUser={currentUser}
+              budgetPlan={budgetPlan}
+              financeEntries={financeEntries}
+              onNavigate={handleNavigate}
             />
           )}
 

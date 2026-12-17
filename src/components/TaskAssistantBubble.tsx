@@ -6,13 +6,22 @@ import {
   localizeTimeLabel,
   type Language,
 } from '../i18n/translations';
-import type { AppView, FamilyMember, HouseholdTask } from '../types';
+import { api } from '../services/api';
+import type {
+  AppView,
+  FamilyMember,
+  FinanceBudgetPlan,
+  FinanceEntry,
+  HouseholdTask,
+} from '../types';
 
 interface TaskAssistantBubbleProps {
   language: Language;
   members: FamilyMember[];
   tasks: HouseholdTask[];
   currentUser: FamilyMember | null;
+  budgetPlan?: FinanceBudgetPlan;
+  financeEntries?: FinanceEntry[];
   onNavigate: (view: AppView) => void;
 }
 
@@ -25,7 +34,7 @@ interface ChatMessage {
   actionLabel?: string;
 }
 
-type QuestionKey = 'who_free' | 'cover_busy' | 'time_slots' | 'urgent_tasks';
+type QuestionKey = 'who_free' | 'cover_busy' | 'dinner_idea' | 'urgent_tasks';
 
 function formatSlots(member: FamilyMember, language: Language): string {
   if (!member.availableSlots || member.availableSlots.length === 0) {
@@ -223,20 +232,6 @@ function buildDeterministicReply(
     };
   }
 
-  if (key === 'time_slots') {
-    const slotList = members
-      .map((m) => `• ${m.name}: ${formatSlots(m, language)}`)
-      .join('\n');
-    return {
-      text:
-        language === 'my'
-          ? `မိသားစုဝင်များ၏ အားလပ်ချိန်ဇယားများ -\n${slotList}`
-          : `Everyone's available time slots:\n${slotList}`,
-      actionView: 'household',
-      actionLabel: TRANSLATIONS[language].tasksTabBoard,
-    };
-  }
-
   if (key === 'urgent_tasks') {
     if (openTasks.length === 0) {
       return {
@@ -274,7 +269,27 @@ function buildDeterministicReply(
 
   const lower = userText.toLowerCase();
   if (/slot|time|when|schedule|အချိန်|ဇယား|ဘယ်အချိန်/.test(lower)) {
-    return buildDeterministicReply('time_slots', userText, language, members, tasks);
+    return {
+      text:
+        language === 'my'
+          ? `မိသားစုဝင်များ၏ အားလပ်ချိန်ဇယားများ -\n${members
+              .map((m) => `• ${m.name}: ${formatSlots(m, language)}`)
+              .join('\n')}`
+          : `Everyone's available time slots:\n${members
+              .map((m) => `• ${m.name}: ${formatSlots(m, language)}`)
+              .join('\n')}`,
+      actionView: 'household',
+      actionLabel: TRANSLATIONS[language].tasksTabBoard,
+    };
+  }
+  if (/cook|dinner|meal|recipe|food|ဟင်း|ချက်|ညစာ|မနက်စာ/.test(lower)) {
+    return {
+      highlight: language === 'my' ? 'ချက်ပြုတ်အကြံပြုချက်' : 'Meal Idea',
+      text:
+        language === 'my'
+          ? 'ကြက်သားအာလူးချက်၊ ချဉ်ရည်ဟင်းနှင့် ငါးပိရည်တို့စရာ သို့မဟုတ် ပဲနီလေးဟင်းချိုနှင့် ကြက်ဥမွှေကြော်တို့ကို လွယ်ကူစွာ ချက်ပြုတ်နိုင်ပါသည်။'
+          : 'A simple, balanced family dinner is chicken potato curry with sour vegetable soup and fresh greens, or stir-fried vegetables with omelet and lentil soup.',
+    };
   }
   if (/busy|instead|son|daughter|father|cover|မအား|အလုပ်များ|သား|သမီး|အဖေ/.test(lower)) {
     return buildDeterministicReply('cover_busy', userText, language, members, tasks);
@@ -290,6 +305,8 @@ export const TaskAssistantBubble: React.FC<TaskAssistantBubbleProps> = ({
   members,
   tasks,
   currentUser,
+  budgetPlan,
+  financeEntries,
   onNavigate,
 }) => {
   const t = TRANSLATIONS[language];
@@ -349,36 +366,88 @@ export const TaskAssistantBubble: React.FC<TaskAssistantBubbleProps> = ({
         : 'Who can cover if someone is busy?',
     },
     {
-      key: 'time_slots',
-      label: language === 'my' ? 'အားလပ်ချိန်ဇယား' : "Everyone's free slots",
-    },
-    {
       key: 'urgent_tasks',
       label: language === 'my' ? 'အရေးကြီးတာဝန်များ' : 'Urgent tasks first',
     },
+    {
+      key: 'dinner_idea',
+      label: language === 'my' ? 'ဒီနေ့ည ဘာဟင်းချက်မလဲ?' : 'Suggest tonight’s dinner',
+    },
   ];
 
-  const askQuestion = (key: QuestionKey | 'custom', label: string) => {
+  const buildContextSummary = () => {
+    const memberSummary = members
+      .map(
+        (m) =>
+          `${m.name} (${m.roleLabel}, ${m.isRestDay ? 'Rest' : m.availability}, slots: ${formatSlots(
+            m,
+            'en'
+          )})`
+      )
+      .join('; ');
+    const openTasksSummary = tasks
+      .filter((item) => item.status !== 'completed')
+      .slice(0, 12)
+      .map((item) => `${item.title} [${item.status}, ${item.dayOfWeek}]`)
+      .join('; ');
+    const monthPrefix = new Date().toISOString().slice(0, 7);
+    const monthExpenses = (financeEntries ?? [])
+      .filter((e) => e.type === 'expense' && (e.entryDate || '').startsWith(monthPrefix))
+      .reduce((acc, e) => acc + e.amountMmk, 0);
+    return [
+      memberSummary ? `Members: ${memberSummary}` : '',
+      openTasksSummary ? `Open tasks: ${openTasksSummary}` : '',
+      budgetPlan
+        ? `Monthly budget target: ${budgetPlan.monthlyBudgetMmk} MMK, month expenses so far: ${monthExpenses} MMK`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  };
+
+  const askQuestion = async (key: QuestionKey | 'custom', label: string) => {
     const clean = label.trim();
     if (!clean || isThinking) return;
 
     if (replyTimerRef.current !== null) {
       window.clearTimeout(replyTimerRef.current);
+      replyTimerRef.current = null;
     }
 
     const ts = Date.now();
+    const recentHistory = messages
+      .filter((m) => m.id !== 'welcome-msg')
+      .slice(-8)
+      .map((m) => ({ sender: m.sender, text: m.text }));
+
     setMessages((prev) => [...prev, { id: `u-${ts}`, sender: 'user', text: clean }]);
     setIsThinking(true);
 
-    replyTimerRef.current = window.setTimeout(() => {
-      const reply = buildDeterministicReply(key, clean, language, members, tasks);
+    try {
+      const res = await api.chatWithAssistant({
+        message: clean,
+        language,
+        history: recentHistory,
+        clientContext: buildContextSummary(),
+      });
       setMessages((prev) => [
         ...prev,
-        { id: `a-${Date.now()}`, sender: 'assistant', ...reply },
+        {
+          id: `a-${Date.now()}`,
+          sender: 'assistant',
+          highlight: res.source === 'gemini' ? 'Gemini AI' : undefined,
+          text: res.reply,
+        },
       ]);
+    } catch {
+      const fallback = buildDeterministicReply(key, clean, language, members, tasks);
+      setMessages((prev) => [
+        ...prev,
+        { id: `a-${Date.now()}`, sender: 'assistant', ...fallback },
+      ]);
+    } finally {
       setIsThinking(false);
-      replyTimerRef.current = null;
-    }, 620);
+    }
   };
 
   const handleResetChat = () => {
@@ -413,9 +482,14 @@ export const TaskAssistantBubble: React.FC<TaskAssistantBubbleProps> = ({
                 <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#3F8A68] border-2 border-[#265C52]" />
               </div>
               <div className="min-w-0">
-                <h2 className="font-display text-title-md font-bold truncate leading-tight">
-                  {t.assistantTitle}
-                </h2>
+                <div className="flex items-center gap-1.5">
+                  <h2 className="font-display text-title-md font-bold truncate leading-tight">
+                    {language === 'my' ? 'AMoe AI အကူအညီ' : 'AMoe AI Chatbot'}
+                  </h2>
+                  <span className="px-1.5 py-0.5 rounded-md bg-white/20 text-[10px] font-label font-semibold shrink-0">
+                    Gemini
+                  </span>
+                </div>
                 {isThinking && (
                   <p className="text-[11px] text-white/85 truncate leading-tight">
                     {t.assistantThinking}
@@ -522,7 +596,7 @@ export const TaskAssistantBubble: React.FC<TaskAssistantBubbleProps> = ({
                 key={q.key}
                 type="button"
                 disabled={isThinking}
-                onClick={() => askQuestion(q.key, q.label)}
+                onClick={() => void askQuestion(q.key, q.label)}
                 className="px-2.5 py-1 rounded-xl bg-light-surface-container-low hover:bg-light-primary-container/60 border border-light-outline-variant text-[11px] font-label text-light-on-surface transition-colors cursor-pointer disabled:opacity-50"
               >
                 {q.label}
@@ -535,8 +609,9 @@ export const TaskAssistantBubble: React.FC<TaskAssistantBubbleProps> = ({
             onSubmit={(e) => {
               e.preventDefault();
               if (!inputDraft.trim() || isThinking) return;
-              askQuestion('custom', inputDraft);
+              const draft = inputDraft;
               setInputDraft('');
+              void askQuestion('custom', draft);
             }}
             className="p-2.5 border-t border-light-outline-variant bg-white flex items-center gap-2"
           >
@@ -569,7 +644,7 @@ export const TaskAssistantBubble: React.FC<TaskAssistantBubbleProps> = ({
         <span className="material-symbols-outlined text-title-md" aria-hidden="true">
           {isOpen ? 'close' : 'auto_awesome'}
         </span>
-        <span>{t.assistantBtnLabel}</span>
+        <span>{language === 'my' ? 'AI အကူအညီ' : 'AI Chatbot'}</span>
       </button>
     </div>
   );

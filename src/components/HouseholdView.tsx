@@ -32,7 +32,6 @@ import {
 } from '../utils/taskSchedule';
 import { Avatar } from './Avatar';
 import { LocationShareCard } from './LocationShareCard';
-import { TaskAssistantBubble } from './TaskAssistantBubble';
 
 interface HouseholdViewProps {
   language: Language;
@@ -1627,15 +1626,6 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
         </div>
       )}
 
-      {!isMemberOnly && (
-        <TaskAssistantBubble
-          language={language}
-          members={members}
-          tasks={tasks}
-          currentUser={currentUser}
-          onNavigate={onNavigate}
-        />
-      )}
     </main>
   );
 };
