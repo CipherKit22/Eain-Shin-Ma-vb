@@ -9,7 +9,6 @@ import type {
   ForumPost,
   GeneratedMemberCredentials,
   HouseholdTask,
-  MotherDirectoryItem,
   NotificationItem,
   PublicSummary,
   TaskStatus,
@@ -23,7 +22,6 @@ export interface BootstrapResponse {
   error?: string;
   data?: {
     members: FamilyMember[];
-    otherMoms?: MotherDirectoryItem[];
     posts: ForumPost[];
     tasks: HouseholdTask[];
     history: FamilyHistoryItem[];

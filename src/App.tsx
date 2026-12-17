@@ -24,7 +24,6 @@ import type {
   ForumPost,
   GeneratedMemberCredentials,
   HouseholdTask,
-  MotherDirectoryItem,
   NotificationItem,
   OccupationRole,
   TaskStatus,
@@ -90,7 +89,6 @@ export default function App() {
 
   // Live Supabase state (loaded ONLY when authenticated)
   const [members, setMembers] = React.useState<FamilyMember[]>([]);
-  const [otherMoms, setOtherMoms] = React.useState<MotherDirectoryItem[]>([]);
   const [posts, setPosts] = React.useState<ForumPost[]>([]);
   const [tasks, setTasks] = React.useState<HouseholdTask[]>([]);
   const [history, setHistory] = React.useState<FamilyHistoryItem[]>([]);
@@ -194,7 +192,6 @@ export default function App() {
     api.setAccessToken(null);
     setAuthUser(null);
     setMembers([]);
-    setOtherMoms([]);
     setPosts([]);
     setTasks([]);
     setHistory([]);
@@ -225,7 +222,6 @@ export default function App() {
           setDbStatus('ready');
           setDbError(null);
           setMembers(res.data.members);
-          setOtherMoms(res.data.otherMoms ?? []);
           setPosts(res.data.posts);
           setTasks(res.data.tasks);
           setHistory(res.data.history);
@@ -278,7 +274,6 @@ export default function App() {
     setDbStatus('ready');
     lastWorkspaceSyncRef.current = Date.now();
     setMembers(res.data.members);
-    setOtherMoms(res.data.otherMoms ?? []);
     setPosts(res.data.posts);
     setTasks(res.data.tasks);
     setHistory(res.data.history);
@@ -1095,7 +1090,6 @@ export default function App() {
             <CommunityView
               language={language}
               posts={posts}
-              otherMoms={otherMoms}
               currentUser={currentUser}
               activeCategory={activeCategory}
               onCategoryChange={setActiveCategory}

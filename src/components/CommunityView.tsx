@@ -8,27 +8,17 @@ import {
   type Language,
 } from '../i18n/translations';
 import type {
-  AvailabilityStatus,
   FamilyMember,
   ForumCategoryId,
   ForumFeedTab,
   ForumPost,
   ForumSortTab,
-  MotherDirectoryItem,
 } from '../types';
 import { Avatar, ResilientImage } from './Avatar';
-
-const MOM_STATUS_DOT: Record<AvailabilityStatus, string> = {
-  available: 'bg-status-green',
-  partially: 'bg-status-yellow',
-  busy: 'bg-status-red',
-  rest: 'bg-status-red',
-};
 
 interface CommunityViewProps {
   language: Language;
   posts: ForumPost[];
-  otherMoms: MotherDirectoryItem[];
   currentUser: FamilyMember | null;
   activeCategory: ForumCategoryId;
   onCategoryChange: (cat: ForumCategoryId) => void;
@@ -85,7 +75,6 @@ function isValidHttpsOrAssetUrl(url: string): boolean {
 export const CommunityView: React.FC<CommunityViewProps> = ({
   language,
   posts,
-  otherMoms,
   currentUser,
   activeCategory,
   onCategoryChange,
@@ -109,7 +98,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const [feedTab, setFeedTab] = React.useState<ForumFeedTab>('home');
   const [sortTab, setSortTab] = React.useState<ForumSortTab>('popular');
   const [activeTag, setActiveTag] = React.useState<string | null>(null);
-  const [selectedMomId, setSelectedMomId] = React.useState<string | null>(null);
   const [expandedComments, setExpandedComments] = React.useState<Record<string, boolean>>({});
   const [commentDrafts, setCommentDrafts] = React.useState<Record<string, string>>({});
   const [openMenuPostId, setOpenMenuPostId] = React.useState<string | null>(null);
@@ -154,33 +142,14 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     };
   }, [openMenuPostId]);
 
-  const otherMomsTitle = language === 'my' ? 'အခြားမိခင်များ' : 'Other Moms';
-
   const feedTabs: { id: ForumFeedTab; label: string }[] = [
     { id: 'home', label: t.feedHome },
     { id: 'saved', label: t.feedSaved },
     { id: 'my-discussions', label: t.feedMyDiscussions },
-    {
-      id: 'moms',
-      label: `${otherMomsTitle} (${formatDigits(otherMoms.length, language)})`,
-    },
   ];
 
   const getCategoryLabel = (id: ForumCategoryId) =>
     id === 'all' ? t.allLabel : CATEGORY_LABELS[id][language];
-
-  const selectedMom = React.useMemo(
-    () => (selectedMomId ? otherMoms.find((m) => m.id === selectedMomId) ?? null : null),
-    [otherMoms, selectedMomId]
-  );
-
-  const filteredMoms = React.useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return otherMoms;
-    return otherMoms.filter(
-      (m) => m.name.toLowerCase().includes(q) || m.handle.toLowerCase().includes(q)
-    );
-  }, [otherMoms, searchQuery]);
 
   const trendingTags = React.useMemo(() => {
     const counts = new Map<string, number>();
@@ -202,10 +171,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       list = list.filter((p) => p.savedByMe);
     } else if (feedTab === 'my-discussions') {
       list = currentUser ? list.filter((p) => p.authorId === currentUser.id) : [];
-    }
-
-    if (selectedMomId) {
-      list = list.filter((p) => !p.isAnonymous && p.authorId === selectedMomId);
     }
 
     if (activeCategory !== 'all') {
@@ -244,7 +209,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     }
 
     return list;
-  }, [posts, feedTab, selectedMomId, activeCategory, activeTag, searchQuery, sortTab, currentUser]);
+  }, [posts, feedTab, activeCategory, activeTag, searchQuery, sortTab, currentUser]);
 
   const handleCopyPostLink = (postId: string) => {
     const shareUrl = `${window.location.origin}${window.location.pathname}#${postId}`;
@@ -376,15 +341,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           {searchQuery.trim() && (
             <div className="flex items-center justify-between gap-2 px-1 text-label-sm">
               <span className="text-light-on-surface-variant tabular-nums">
-                {formatDigits(
-                  feedTab === 'moms' ? filteredMoms.length : filteredPosts.length,
-                  language
-                )}{' '}
-                {feedTab === 'moms'
-                  ? language === 'my'
-                    ? 'ဦး'
-                    : 'moms'
-                  : t.forumSearchCountSuffix}
+                {formatDigits(filteredPosts.length, language)} {t.forumSearchCountSuffix}
               </span>
               <button
                 type="button"
@@ -419,65 +376,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           </div>
         </div>
 
-        {feedTab === 'moms' ? (
-          <section aria-label={otherMomsTitle} className="flex flex-col gap-4">
-            {filteredMoms.length === 0 ? (
-              <div className="bg-white border border-light-outline-variant rounded-2xl p-10 shadow-card flex flex-col items-center text-center gap-2.5">
-                <span className="material-symbols-outlined text-headline-lg text-light-on-surface-variant">
-                  diversity_3
-                </span>
-                <h3 className="font-title text-title-lg text-light-on-surface">
-                  {language === 'my'
-                    ? 'အခြားမိခင်များ မရှိသေးပါ'
-                    : 'No other mothers have joined yet'}
-                </h3>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                {filteredMoms.map((mom) => (
-                  <article
-                    key={mom.id}
-                    className="bg-white border border-light-outline-variant rounded-2xl p-4 sm:p-5 shadow-card flex items-center justify-between gap-3 hover:border-[#D96B83]/50 transition-colors"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="relative shrink-0">
-                        <Avatar avatarKey={mom.avatarKey} alt={mom.name} className="w-11 h-11" />
-                        <span
-                          className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${
-                            MOM_STATUS_DOT[mom.availability]
-                          }`}
-                        />
-                      </div>
-                      <div className="flex flex-col min-w-0">
-                        <span className="font-title text-title-md text-light-on-surface truncate">
-                          {mom.name}
-                        </span>
-                        <span className="text-label-sm text-light-on-surface-variant truncate tabular-nums">
-                          {mom.handle} · {formatDigits(mom.postsCount, language)}{' '}
-                          {t.discussionCountSuffix}
-                        </span>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedMomId(mom.id);
-                        setFeedTab('home');
-                      }}
-                      className="px-3 py-1.5 rounded-xl tag-pill hover:opacity-90 font-label text-label-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      {language === 'my' ? 'ပို့စ်များ' : 'Posts'}
-                    </button>
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
-        ) : (
-          <>
-            {/* Mobile Category Strip */}
-            <div className="flex lg:hidden items-center gap-2 overflow-x-auto pb-1">
+        {/* Mobile Category Strip */}
+        <div className="flex lg:hidden items-center gap-2 overflow-x-auto pb-1">
               {CATEGORIES_META.map((cat) => (
                 <button
                   key={cat.id}
@@ -544,23 +444,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               </div>
             </div>
 
-            {/* Active Mother Filter Banner */}
-            {selectedMom && (
-              <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-active-topic-row">
-                <span className="font-label text-label-md">
-                  {language === 'my' ? 'မိခင်:' : 'Mother:'}{' '}
-                  <strong>{selectedMom.name}</strong>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedMomId(null)}
-                  className="font-label text-label-md underline cursor-pointer"
-                >
-                  {t.showAllBtn}
-                </button>
-              </div>
-            )}
-
             {/* Active Tag Banner */}
             {activeTag && (
               <div className="flex items-center justify-between px-4 py-2.5 rounded-xl tag-pill">
@@ -623,7 +506,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       setSortTab('popular');
                       onCategoryChange('all');
                       setActiveTag(null);
-                      setSelectedMomId(null);
                       onSearchChange('');
                     }}
                     className="px-4 py-2 rounded-xl border border-light-outline-variant text-light-on-surface font-label text-label-md cursor-pointer"
@@ -966,75 +848,10 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             </article>
           );
         })}
-          </>
-        )}
       </main>
 
-      {/* Clean Right Sidebar (Other Moms, Categories, Trending Topics) */}
+      {/* Clean Right Sidebar (Categories, Trending Topics) */}
       <aside className="hidden lg:flex lg:col-span-4 flex-col gap-5 sticky top-20">
-        <section className="bg-white border border-light-outline-variant rounded-2xl p-5 shadow-card flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-title-md text-light-on-surface">{otherMomsTitle}</h2>
-            {otherMoms.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setFeedTab('moms')}
-                className="text-label-sm font-label font-semibold text-light-primary hover:underline cursor-pointer"
-              >
-                {t.allLabel} ({formatDigits(otherMoms.length, language)})
-              </button>
-            )}
-          </div>
-          {otherMoms.length === 0 ? (
-            <p className="text-body-sm text-light-on-surface-variant">
-              {language === 'my' ? 'အခြားမိခင်များ မရှိသေးပါ' : 'No other mothers yet'}
-            </p>
-          ) : (
-            <div className="flex flex-col gap-1.5">
-              {otherMoms.slice(0, 5).map((mom) => {
-                const isSelected = selectedMomId === mom.id && feedTab !== 'moms';
-                return (
-                  <button
-                    key={mom.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedMomId((prev) => (prev === mom.id ? null : mom.id));
-                      setFeedTab('home');
-                    }}
-                    className={`flex items-center justify-between gap-2.5 p-2 rounded-xl text-left transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-active-topic-row font-semibold'
-                        : 'hover:bg-light-surface-container-low'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="relative shrink-0">
-                        <Avatar avatarKey={mom.avatarKey} alt={mom.name} className="w-8 h-8" />
-                        <span
-                          className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
-                            MOM_STATUS_DOT[mom.availability]
-                          }`}
-                        />
-                      </div>
-                      <div className="flex flex-col min-w-0">
-                        <span className="font-label text-label-md font-semibold text-light-on-surface truncate">
-                          {mom.name}
-                        </span>
-                        <span className="text-[11px] text-light-on-surface-variant truncate">
-                          {mom.handle}
-                        </span>
-                      </div>
-                    </div>
-                    <span className="text-label-sm text-light-on-surface-variant tabular-nums shrink-0">
-                      {formatDigits(mom.postsCount, language)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
         <section className="bg-white border border-light-outline-variant rounded-2xl p-5 shadow-card flex flex-col gap-3">
           <h2 className="font-display text-title-md text-light-on-surface">{t.categoriesHeading}</h2>
           <div className="flex flex-col gap-1">

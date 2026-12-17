@@ -1229,7 +1229,6 @@ export function createApiApp(): Express {
 
       const [
         membersRes,
-        otherMomsRes,
         postsRes,
         commentsRes,
         tasksRes,
@@ -1239,13 +1238,6 @@ export function createApiApp(): Express {
         notificationsRes,
       ] = await Promise.all([
         scopeHousehold(db.from('family_members').select('*')).order('created_at', { ascending: true }),
-        isMotherOrAdmin
-          ? db
-              .from('family_members')
-              .select('id, name, handle, avatar_key, availability')
-              .eq('system_role', 'mother')
-              .order('created_at', { ascending: false })
-          : Promise.resolve({ data: [], error: null }),
         isMotherOrAdmin
           ? db.from('forum_posts').select('*').order('created_at', { ascending: false })
           : Promise.resolve({ data: [], error: null }),
@@ -1269,7 +1261,6 @@ export function createApiApp(): Express {
 
       const tableErrors: [string, unknown][] = [
         ['family_members', membersRes.error],
-        ['other_moms', otherMomsRes.error],
         ['forum_posts', postsRes.error],
         ['forum_comments', commentsRes.error],
         ['household_tasks', tasksRes.error],
@@ -1311,25 +1302,6 @@ export function createApiApp(): Express {
           );
 
       const postRows = !postsRes.error ? postsRes.data ?? [] : [];
-      const momPostCounts = new Map<string, number>();
-      for (const p of postRows) {
-        if (!p.is_anonymous && typeof p.author_id === 'string') {
-          momPostCounts.set(p.author_id, (momPostCounts.get(p.author_id) ?? 0) + 1);
-        }
-      }
-
-      const otherMoms = isMotherOrAdmin && !otherMomsRes.error
-        ? (otherMomsRes.data ?? [])
-            .filter((m: any) => m.id !== authUser.id && m.id !== authUser.memberId)
-            .map((m: any) => ({
-              id: m.id,
-              name: m.name,
-              handle: m.handle,
-              avatarKey: ALLOWED_AVATAR_KEYS.has(m.avatar_key) ? m.avatar_key : 'thiri',
-              availability: ALLOWED_AVAILABILITY.has(m.availability) ? m.availability : 'available',
-              postsCount: momPostCounts.get(m.id) ?? 0,
-            }))
-        : [];
 
       return res.json({
         configured: true,
@@ -1352,7 +1324,6 @@ export function createApiApp(): Express {
             weeklyHours: Number(m.weekly_hours),
             isRestDay: Boolean(m.is_rest_day),
           })),
-          otherMoms,
           posts: postRows.map((p: any) => mapPostRowToDto(p, commentsByPost, authUser.id)),
           tasks: (!tasksRes.error ? tasksRes.data ?? [] : []).map((t: any) => ({
             id: t.id,

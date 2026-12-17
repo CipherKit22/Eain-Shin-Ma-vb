@@ -262,7 +262,6 @@ create policy "family_members_authenticated_select"
   using (
     household_id = coalesce(auth.jwt()->'user_metadata'->>'householdId', auth.uid()::text)
     or auth_user_id = auth.uid()::text
-    or system_role = 'mother'
   );
 drop policy if exists "family_members_authenticated_write" on public.family_members;
 create policy "family_members_authenticated_write"
