@@ -193,6 +193,21 @@ export interface NotificationItem {
   targetView: AppView;
 }
 
+export interface FamilyLocationShare {
+  id: string;
+  memberId: string;
+  memberName: string;
+  roleLabel: string;
+  avatarKey: AvatarKey;
+  lat: number;
+  lng: number;
+  accuracyMeters?: number;
+  note?: string;
+  isLive: boolean;
+  expiresAt?: string;
+  updatedAt: string;
+}
+
 export interface GeneratedMemberCredentials {
   memberId: string;
   name: string;

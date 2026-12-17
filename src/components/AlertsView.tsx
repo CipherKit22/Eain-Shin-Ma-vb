@@ -164,6 +164,10 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
         <section className="flex flex-col gap-3">
           {visibleAlerts.map((item) => {
             const safeTarget = resolveTargetView(item.targetView);
+            const mapUrlMatch = item.body.match(/https:\/\/www\.google\.com\/maps\?q=-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?/);
+            const cleanBody = mapUrlMatch
+              ? item.body.replace(mapUrlMatch[0], '').trim()
+              : item.body;
             return (
               <article
                 key={item.id}
@@ -182,7 +186,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                     }`}
                   >
                     <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                      {getAlertIcon(safeTarget)}
+                      {mapUrlMatch ? 'location_on' : getAlertIcon(safeTarget)}
                     </span>
                   </div>
                   <div className="flex flex-col gap-1 min-w-0">
@@ -200,23 +204,40 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                         {getTargetLabel(safeTarget, language)}
                       </span>
                     </div>
-                    <p className="text-body-md text-light-on-surface-variant">{item.body}</p>
+                    <p className="text-body-md text-light-on-surface-variant whitespace-pre-line">
+                      {cleanBody}
+                    </p>
                     <span className="text-label-sm text-light-on-surface-variant">
                       {formatRelativeTime(item.createdAt, item.timeLabel, language)}
                     </span>
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => onSelectNotification(safeTarget, item.id)}
-                  className="self-start sm:self-center shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-light-outline-variant hover:border-light-primary text-light-on-surface font-label text-label-md font-medium cursor-pointer"
-                >
-                  <span>{t.openAlertTargetBtn}</span>
-                  <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
-                    arrow_forward
-                  </span>
-                </button>
+                <div className="self-start sm:self-center shrink-0 flex flex-wrap items-center gap-2">
+                  {mapUrlMatch && (
+                    <a
+                      href={mapUrlMatch[0]}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#265C52] hover:bg-[#1B463E] text-white font-label text-label-md font-semibold"
+                    >
+                      <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
+                        location_on
+                      </span>
+                      <span>{language === 'my' ? 'မြေပုံဖွင့်မယ်' : 'Open Map'}</span>
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onSelectNotification(safeTarget, item.id)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-light-outline-variant hover:border-light-primary text-light-on-surface font-label text-label-md font-medium cursor-pointer"
+                  >
+                    <span>{t.openAlertTargetBtn}</span>
+                    <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
+                      arrow_forward
+                    </span>
+                  </button>
+                </div>
               </article>
             );
           })}

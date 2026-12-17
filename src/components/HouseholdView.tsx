@@ -9,6 +9,7 @@ import {
 import type {
   AppView,
   AuthUser,
+  FamilyLocationShare,
   FamilyMember,
   HouseholdTask,
   TaskCategory,
@@ -30,6 +31,7 @@ import {
   type WeekdayCode,
 } from '../utils/taskSchedule';
 import { Avatar } from './Avatar';
+import { LocationShareCard } from './LocationShareCard';
 import { TaskAssistantBubble } from './TaskAssistantBubble';
 
 interface HouseholdViewProps {
@@ -62,6 +64,18 @@ interface HouseholdViewProps {
   onDeleteTask: (taskId: string) => void;
   onToggleRestDay: (memberId: string, desiredRest?: boolean) => void;
   onOpenProfile: () => void;
+  locations: FamilyLocationShare[];
+  onShareLocation: (payload: {
+    lat: number;
+    lng: number;
+    accuracyMeters?: number;
+    isLive: boolean;
+    durationMinutes?: number;
+    note?: string;
+    triggerAlert?: boolean;
+  }) => Promise<void>;
+  onStopLiveLocation: () => Promise<void>;
+  onRefreshLocations: () => void;
 }
 
 type TaskViewMode = 'kanban' | 'list' | 'calendar';
@@ -95,6 +109,10 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
   onDeleteTask,
   onToggleRestDay,
   onOpenProfile,
+  locations,
+  onShareLocation,
+  onStopLiveLocation,
+  onRefreshLocations,
 }) => {
   const t = TRANSLATIONS[language];
 
@@ -1073,9 +1091,25 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
         </section>
       )}
 
-      {/* Activate Rest Day Today */}
-      <section aria-label={language === 'my' ? 'ယနေ့ အနားယူရက်' : 'Rest Day Today'}>
-        <div className="w-full max-w-md bg-white border border-light-outline-variant rounded-2xl p-5 shadow-card flex flex-col justify-between gap-4">
+      {/* Family Location & Rest Day Today */}
+      <section
+        aria-label={language === 'my' ? 'တည်နေရာ မျှဝေခြင်းနှင့် အနားယူရက်' : 'Location & Rest Day'}
+        className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
+      >
+        <div className="lg:col-span-7">
+          <LocationShareCard
+            language={language}
+            authUser={authUser}
+            currentUser={currentUser}
+            members={members}
+            locations={locations}
+            onShareLocation={onShareLocation}
+            onStopLiveLocation={onStopLiveLocation}
+            onRefreshLocations={onRefreshLocations}
+          />
+        </div>
+
+        <div className="lg:col-span-5 w-full bg-white border border-light-outline-variant rounded-2xl p-5 shadow-card flex flex-col justify-between gap-4">
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0">

@@ -260,6 +260,68 @@ function sanitizeFinanceImage(image: unknown): string | null {
   return sanitizeImageUrl(trimmed);
 }
 
+const NOTIFICATION_LOCATION_PREFIX = 'loc-';
+
+function encodeLocationTimeLabel(isLive: boolean, expiresAtMs?: number): string {
+  if (!isLive) return 'PIN';
+  const epochSec = Math.floor((expiresAtMs ?? Date.now() + 15 * 60 * 1000) / 1000);
+  return `LIVE:${epochSec}`.slice(0, 40);
+}
+
+function parseLocationRow(row: any, membersById?: Map<string, any>) {
+  if (!row || typeof row.id !== 'string' || !row.id.startsWith(NOTIFICATION_LOCATION_PREFIX)) {
+    return null;
+  }
+  const memberId = row.id.slice(NOTIFICATION_LOCATION_PREFIX.length);
+  const body = String(row.body ?? '');
+  const mapMatch = body.match(/https:\/\/www\.google\.com\/maps\?q=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+  if (!mapMatch) return null;
+  const lat = Number(mapMatch[1]);
+  const lng = Number(mapMatch[2]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+
+  const accMatch = body.match(/±(\d+)m/);
+  const accuracyMeters = accMatch ? Number(accMatch[1]) : undefined;
+
+  const rawFirstLine = body.split('\n')[0]?.trim() || '';
+  const cleanedNote = rawFirstLine
+    .replace(/\s*\(±\d+m\)\s*$/, '')
+    .replace(/^📍\s*/, '')
+    .trim();
+
+  const timeLabelRaw = String(row.time_label ?? '').trim();
+  let isLive = false;
+  let expiresAt: string | undefined;
+  if (timeLabelRaw.startsWith('LIVE:')) {
+    const epochSec = Number(timeLabelRaw.slice(5));
+    if (Number.isFinite(epochSec) && epochSec > 0) {
+      const expMs = epochSec * 1000;
+      expiresAt = new Date(expMs).toISOString();
+      isLive = expMs > Date.now();
+    }
+  }
+
+  const member = membersById?.get(memberId);
+  const fallbackName = String(row.title ?? '')
+    .replace(/^(Live Location|Current Location|Last Location)\s*—\s*/i, '')
+    .trim();
+
+  return {
+    id: row.id,
+    memberId,
+    memberName: member?.name ?? (fallbackName || 'Family Member'),
+    roleLabel: member?.role_label ?? 'Member',
+    avatarKey: ALLOWED_AVATAR_KEYS.has(member?.avatar_key) ? member.avatar_key : 'maungmaung',
+    lat,
+    lng,
+    accuracyMeters,
+    note: cleanedNote || undefined,
+    isLive,
+    expiresAt,
+    updatedAt: row.created_at ?? new Date().toISOString(),
+  };
+}
+
 function isValidId(id: unknown): id is string {
   return typeof id === 'string' && id.trim().length > 0 && id.length <= 100;
 }
@@ -1294,6 +1356,12 @@ export function createApiApp(): Express {
         commentsByPost.set(c.post_id, list);
       }
 
+      const memberRows = !membersRes.error ? membersRes.data ?? [] : [];
+      const membersById = new Map<string, any>();
+      for (const m of memberRows) {
+        if (m && typeof m.id === 'string') membersById.set(m.id, m);
+      }
+
       const rawNotifications = !notificationsRes.error ? notificationsRes.data ?? [] : [];
       const filteredNotifications = isMotherOrAdmin
         ? rawNotifications
@@ -1301,13 +1369,21 @@ export function createApiApp(): Express {
             (n: any) => n.target_view !== 'community' && n.target_view !== 'finance'
           );
 
+      const locations = rawNotifications
+        .map((n: any) => parseLocationRow(n, membersById))
+        .filter((item: any): item is NonNullable<typeof item> => Boolean(item))
+        .sort((a: any, b: any) => {
+          if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
+          return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+        });
+
       const postRows = !postsRes.error ? postsRes.data ?? [] : [];
 
       return res.json({
         configured: true,
         schemaReady: true,
         data: {
-          members: (!membersRes.error ? membersRes.data ?? [] : []).map((m: any) => ({
+          members: memberRows.map((m: any) => ({
             id: m.id,
             householdId: m.household_id ?? authUser.householdId,
             authUserId: m.auth_user_id ?? undefined,
@@ -1395,21 +1471,29 @@ export function createApiApp(): Express {
               ? { monthlyBudgetMmk: resolved.monthlyBudgetMmk, priorities: resolved.priorities }
               : undefined;
           })(),
-          notifications: filteredNotifications.map((n: any) => ({
-            id: n.id,
-            householdId: n.household_id ?? undefined,
-            title: n.title,
-            body: n.body,
-            timeLabel: n.time_label,
-            createdAt: n.created_at ?? undefined,
-            read: Boolean(n.read),
-            targetView:
-              n.target_view === 'smart'
-                ? 'household'
-                : ALLOWED_NOTIF_VIEWS.has(n.target_view)
-                ? n.target_view
-                : 'household',
-          })),
+          notifications: filteredNotifications.map((n: any) => {
+            const locParsed = parseLocationRow(n, membersById);
+            return {
+              id: n.id,
+              householdId: n.household_id ?? undefined,
+              title: n.title,
+              body: n.body,
+              timeLabel: locParsed
+                ? locParsed.isLive
+                  ? 'Live Location'
+                  : 'Current Location'
+                : n.time_label,
+              createdAt: n.created_at ?? undefined,
+              read: Boolean(n.read),
+              targetView:
+                n.target_view === 'smart'
+                  ? 'household'
+                  : ALLOWED_NOTIF_VIEWS.has(n.target_view)
+                  ? n.target_view
+                  : 'household',
+            };
+          }),
+          locations,
         },
       });
     } catch (err) {
@@ -2848,6 +2932,209 @@ export function createApiApp(): Express {
     } catch (err) {
       console.error('Update notification error:', err);
       return res.status(500).json({ error: 'Failed to update notification.' });
+    }
+  });
+
+  // Family Location Sharing (Current Pin & Live Location for Children / Family Members)
+  app.get('/api/locations', async (_req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const authUser = res.locals.authUser as AuthUser;
+    const db = getDbForRequest(res);
+    try {
+      const [membersRes, notifRes] = await Promise.all([
+        db
+          .from('family_members')
+          .select('id, name, role_label, avatar_key')
+          .eq('household_id', authUser.householdId),
+        db
+          .from('notifications')
+          .select('*')
+          .eq('household_id', authUser.householdId)
+          .like('id', `${NOTIFICATION_LOCATION_PREFIX}%`)
+          .order('created_at', { ascending: false }),
+      ]);
+      if (notifRes.error) throw notifRes.error;
+
+      const membersById = new Map<string, any>();
+      for (const m of !membersRes.error ? membersRes.data ?? [] : []) {
+        if (m && typeof m.id === 'string') membersById.set(m.id, m);
+      }
+
+      const locations = (notifRes.data ?? [])
+        .map((row: any) => parseLocationRow(row, membersById))
+        .filter((item: any): item is NonNullable<typeof item> => Boolean(item))
+        .sort((a: any, b: any) => {
+          if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
+          return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+        });
+
+      return res.json({ locations });
+    } catch (err) {
+      console.error('Fetch locations error:', err);
+      return res.status(500).json({ error: 'Failed to load family locations.' });
+    }
+  });
+
+  app.post('/api/locations', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const authUser = res.locals.authUser as AuthUser;
+    const { lat, lng, accuracyMeters, isLive, durationMinutes, note, triggerAlert } = req.body ?? {};
+    const numericLat = Number(lat);
+    const numericLng = Number(lng);
+    if (
+      !Number.isFinite(numericLat) ||
+      !Number.isFinite(numericLng) ||
+      numericLat < -90 ||
+      numericLat > 90 ||
+      numericLng < -180 ||
+      numericLng > 180
+    ) {
+      return res.status(400).json({ error: 'Valid GPS coordinates are required.' });
+    }
+
+    const db = getDbForRequest(res);
+    try {
+      const callerMemberId = (await resolveMemberIdForAuthUser(db, authUser)) || authUser.id;
+      const { data: memberRow } = await db
+        .from('family_members')
+        .select('id, name, role_label, avatar_key')
+        .eq('id', callerMemberId)
+        .maybeSingle();
+
+      const senderName = memberRow?.name ?? authUser.name;
+      const locId = `${NOTIFICATION_LOCATION_PREFIX}${callerMemberId}`.slice(0, 96);
+      const liveFlag = Boolean(isLive);
+      const durationMin = liveFlag ? Math.max(5, Math.min(240, Number(durationMinutes) || 15)) : 0;
+      const expiresAtMs = liveFlag ? Date.now() + durationMin * 60 * 1000 : undefined;
+      const cleanAcc =
+        typeof accuracyMeters === 'number' && Number.isFinite(accuracyMeters) && accuracyMeters >= 0
+          ? Math.round(accuracyMeters)
+          : undefined;
+      const cleanNote = typeof note === 'string' ? note.trim().slice(0, 200) : '';
+
+      const title = liveFlag
+        ? `Live Location — ${senderName}`
+        : `Current Location — ${senderName}`;
+      const mapUrl = `https://www.google.com/maps?q=${numericLat.toFixed(6)},${numericLng.toFixed(6)}`;
+      const accSuffix = cleanAcc !== undefined ? ` (±${cleanAcc}m)` : '';
+      const firstLine = cleanNote
+        ? `📍 ${cleanNote}${accSuffix}`
+        : `📍 ${liveFlag ? 'Sharing live location' : 'Current location shared'}${accSuffix}`;
+      const body = `${firstLine}\n${mapUrl}`.slice(0, 1000);
+      const timeLabel = encodeLocationTimeLabel(liveFlag, expiresAtMs);
+      const nowIso = new Date().toISOString();
+
+      const { data: existingRow } = await db
+        .from('notifications')
+        .select('id, read')
+        .eq('id', locId)
+        .maybeSingle();
+
+      if (existingRow) {
+        const { error: updErr } = await db
+          .from('notifications')
+          .update({
+            title: title.slice(0, 200),
+            body,
+            time_label: timeLabel,
+            read: triggerAlert === false ? Boolean(existingRow.read) : false,
+            target_view: 'household',
+            created_at: nowIso,
+          })
+          .eq('id', locId);
+        if (updErr) throw updErr;
+      } else {
+        const { error: insErr } = await db.from('notifications').insert({
+          id: locId,
+          household_id: authUser.householdId,
+          title: title.slice(0, 200),
+          body,
+          time_label: timeLabel,
+          read: false,
+          target_view: 'household',
+          created_at: nowIso,
+        });
+        if (insErr) throw insErr;
+      }
+
+      if (triggerAlert !== false) {
+        await recordFamilyHistory(db, {
+          householdId: authUser.householdId,
+          actorId: callerMemberId,
+          actorName: senderName,
+          actionType: 'availability_updated',
+          summary: liveFlag
+            ? `${senderName} started sharing live location (${durationMin} min)${cleanNote ? `: ${cleanNote}` : ''}`
+            : `${senderName} sent current location to parents${cleanNote ? `: ${cleanNote}` : ''}`,
+          targetTitle: senderName,
+        });
+      }
+
+      const membersById = new Map<string, any>();
+      if (memberRow) membersById.set(callerMemberId, memberRow);
+
+      const location = parseLocationRow(
+        {
+          id: locId,
+          title,
+          body,
+          time_label: timeLabel,
+          created_at: nowIso,
+        },
+        membersById
+      );
+
+      return res.status(201).json({ ok: true, location });
+    } catch (err) {
+      console.error('Share location error:', err);
+      return res.status(500).json({ error: 'Failed to share location.' });
+    }
+  });
+
+  app.delete('/api/locations/live', async (_req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const authUser = res.locals.authUser as AuthUser;
+    const db = getDbForRequest(res);
+    try {
+      const callerMemberId = (await resolveMemberIdForAuthUser(db, authUser)) || authUser.id;
+      const locId = `${NOTIFICATION_LOCATION_PREFIX}${callerMemberId}`.slice(0, 96);
+      const { data: existingRow } = await db
+        .from('notifications')
+        .select('*')
+        .eq('id', locId)
+        .eq('household_id', authUser.householdId)
+        .maybeSingle();
+
+      if (!existingRow) {
+        return res.json({ ok: true });
+      }
+
+      const stoppedTitle = String(existingRow.title || '').replace(
+        /^Live Location/i,
+        'Last Location'
+      );
+      const nowIso = new Date().toISOString();
+      const { error } = await db
+        .from('notifications')
+        .update({
+          title: stoppedTitle.slice(0, 200),
+          time_label: 'STOPPED',
+          created_at: nowIso,
+        })
+        .eq('id', locId);
+      if (error) throw error;
+
+      const location = parseLocationRow({
+        ...existingRow,
+        title: stoppedTitle,
+        time_label: 'STOPPED',
+        created_at: nowIso,
+      });
+
+      return res.json({ ok: true, location });
+    } catch (err) {
+      console.error('Stop live location error:', err);
+      return res.status(500).json({ error: 'Failed to stop live location.' });
     }
   });
 

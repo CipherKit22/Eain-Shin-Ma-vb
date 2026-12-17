@@ -3,6 +3,7 @@ import type {
   AvailabilityStatus,
   AvatarKey,
   FamilyHistoryItem,
+  FamilyLocationShare,
   FamilyMember,
   FinanceBudgetPlan,
   FinanceEntry,
@@ -28,6 +29,7 @@ export interface BootstrapResponse {
     financeEntries: FinanceEntry[];
     budgetPlan?: FinanceBudgetPlan;
     notifications: NotificationItem[];
+    locations?: FamilyLocationShare[];
   };
 }
 
@@ -348,6 +350,31 @@ export const api = {
   markNotificationRead(notificationId: string) {
     return requestJson(`/api/notifications/${encodeURIComponent(notificationId)}`, {
       method: 'PATCH',
+    });
+  },
+
+  getLocations() {
+    return requestJson<{ locations: FamilyLocationShare[] }>('/api/locations');
+  },
+
+  shareLocation(payload: {
+    lat: number;
+    lng: number;
+    accuracyMeters?: number;
+    isLive: boolean;
+    durationMinutes?: number;
+    note?: string;
+    triggerAlert?: boolean;
+  }) {
+    return requestJson<{ ok: boolean; location: FamilyLocationShare }>('/api/locations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  stopLiveLocation() {
+    return requestJson<{ ok: boolean; location?: FamilyLocationShare }>('/api/locations/live', {
+      method: 'DELETE',
     });
   },
 };

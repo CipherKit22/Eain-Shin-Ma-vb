@@ -19,6 +19,7 @@ import type {
   AvailabilityStatus,
   AvatarKey,
   FamilyHistoryItem,
+  FamilyLocationShare,
   FamilyMember,
   FinanceBudgetPlan,
   FinanceEntry,
@@ -99,6 +100,7 @@ export default function App() {
   const [financeEntries, setFinanceEntries] = React.useState<FinanceEntry[]>([]);
   const [budgetPlan, setBudgetPlan] = React.useState<FinanceBudgetPlan>(DEFAULT_BUDGET_PLAN);
   const [notifications, setNotifications] = React.useState<NotificationItem[]>([]);
+  const [locations, setLocations] = React.useState<FamilyLocationShare[]>([]);
 
   const [generatedCredentials, setGeneratedCredentials] =
     React.useState<GeneratedMemberCredentials | null>(null);
@@ -202,6 +204,7 @@ export default function App() {
     setFinanceEntries([]);
     setBudgetPlan(DEFAULT_BUDGET_PLAN);
     setNotifications([]);
+    setLocations([]);
     setGeneratedCredentials(null);
     setSessionCredentials({});
     setDbStatus('idle');
@@ -235,6 +238,9 @@ export default function App() {
             setBudgetPlan(res.data.budgetPlan);
           }
           setNotifications(res.data.notifications);
+          if (Array.isArray(res.data.locations)) {
+            setLocations(res.data.locations);
+          }
         })
         .catch(() => {});
     },
@@ -287,6 +293,7 @@ export default function App() {
       setBudgetPlan(res.data.budgetPlan);
     }
     setNotifications(res.data.notifications);
+    setLocations(res.data.locations ?? []);
   }, [clearSessionData]);
 
   React.useEffect(() => {
@@ -353,6 +360,90 @@ export default function App() {
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [authUser, canAccessFullApp, currentView, refreshPosts, syncWorkspaceInBackground]);
+
+  const refreshLocations = React.useCallback(() => {
+    if (!authUser) return;
+    api
+      .getLocations()
+      .then((res) => {
+        if (Array.isArray(res.locations)) {
+          setLocations(res.locations);
+        }
+      })
+      .catch(() => {});
+  }, [authUser]);
+
+  // Periodically poll live locations while signed in on Household or Alerts views
+  React.useEffect(() => {
+    if (!authUser || (currentView !== 'household' && currentView !== 'alerts')) return;
+    const timer = window.setInterval(() => {
+      refreshLocations();
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [authUser, currentView, refreshLocations]);
+
+  const handleShareLocation = React.useCallback(
+    async (payload: {
+      lat: number;
+      lng: number;
+      accuracyMeters?: number;
+      isLive: boolean;
+      durationMinutes?: number;
+      note?: string;
+      triggerAlert?: boolean;
+    }) => {
+      try {
+        const res = await api.shareLocation(payload);
+        if (res.location) {
+          setLocations((prev) => {
+            const withoutSame = prev.filter((item) => item.memberId !== res.location.memberId);
+            return [res.location, ...withoutSame];
+          });
+        }
+        if (payload.triggerAlert !== false) {
+          refreshHistory();
+          showToast(
+            payload.isLive
+              ? language === 'my'
+                ? 'မိဘများထံ Live Location စတင်မျှဝေပြီးပါပြီ။'
+                : 'Live location sharing started.'
+              : language === 'my'
+              ? 'မိဘများထံ လက်ရှိတည်နေရာ ပေးပို့ပြီးပါပြီ။'
+              : 'Current location sent to parents.'
+          );
+        }
+      } catch (err) {
+        if (payload.triggerAlert !== false) {
+          showToast(
+            err instanceof Error && err.message
+              ? err.message
+              : language === 'my'
+              ? 'တည်နေရာ ပေးပို့၍ မရပါ။'
+              : 'Could not share location.'
+          );
+        }
+      }
+    },
+    [language, refreshHistory, showToast]
+  );
+
+  const handleStopLiveLocation = React.useCallback(async () => {
+    try {
+      const res = await api.stopLiveLocation();
+      if (res.location) {
+        setLocations((prev) =>
+          prev.map((item) => (item.memberId === res.location?.memberId ? res.location : item))
+        );
+      } else {
+        refreshLocations();
+      }
+      showToast(
+        language === 'my' ? 'Live Location မျှဝေခြင်း ရပ်တန့်ပြီးပါပြီ။' : 'Live location sharing stopped.'
+      );
+    } catch {
+      // Ignore transient stop error
+    }
+  }, [language, refreshLocations, showToast]);
 
   React.useEffect(() => {
     if (!toastMessage) return;
@@ -1198,6 +1289,10 @@ export default function App() {
               onDeleteTask={handleDeleteTask}
               onToggleRestDay={handleToggleRestDay}
               onOpenProfile={() => handleNavigate('profile')}
+              locations={locations}
+              onShareLocation={handleShareLocation}
+              onStopLiveLocation={handleStopLiveLocation}
+              onRefreshLocations={refreshLocations}
             />
           )}
 
