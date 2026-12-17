@@ -2,7 +2,6 @@ import type {
   AuthUser,
   AvailabilityStatus,
   AvatarKey,
-  ExchangeRequest,
   FamilyHistoryItem,
   FamilyMember,
   FinanceBudgetPlan,
@@ -13,7 +12,6 @@ import type {
   MotherDirectoryItem,
   NotificationItem,
   PublicSummary,
-  SmartSuggestion,
   TaskStatus,
   TimeSlot,
 } from '../types';
@@ -28,8 +26,6 @@ export interface BootstrapResponse {
     otherMoms?: MotherDirectoryItem[];
     posts: ForumPost[];
     tasks: HouseholdTask[];
-    suggestions: SmartSuggestion[];
-    exchanges: ExchangeRequest[];
     history: FamilyHistoryItem[];
     financeEntries: FinanceEntry[];
     budgetPlan?: FinanceBudgetPlan;
@@ -188,7 +184,7 @@ export const api = {
   },
 
   createPost(post: ForumPost) {
-    return requestJson('/api/posts', {
+    return requestJson<{ ok: boolean; createdAt?: string }>('/api/posts', {
       method: 'POST',
       body: JSON.stringify(post),
     });
@@ -208,21 +204,27 @@ export const api = {
     });
   },
 
-  updatePostPoll(postId: string, poll: ForumPost['poll']) {
-    return requestJson(`/api/posts/${encodeURIComponent(postId)}/poll`, {
-      method: 'PATCH',
-      body: JSON.stringify({ poll }),
-    });
+  votePostPoll(postId: string, optionId: string) {
+    return requestJson<{ ok: boolean; poll?: ForumPost['poll'] }>(
+      `/api/posts/${encodeURIComponent(postId)}/poll`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ optionId }),
+      }
+    );
   },
 
   addComment(
     postId: string,
     comment: { id: string; authorId: string; authorName: string; avatarKey: string; text: string }
   ) {
-    return requestJson(`/api/posts/${encodeURIComponent(postId)}/comments`, {
-      method: 'POST',
-      body: JSON.stringify(comment),
-    });
+    return requestJson<{ ok: boolean; createdAt?: string }>(
+      `/api/posts/${encodeURIComponent(postId)}/comments`,
+      {
+        method: 'POST',
+        body: JSON.stringify(comment),
+      }
+    );
   },
 
   deletePost(postId: string) {
@@ -248,41 +250,6 @@ export const api = {
   deleteTask(taskId: string) {
     return requestJson(`/api/tasks/${encodeURIComponent(taskId)}`, {
       method: 'DELETE',
-    });
-  },
-
-  createSuggestion(suggestion: Omit<SmartSuggestion, 'status'>) {
-    return requestJson('/api/suggestions', {
-      method: 'POST',
-      body: JSON.stringify(suggestion),
-    });
-  },
-
-  updateSuggestion(
-    suggestionId: string,
-    status: 'pending' | 'accepted' | 'deferred',
-    recommendedMemberId?: string
-  ) {
-    return requestJson(`/api/suggestions/${encodeURIComponent(suggestionId)}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status, recommendedMemberId }),
-    });
-  },
-
-  createExchange(exchange: Omit<ExchangeRequest, 'timeAgo' | 'status'>) {
-    return requestJson('/api/exchanges', {
-      method: 'POST',
-      body: JSON.stringify(exchange),
-    });
-  },
-
-  updateExchange(
-    exchangeId: string,
-    updates: { status?: 'pending' | 'approved' | 'adjusted'; proposedTime?: string }
-  ) {
-    return requestJson(`/api/exchanges/${encodeURIComponent(exchangeId)}`, {
-      method: 'PATCH',
-      body: JSON.stringify(updates),
     });
   },
 

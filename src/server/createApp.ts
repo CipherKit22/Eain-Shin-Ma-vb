@@ -58,12 +58,63 @@ const ALLOWED_NOTIF_VIEWS = new Set([
   'landing',
   'community',
   'household',
-  'smart',
   'history',
   'finance',
   'alerts',
   'profile',
 ]);
+
+function extractErrorDetails(err: unknown): { code: string; message: string } {
+  if (err && typeof err === 'object') {
+    const rec = err as { code?: unknown; message?: unknown; details?: unknown };
+    const code = typeof rec.code === 'string' ? rec.code : '';
+    const message =
+      typeof rec.message === 'string' && rec.message.trim()
+        ? rec.message.trim()
+        : typeof rec.details === 'string'
+        ? rec.details.trim()
+        : '';
+    return { code, message };
+  }
+  return { code: '', message: '' };
+}
+
+function normalizePollForClient(rawPoll: unknown, userId: string) {
+  if (!rawPoll || typeof rawPoll !== 'object') return undefined;
+  const pollObj = rawPoll as { options?: unknown; votesByUser?: unknown };
+  if (!Array.isArray(pollObj.options) || pollObj.options.length === 0) return undefined;
+
+  const votesByUser =
+    pollObj.votesByUser &&
+    typeof pollObj.votesByUser === 'object' &&
+    !Array.isArray(pollObj.votesByUser)
+      ? (pollObj.votesByUser as Record<string, string>)
+      : {};
+
+  const options = pollObj.options.map((o: unknown, idx: number) => {
+    const item = (o && typeof o === 'object' ? o : {}) as {
+      id?: unknown;
+      label?: unknown;
+      votes?: unknown;
+    };
+    return {
+      id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `opt-${idx + 1}`,
+      label: typeof item.label === 'string' ? item.label : String(item.label ?? ''),
+      votes: Math.max(0, Math.floor(Number(item.votes) || 0)),
+    };
+  });
+
+  const totalVotes = options.reduce((sum, o) => sum + o.votes, 0);
+  const userPick = votesByUser[userId];
+  const votedOptionId =
+    typeof userPick === 'string' && options.some((o) => o.id === userPick) ? userPick : undefined;
+
+  return {
+    totalVotes,
+    votedOptionId,
+    options,
+  };
+}
 
 const CATEGORY_LABELS: Record<string, string> = {
   cooking: 'Cooking & Food',
@@ -749,8 +800,6 @@ export function createApiApp(): Express {
       '/api/members',
       '/api/posts',
       '/api/tasks',
-      '/api/suggestions',
-      '/api/exchanges',
       '/api/history',
       '/api/finance',
       '/api/notifications',
@@ -777,8 +826,6 @@ export function createApiApp(): Express {
         postsRes,
         commentsRes,
         tasksRes,
-        suggestionsRes,
-        exchangesRes,
         historyRes,
         financeRes,
         budgetRes,
@@ -799,8 +846,6 @@ export function createApiApp(): Express {
           ? supabase.from('forum_comments').select('*').order('created_at', { ascending: true })
           : Promise.resolve({ data: [], error: null }),
         scopeHousehold(supabase.from('household_tasks').select('*')).order('created_at', { ascending: false }),
-        scopeHousehold(supabase.from('smart_suggestions').select('*')).order('created_at', { ascending: true }),
-        scopeHousehold(supabase.from('exchange_requests').select('*')).order('created_at', { ascending: false }),
         scopeHousehold(supabase.from('family_history').select('*')).order('created_at', { ascending: false }).limit(200),
         isMotherOrAdmin
           ? scopeHousehold(supabase.from('finance_entries').select('*')).order('entry_date', { ascending: false }).order('created_at', { ascending: false })
@@ -821,8 +866,6 @@ export function createApiApp(): Express {
         postsRes.error ||
         commentsRes.error ||
         tasksRes.error ||
-        suggestionsRes.error ||
-        exchangesRes.error ||
         historyRes.error ||
         financeRes.error ||
         notificationsRes.error;
@@ -887,7 +930,9 @@ export function createApiApp(): Express {
           otherMoms,
           posts: (postsRes.data ?? []).map((p: any) => {
             const createdMs = p.created_at ? new Date(p.created_at).getTime() : Date.now();
-            const computedMinutes = Math.max(0, Math.floor((Date.now() - createdMs) / 60000));
+            const computedMinutes = Number.isNaN(createdMs)
+              ? Number(p.minutes_ago) || 0
+              : Math.max(0, Math.floor((Date.now() - createdMs) / 60000));
             const likedByList = Array.isArray(p.liked_by) ? p.liked_by : null;
             const savedByList = Array.isArray(p.saved_by) ? p.saved_by : null;
             return {
@@ -898,7 +943,8 @@ export function createApiApp(): Express {
               avatarKey: p.avatar_key,
               isAnonymous: Boolean(p.is_anonymous),
               timeLabel: p.time_label,
-              minutesAgo: computedMinutes || p.minutes_ago,
+              createdAt: p.created_at ?? undefined,
+              minutesAgo: computedMinutes,
               category: p.category,
               categoryLabel: p.category_label,
               title: p.title,
@@ -913,13 +959,14 @@ export function createApiApp(): Express {
               savedByMe: savedByList
                 ? savedByList.includes(authUser.id)
                 : Boolean(p.saved_by_me),
-              poll: p.poll ?? undefined,
+              poll: normalizePollForClient(p.poll, authUser.id),
               comments: (commentsByPost.get(p.id) ?? []).map((c: any) => ({
                 id: c.id,
                 authorId: c.author_id,
                 authorName: c.author_name,
                 avatarKey: c.avatar_key,
                 timeLabel: c.time_label,
+                createdAt: c.created_at ?? undefined,
                 text: c.text,
               })),
             };
@@ -939,28 +986,6 @@ export function createApiApp(): Express {
             completedById: t.completed_by_id ?? undefined,
             completedByName: t.completed_by_name ?? undefined,
             completedAt: t.completed_at ?? undefined,
-          })),
-          suggestions: (suggestionsRes.data ?? []).map((s: any) => ({
-            id: s.id,
-            householdId: s.household_id ?? undefined,
-            taskTitle: s.task_title,
-            category: s.category,
-            timeLabel: s.time_label,
-            durationMinutes: s.duration_minutes,
-            recommendedMemberId: s.recommended_member_id,
-            reason: s.reason,
-            status: s.status,
-          })),
-          exchanges: (exchangesRes.data ?? []).map((e: any) => ({
-            id: e.id,
-            householdId: e.household_id ?? undefined,
-            fromMemberId: e.from_member_id,
-            toMemberId: e.to_member_id,
-            taskTitle: e.task_title,
-            timeAgo: e.time_ago,
-            message: e.message,
-            proposedTime: e.proposed_time,
-            status: e.status,
           })),
           history: (historyRes.data ?? []).map((h: any) => ({
             id: h.id,
@@ -1007,8 +1032,14 @@ export function createApiApp(): Express {
             title: n.title,
             body: n.body,
             timeLabel: n.time_label,
+            createdAt: n.created_at ?? undefined,
             read: Boolean(n.read),
-            targetView: ALLOWED_NOTIF_VIEWS.has(n.target_view) ? n.target_view : 'household',
+            targetView:
+              n.target_view === 'smart'
+                ? 'household'
+                : ALLOWED_NOTIF_VIEWS.has(n.target_view)
+                ? n.target_view
+                : 'household',
           })),
         },
       });
@@ -1214,7 +1245,7 @@ export function createApiApp(): Express {
       });
     } catch (err) {
       console.error('Create member error:', err);
-      const errMsg = err instanceof Error ? err.message : '';
+      const { message: errMsg } = extractErrorDetails(err);
       return res.status(500).json({
         error: errMsg ? `Failed to create family member: ${errMsg}` : 'Failed to create family member.',
       });
@@ -1447,31 +1478,66 @@ export function createApiApp(): Express {
           .slice(0, 8)
       : [];
 
+    let sanitizedPoll: {
+      totalVotes: number;
+      votesByUser: Record<string, string>;
+      options: { id: string; label: string; votes: number }[];
+    } | null = null;
+    if (poll && typeof poll === 'object' && Array.isArray((poll as { options?: unknown }).options)) {
+      const cleanOpts = (poll as { options: unknown[] }).options
+        .slice(0, 6)
+        .map((o, idx) => {
+          const item = (o && typeof o === 'object' ? o : {}) as { id?: unknown; label?: unknown };
+          const label = typeof item.label === 'string' ? item.label.trim().slice(0, 120) : '';
+          const optId =
+            typeof item.id === 'string' && item.id.trim()
+              ? item.id.trim().slice(0, 60)
+              : `opt-${Date.now()}-${idx}`;
+          return label ? { id: optId, label, votes: 0 } : null;
+        })
+        .filter((x): x is { id: string; label: string; votes: number } => Boolean(x));
+
+      if (cleanOpts.length >= 2) {
+        sanitizedPoll = {
+          totalVotes: 0,
+          votesByUser: {},
+          options: cleanOpts,
+        };
+      }
+    }
+
     try {
       const safeImage = sanitizeImageUrl(image);
-      const { error } = await supabase.from('forum_posts').insert({
-        id,
-        author_id: authorId,
-        author_name: typeof authorName === 'string' ? authorName.slice(0, 100) : 'Mother',
-        author_handle: typeof authorHandle === 'string' ? authorHandle.slice(0, 100) : '@mother',
-        avatar_key: ALLOWED_AVATAR_KEYS.has(avatarKey) ? avatarKey : 'thiri',
-        is_anonymous: Boolean(isAnonymous),
-        time_label: 'ယခုလေးတင်',
-        minutes_ago: 0,
-        category,
-        category_label: CATEGORY_LABELS[category],
-        title: title.trim(),
-        body: body.trim(),
-        image: safeImage,
-        image_alt: safeImage ? title.trim() : null,
-        tags: sanitizedTags,
-        likes: 0,
-        liked_by_me: false,
-        saved_by_me: false,
-        poll: poll ?? null,
-      });
+      const { data: insertedRow, error } = await supabase
+        .from('forum_posts')
+        .insert({
+          id,
+          author_id: authorId,
+          author_name: typeof authorName === 'string' ? authorName.slice(0, 100) : 'Mother',
+          author_handle: typeof authorHandle === 'string' ? authorHandle.slice(0, 100) : '@mother',
+          avatar_key: ALLOWED_AVATAR_KEYS.has(avatarKey) ? avatarKey : 'thiri',
+          is_anonymous: Boolean(isAnonymous),
+          time_label: 'ယခုလေးတင်',
+          minutes_ago: 0,
+          category,
+          category_label: CATEGORY_LABELS[category],
+          title: title.trim(),
+          body: body.trim(),
+          image: safeImage,
+          image_alt: safeImage ? title.trim() : null,
+          tags: sanitizedTags,
+          likes: 0,
+          liked_by_me: false,
+          saved_by_me: false,
+          poll: sanitizedPoll,
+        })
+        .select('created_at')
+        .maybeSingle();
       if (error) throw error;
-      return res.status(201).json({ ok: true });
+      return res.status(201).json({
+        ok: true,
+        createdAt: insertedRow?.created_at ?? new Date().toISOString(),
+      });
     } catch (err) {
       console.error('Create post error:', err);
       return res.status(500).json({ error: 'Failed to save post.' });
@@ -1557,18 +1623,87 @@ export function createApiApp(): Express {
 
   app.patch('/api/posts/:id/poll', async (req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const authUser = res.locals.authUser as AuthUser;
     const { id } = req.params;
-    const { poll } = req.body ?? {};
-    if (!isValidId(id) || !poll || !Array.isArray(poll.options)) {
-      return res.status(400).json({ error: 'Invalid poll payload.' });
+    const { optionId, poll: fallbackPoll } = req.body ?? {};
+    const targetOptionId =
+      typeof optionId === 'string' && optionId.trim()
+        ? optionId.trim()
+        : typeof fallbackPoll?.votedOptionId === 'string'
+        ? fallbackPoll.votedOptionId.trim()
+        : '';
+
+    if (!isValidId(id) || !targetOptionId) {
+      return res.status(400).json({ error: 'Invalid poll option.' });
     }
+
     try {
-      const { error } = await supabase.from('forum_posts').update({ poll }).eq('id', id);
-      if (error) throw error;
-      return res.json({ ok: true });
+      const { data: existing, error: fetchErr } = await supabase
+        .from('forum_posts')
+        .select('id, poll')
+        .eq('id', id)
+        .maybeSingle();
+
+      if (fetchErr) throw fetchErr;
+      if (!existing || !existing.poll || !Array.isArray(existing.poll.options)) {
+        return res.status(404).json({ error: 'Poll not found on this post.' });
+      }
+
+      const rawPoll = existing.poll as {
+        options: { id?: unknown; label?: unknown; votes?: unknown }[];
+        votesByUser?: Record<string, string>;
+      };
+      const votesByUser: Record<string, string> =
+        rawPoll.votesByUser && typeof rawPoll.votesByUser === 'object' && !Array.isArray(rawPoll.votesByUser)
+          ? { ...rawPoll.votesByUser }
+          : {};
+
+      const options = rawPoll.options.map((o, idx) => ({
+        id: typeof o?.id === 'string' && o.id.trim() ? o.id.trim() : `opt-${idx + 1}`,
+        label: typeof o?.label === 'string' ? o.label : String(o?.label ?? ''),
+        votes: Math.max(0, Math.floor(Number(o?.votes) || 0)),
+      }));
+
+      if (!options.some((o) => o.id === targetOptionId)) {
+        return res.status(400).json({ error: 'Selected poll option does not exist.' });
+      }
+
+      const prevOptionId = votesByUser[authUser.id];
+      if (prevOptionId === targetOptionId) {
+        return res.json({
+          ok: true,
+          poll: normalizePollForClient({ options, votesByUser }, authUser.id),
+        });
+      }
+
+      const updatedOptions = options.map((o) => {
+        if (o.id === targetOptionId) return { ...o, votes: o.votes + 1 };
+        if (prevOptionId && o.id === prevOptionId) return { ...o, votes: Math.max(0, o.votes - 1) };
+        return o;
+      });
+      votesByUser[authUser.id] = targetOptionId;
+      const totalVotes = updatedOptions.reduce((sum, o) => sum + o.votes, 0);
+
+      const storedPoll = {
+        options: updatedOptions,
+        totalVotes,
+        votesByUser,
+      };
+
+      const { error: updateErr } = await supabase
+        .from('forum_posts')
+        .update({ poll: storedPoll })
+        .eq('id', id);
+      if (updateErr) throw updateErr;
+
+      return res.json({
+        ok: true,
+        poll: normalizePollForClient(storedPoll, authUser.id),
+      });
     } catch (err) {
       console.error('Vote poll error:', err);
-      return res.status(500).json({ error: 'Failed to record vote.' });
+      const { message } = extractErrorDetails(err);
+      return res.status(500).json({ error: message ? `Failed to record vote: ${message}` : 'Failed to record vote.' });
     }
   });
 
@@ -1587,17 +1722,24 @@ export function createApiApp(): Express {
       return res.status(400).json({ error: 'Invalid comment payload.' });
     }
     try {
-      const { error } = await supabase.from('forum_comments').insert({
-        id,
-        post_id: postId,
-        author_id: authorId,
-        author_name: typeof authorName === 'string' ? authorName.slice(0, 100) : 'Mother',
-        avatar_key: ALLOWED_AVATAR_KEYS.has(avatarKey) ? avatarKey : 'thiri',
-        time_label: 'ယခုလေးတင်',
-        text: text.trim(),
-      });
+      const { data: insertedComment, error } = await supabase
+        .from('forum_comments')
+        .insert({
+          id,
+          post_id: postId,
+          author_id: authorId,
+          author_name: typeof authorName === 'string' ? authorName.slice(0, 100) : 'Mother',
+          avatar_key: ALLOWED_AVATAR_KEYS.has(avatarKey) ? avatarKey : 'thiri',
+          time_label: 'ယခုလေးတင်',
+          text: text.trim(),
+        })
+        .select('created_at')
+        .maybeSingle();
       if (error) throw error;
-      return res.status(201).json({ ok: true });
+      return res.status(201).json({
+        ok: true,
+        createdAt: insertedComment?.created_at ?? new Date().toISOString(),
+      });
     } catch (err) {
       console.error('Create comment error:', err);
       return res.status(500).json({ error: 'Failed to add comment.' });
@@ -1790,193 +1932,6 @@ export function createApiApp(): Express {
     }
   });
 
-  // Smart Suggestions & Exchanges
-  app.post('/api/suggestions', async (req, res) => {
-    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
-    const authUser = res.locals.authUser as AuthUser;
-    const { id, taskTitle, category, timeLabel, durationMinutes, recommendedMemberId, reason } =
-      req.body ?? {};
-    if (
-      !isValidId(id) ||
-      typeof taskTitle !== 'string' ||
-      !taskTitle.trim() ||
-      !ALLOWED_TASK_CATEGORIES.has(category) ||
-      !isValidId(recommendedMemberId) ||
-      typeof reason !== 'string' ||
-      !reason.trim()
-    ) {
-      return res.status(400).json({ error: 'Invalid suggestion payload.' });
-    }
-    try {
-      const { data: recMember } = await supabase
-        .from('family_members')
-        .select('id, household_id')
-        .eq('id', recommendedMemberId)
-        .maybeSingle();
-      if (!recMember || recMember.household_id !== authUser.householdId) {
-        return res.status(403).json({ error: 'Recommended member does not belong to your family.' });
-      }
-      const { error } = await supabase.from('smart_suggestions').insert({
-        id,
-        household_id: authUser.householdId,
-        task_title: taskTitle.trim().slice(0, 200),
-        category,
-        time_label: typeof timeLabel === 'string' ? timeLabel.slice(0, 60) : 'ည ၈:၀၀',
-        duration_minutes: Math.max(5, Math.min(300, Number(durationMinutes) || 20)),
-        recommended_member_id: recommendedMemberId,
-        reason: reason.trim().slice(0, 1000),
-        status: 'pending',
-      });
-      if (error) throw error;
-      return res.status(201).json({ ok: true });
-    } catch (err) {
-      console.error('Create suggestion error:', err);
-      return res.status(500).json({ error: 'Failed to create suggestion.' });
-    }
-  });
-
-  app.patch('/api/suggestions/:id', async (req, res) => {
-    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
-    const authUser = res.locals.authUser as AuthUser;
-    const { id } = req.params;
-    const { status, recommendedMemberId } = req.body ?? {};
-    if (!isValidId(id) || !['pending', 'accepted', 'deferred'].includes(status)) {
-      return res.status(400).json({ error: 'Invalid suggestion payload.' });
-    }
-    try {
-      const { data: existing } = await supabase
-        .from('smart_suggestions')
-        .select('id, household_id')
-        .eq('id', id)
-        .maybeSingle();
-      if (!existing) return res.status(404).json({ error: 'Suggestion not found.' });
-      if (existing.household_id !== authUser.householdId) {
-        return res.status(403).json({ error: 'Access denied.' });
-      }
-      const updates: Record<string, unknown> = { status };
-      if (isValidId(recommendedMemberId)) {
-        const { data: recMember } = await supabase
-          .from('family_members')
-          .select('id, household_id')
-          .eq('id', recommendedMemberId)
-          .maybeSingle();
-        if (!recMember || recMember.household_id !== authUser.householdId) {
-          return res.status(403).json({ error: 'Recommended member does not belong to your family.' });
-        }
-        updates.recommended_member_id = recommendedMemberId;
-      }
-      const { error } = await supabase.from('smart_suggestions').update(updates).eq('id', id);
-      if (error) throw error;
-      return res.json({ ok: true });
-    } catch (err) {
-      console.error('Update suggestion error:', err);
-      return res.status(500).json({ error: 'Failed to update suggestion.' });
-    }
-  });
-
-  app.post('/api/exchanges', async (req, res) => {
-    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
-    const authUser = res.locals.authUser as AuthUser;
-    const { id, fromMemberId, toMemberId, taskTitle, message, proposedTime } = req.body ?? {};
-    if (
-      !isValidId(id) ||
-      !isValidId(fromMemberId) ||
-      !isValidId(toMemberId) ||
-      typeof taskTitle !== 'string' ||
-      !taskTitle.trim() ||
-      typeof message !== 'string' ||
-      !message.trim()
-    ) {
-      return res.status(400).json({ error: 'Invalid exchange request payload.' });
-    }
-    try {
-      const { data: membersCheck } = await supabase
-        .from('family_members')
-        .select('id, household_id')
-        .in('id', [fromMemberId, toMemberId]);
-      if (
-        !membersCheck ||
-        membersCheck.length < 1 ||
-        membersCheck.some((m: any) => m.household_id !== authUser.householdId)
-      ) {
-        return res.status(403).json({ error: 'Swaps are only allowed within your own family.' });
-      }
-
-      const { error } = await supabase.from('exchange_requests').insert({
-        id,
-        household_id: authUser.householdId,
-        from_member_id: fromMemberId,
-        to_member_id: toMemberId,
-        task_title: taskTitle.trim().slice(0, 200),
-        time_ago: 'ယခုလေးတင်',
-        message: message.trim().slice(0, 1000),
-        proposed_time: typeof proposedTime === 'string' ? proposedTime.slice(0, 60) : 'ညနေ ၆:၃၀',
-        status: 'pending',
-      });
-      if (error) throw error;
-
-      await recordFamilyHistory(supabase, {
-        householdId: authUser.householdId,
-        actorId: authUser.memberId || authUser.id,
-        actorName: authUser.name,
-        actionType: 'swap_requested',
-        summary: `${authUser.name} requested a task swap for "${taskTitle.trim()}"`,
-        targetTitle: taskTitle.trim(),
-      });
-
-      return res.status(201).json({ ok: true });
-    } catch (err) {
-      console.error('Create exchange error:', err);
-      return res.status(500).json({ error: 'Failed to create exchange request.' });
-    }
-  });
-
-  app.patch('/api/exchanges/:id', async (req, res) => {
-    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
-    const authUser = res.locals.authUser as AuthUser;
-    const { id } = req.params;
-    const { status, proposedTime } = req.body ?? {};
-    if (!isValidId(id)) return res.status(400).json({ error: 'Invalid exchange id.' });
-    try {
-      const { data: existing } = await supabase
-        .from('exchange_requests')
-        .select('*')
-        .eq('id', id)
-        .maybeSingle();
-
-      if (!existing) return res.status(404).json({ error: 'Exchange request not found.' });
-      if (existing.household_id !== authUser.householdId) {
-        return res.status(403).json({ error: 'Access denied.' });
-      }
-
-      const updates: Record<string, unknown> = {};
-      if (status && ['pending', 'approved', 'adjusted'].includes(status)) {
-        updates.status = status;
-      }
-      if (typeof proposedTime === 'string' && proposedTime.trim()) {
-        updates.proposed_time = proposedTime.trim().slice(0, 60);
-      }
-      const { error } = await supabase.from('exchange_requests').update(updates).eq('id', id);
-      if (error) throw error;
-
-      if (status === 'approved' && existing) {
-        await recordFamilyHistory(supabase, {
-          householdId: existing.household_id || authUser.householdId,
-          actorId: authUser.memberId || authUser.id,
-          actorName: authUser.name,
-          actionType: 'swap_approved',
-          summary: `${authUser.name} approved task swap for "${existing.task_title}"`,
-          targetTitle: existing.task_title,
-        });
-      }
-
-      return res.json({ ok: true });
-    } catch (err) {
-      console.error('Update exchange error:', err);
-      return res.status(500).json({ error: 'Failed to update exchange request.' });
-    }
-  });
-
   // Family History Feed (Strictly scoped to caller's household)
   app.get('/api/history', async (_req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
@@ -2153,10 +2108,11 @@ export function createApiApp(): Express {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
     const authUser = res.locals.authUser as AuthUser;
     const { monthlyBudgetMmk, priorities } = req.body ?? {};
-    const cleanBudget =
-      typeof monthlyBudgetMmk === 'number' && Number.isFinite(monthlyBudgetMmk) && monthlyBudgetMmk >= 0
-        ? Math.round(monthlyBudgetMmk)
-        : 0;
+    const parsedNum = Number(monthlyBudgetMmk);
+    if (!Number.isFinite(parsedNum) || parsedNum < 0) {
+      return res.status(400).json({ error: 'Please enter a valid monthly budget amount.' });
+    }
+    const cleanBudget = Math.min(9_000_000_000, Math.round(parsedNum));
     const allowedPrio = new Set(['high', 'medium', 'low']);
     const cleanPriorities: Record<string, string> = {};
     for (const cat of ALLOWED_FINANCE_CATEGORIES) {
@@ -2164,19 +2120,51 @@ export function createApiApp(): Express {
       cleanPriorities[cat] = allowedPrio.has(val) ? val : 'medium';
     }
     try {
-      const { error } = await supabase.from('finance_budgets').upsert(
-        {
+      const { data: existing, error: fetchErr } = await supabase
+        .from('finance_budgets')
+        .select('household_id')
+        .eq('household_id', authUser.householdId)
+        .maybeSingle();
+
+      if (fetchErr) throw fetchErr;
+
+      if (existing) {
+        const { error: updateErr } = await supabase
+          .from('finance_budgets')
+          .update({
+            monthly_budget_mmk: cleanBudget,
+            priorities: cleanPriorities,
+          })
+          .eq('household_id', authUser.householdId);
+        if (updateErr) throw updateErr;
+      } else {
+        const { error: insertErr } = await supabase.from('finance_budgets').insert({
           household_id: authUser.householdId,
           monthly_budget_mmk: cleanBudget,
           priorities: cleanPriorities,
-        },
-        { onConflict: 'household_id' }
-      );
-      if (error) throw error;
+        });
+        if (insertErr) throw insertErr;
+      }
       return res.json({ ok: true });
     } catch (err) {
       console.error('Save budget plan error:', err);
-      return res.status(500).json({ error: 'Failed to save monthly budget plan.' });
+      const { code, message } = extractErrorDetails(err);
+      if (code === '42P01' || code === 'PGRST205') {
+        return res.status(500).json({
+          error:
+            "Missing table 'finance_budgets'. Please run the SQL changes in Supabase SQL Editor first.",
+        });
+      }
+      if (code === '42703' || code === 'PGRST204') {
+        return res.status(500).json({
+          error: `Table 'finance_budgets' is missing a column (${message}). Please run the SQL migration.`,
+        });
+      }
+      return res.status(500).json({
+        error: message
+          ? `Failed to save monthly budget plan: ${message}`
+          : 'Failed to save monthly budget plan.',
+      });
     }
   });
 

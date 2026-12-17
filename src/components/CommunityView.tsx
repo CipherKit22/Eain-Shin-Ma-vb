@@ -4,7 +4,7 @@ import {
   CATEGORY_LABELS,
   TRANSLATIONS,
   formatDigits,
-  localizeTimeLabel,
+  formatRelativeTime,
   type Language,
 } from '../i18n/translations';
 import type {
@@ -124,8 +124,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const [selectedPhoto, setSelectedPhoto] = React.useState<string>(IMAGES.chickenCurry);
   const [customPhotoUrl, setCustomPhotoUrl] = React.useState('');
   const [includePoll, setIncludePoll] = React.useState(false);
-  const [pollOpt1, setPollOpt1] = React.useState('');
-  const [pollOpt2, setPollOpt2] = React.useState('');
+  const [pollOptions, setPollOptions] = React.useState<string[]>(['', '']);
   const [formError, setFormError] = React.useState('');
   const [publishing, setPublishing] = React.useState(false);
 
@@ -135,6 +134,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       setIsAnonymous(composerPreset === 'anonymous');
       setIncludePhoto(composerPreset === 'photo');
       setIncludePoll(composerPreset === 'poll');
+      if (composerPreset === 'poll') {
+        setPollOptions((prev) => (prev.length >= 2 ? prev : ['', '']));
+      }
     }
   }, [isComposerOpen, composerPreset]);
 
@@ -231,7 +233,12 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     if (sortTab === 'popular') {
       list.sort((a, b) => b.likes - a.likes);
     } else if (sortTab === 'latest') {
-      list.sort((a, b) => a.minutesAgo - b.minutesAgo);
+      list.sort((a, b) => {
+        const ta = a.createdAt ? new Date(a.createdAt).getTime() : NaN;
+        const tb = b.createdAt ? new Date(b.createdAt).getTime() : NaN;
+        if (!Number.isNaN(ta) && !Number.isNaN(tb)) return tb - ta;
+        return a.minutesAgo - b.minutesAgo;
+      });
     } else if (sortTab === 'unanswered') {
       list = list.filter((p) => p.comments.length === 0);
     }
@@ -286,15 +293,18 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       }
     }
 
-    const validPollOpts = includePoll
-      ? [pollOpt1.trim(), pollOpt2.trim()].filter(Boolean)
+    const rawPollOpts = includePoll
+      ? pollOptions.map((o) => o.trim()).filter(Boolean)
+      : undefined;
+    const validPollOpts = rawPollOpts
+      ? rawPollOpts.filter((opt, idx, arr) => arr.findIndex((x) => x.toLowerCase() === opt.toLowerCase()) === idx)
       : undefined;
 
     if (includePoll && (!validPollOpts || validPollOpts.length < 2)) {
       setFormError(
         language === 'my'
-          ? 'မဲခွဲမေးခွန်းအတွက် ရွေးချယ်စရာ ၂ ခု ထည့်ပါ။'
-          : 'Please provide at least 2 poll options.'
+          ? 'မဲခွဲမေးခွန်းအတွက် မတူညီသော ရွေးချယ်စရာ အနည်းဆုံး ၂ ခု ထည့်ပါ။'
+          : 'Please provide at least 2 distinct poll options.'
       );
       return;
     }
@@ -326,8 +336,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       setIsAnonymous(false);
       setIncludePhoto(false);
       setIncludePoll(false);
-      setPollOpt1('');
-      setPollOpt2('');
+      setPollOptions(['', '']);
       onCloseComposer();
     }
   };
@@ -662,7 +671,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     </div>
                     <span className="text-label-sm text-light-on-surface-variant">
                       {CATEGORY_LABELS[post.category]?.[language] ?? post.categoryLabel} ·{' '}
-                      {localizeTimeLabel(post.timeLabel, language)}
+                      {formatRelativeTime(post.createdAt, post.timeLabel, language, post.minutesAgo)}
                       {post.isAnonymous ? ` · ${t.anonBtn}` : ''}
                     </span>
                   </div>
@@ -754,44 +763,64 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   </div>
                 )}
 
-                {post.poll && (
+                {post.poll && post.poll.options.length > 0 && (
                   <div className="flex flex-col gap-2 pt-1">
                     {post.poll.options.map((opt) => {
-                      const pct =
-                        post.poll && post.poll.totalVotes > 0
-                          ? Math.round((opt.votes / post.poll.totalVotes) * 100)
-                          : 0;
+                      const totalVotes = Math.max(
+                        post.poll?.totalVotes ?? 0,
+                        post.poll?.options.reduce((sum, item) => sum + (Number(item.votes) || 0), 0) ?? 0
+                      );
+                      const votes = Number(opt.votes) || 0;
+                      const pct = totalVotes > 0 ? Math.round((votes / totalVotes) * 100) : 0;
                       const isVoted = post.poll?.votedOptionId === opt.id;
                       return (
                         <button
                           key={opt.id}
                           type="button"
                           onClick={() => onVotePoll(post.id, opt.id)}
-                          className={`relative overflow-hidden text-left px-4 py-2.5 rounded-xl border flex items-center justify-between transition-colors cursor-pointer ${
+                          aria-pressed={isVoted}
+                          className={`relative overflow-hidden text-left px-4 py-2.5 rounded-xl border flex items-center justify-between gap-3 transition-colors cursor-pointer ${
                             isVoted
                               ? 'border-light-primary bg-light-primary-container/50'
                               : 'border-light-outline-variant bg-light-surface-container-low hover:border-light-primary'
                           }`}
                         >
                           <div
-                            className="absolute inset-y-0 left-0 bg-light-primary/10 transition-all duration-300"
+                            className={`absolute inset-y-0 left-0 transition-all duration-300 ${
+                              isVoted ? 'bg-light-primary/18' : 'bg-light-primary/10'
+                            }`}
                             style={{ width: `${pct}%` }}
                           />
-                          <span className="relative z-10 font-label text-label-md text-light-on-surface">
-                            {opt.label}
+                          <span className="relative z-10 inline-flex items-center gap-2 font-label text-label-md text-light-on-surface">
+                            {isVoted && (
+                              <span
+                                className="material-symbols-outlined text-[16px] text-light-primary shrink-0"
+                                aria-hidden="true"
+                              >
+                                check_circle
+                              </span>
+                            )}
+                            <span>{opt.label}</span>
                           </span>
                           <span
-                            className={`relative z-10 font-label text-label-md tabular-nums ${
+                            className={`relative z-10 font-label text-label-md tabular-nums shrink-0 ${
                               isVoted ? 'text-light-primary font-semibold' : 'text-light-on-surface-variant'
                             }`}
                           >
-                            {formatDigits(pct, language)}%
+                            {formatDigits(votes, language)} · {formatDigits(pct, language)}%
                           </span>
                         </button>
                       );
                     })}
                     <span className="text-label-sm text-light-on-surface-variant tabular-nums">
-                      {t.totalVotesPrefix} {formatDigits(post.poll.totalVotes, language)}{' '}
+                      {t.totalVotesPrefix}{' '}
+                      {formatDigits(
+                        Math.max(
+                          post.poll.totalVotes,
+                          post.poll.options.reduce((sum, item) => sum + (Number(item.votes) || 0), 0)
+                        ),
+                        language
+                      )}{' '}
                       {t.totalVotesSuffix}
                     </span>
                   </div>
@@ -887,7 +916,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                                 {c.authorName}
                               </span>
                               <span className="text-label-sm text-light-on-surface-variant">
-                                {localizeTimeLabel(c.timeLabel, language)}
+                                {formatRelativeTime(c.createdAt, c.timeLabel, language)}
                               </span>
                             </div>
                             <p className="text-body-md text-light-on-surface">{c.text}</p>
@@ -1243,23 +1272,55 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
               {includePoll && (
                 <div className="p-3.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-2.5">
-                  <span className="font-label text-label-md text-light-on-surface">
-                    {t.pollOptionsLabel}
-                  </span>
-                  <input
-                    type="text"
-                    value={pollOpt1}
-                    onChange={(e) => setPollOpt1(e.target.value)}
-                    placeholder={t.pollOpt1Placeholder}
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-light-outline-variant text-body-md"
-                  />
-                  <input
-                    type="text"
-                    value={pollOpt2}
-                    onChange={(e) => setPollOpt2(e.target.value)}
-                    placeholder={t.pollOpt2Placeholder}
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-light-outline-variant text-body-md"
-                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-label text-label-md text-light-on-surface">
+                      {t.pollOptionsLabel}
+                    </span>
+                    {pollOptions.length < 4 && (
+                      <button
+                        type="button"
+                        onClick={() => setPollOptions((prev) => [...prev, ''])}
+                        className="text-label-sm font-label font-semibold text-light-primary hover:underline cursor-pointer"
+                      >
+                        + {language === 'my' ? 'ရွေးချယ်စရာ ထပ်ထည့်' : 'Add option'}
+                      </button>
+                    )}
+                  </div>
+                  {pollOptions.map((optVal, idx) => (
+                    <div key={`poll-opt-${idx}`} className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={optVal}
+                        onChange={(e) =>
+                          setPollOptions((prev) =>
+                            prev.map((item, i) => (i === idx ? e.target.value : item))
+                          )
+                        }
+                        placeholder={
+                          idx === 0
+                            ? t.pollOpt1Placeholder
+                            : idx === 1
+                            ? t.pollOpt2Placeholder
+                            : language === 'my'
+                            ? `ရွေးချယ်စရာ ${formatDigits(idx + 1, language)}`
+                            : `Option ${idx + 1}`
+                        }
+                        className="min-w-0 flex-1 px-3 py-2 rounded-xl bg-white border border-light-outline-variant text-body-md"
+                      />
+                      {pollOptions.length > 2 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPollOptions((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          aria-label="Remove poll option"
+                          className="p-1.5 rounded-lg text-light-on-surface-variant hover:text-error cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-title-md">close</span>
+                        </button>
+                      )}
+                    </div>
+                  ))}
                 </div>
               )}
 

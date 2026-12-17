@@ -15,7 +15,7 @@ interface FinanceViewProps {
   onAddEntry: (entry: Omit<FinanceEntry, 'id'>) => void;
   onUpdateEntry: (id: string, updates: Omit<FinanceEntry, 'id'>) => Promise<boolean> | boolean;
   onDeleteEntry: (id: string) => void;
-  onSaveBudgetPlan: (plan: FinanceBudgetPlan) => Promise<void> | void;
+  onSaveBudgetPlan: (plan: FinanceBudgetPlan) => Promise<string | null> | void;
 }
 
 const MONTH_NAMES = {
@@ -160,6 +160,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     Savings: budgetPlan?.priorities?.Savings ?? 'medium',
   }));
   const [savingBudget, setSavingBudget] = React.useState(false);
+  const [budgetError, setBudgetError] = React.useState('');
 
   React.useEffect(() => {
     if (budgetPlan) {
@@ -402,12 +403,25 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
 
   const handleSaveBudgetSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const numericBudget = Number(draftBudget);
+    if (!Number.isFinite(numericBudget) || numericBudget <= 0) {
+      setBudgetError(
+        language === 'my'
+          ? 'မှန်ကန်သော လစဉ်ဘတ်ဂျက် ပမာဏကို ထည့်သွင်းပါ။'
+          : 'Please enter a valid positive monthly budget amount.'
+      );
+      return;
+    }
+    setBudgetError('');
     setSavingBudget(true);
-    await onSaveBudgetPlan({
-      monthlyBudgetMmk: effectiveBudget,
+    const errMsg = await onSaveBudgetPlan({
+      monthlyBudgetMmk: Math.round(numericBudget),
       priorities: draftPriorities,
     });
     setSavingBudget(false);
+    if (typeof errMsg === 'string' && errMsg) {
+      setBudgetError(errMsg);
+    }
   };
 
   // 1-Day Summary (၁ရက်စာ) for selectedDate
@@ -667,7 +681,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               </span>
               <input
                 type="number"
-                min={10000}
+                min={0}
                 step={5000}
                 value={draftBudget}
                 onChange={(e) => setDraftBudget(e.target.value)}
@@ -725,6 +739,12 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 );
               })}
             </div>
+
+            {budgetError && (
+              <p className="text-label-md text-error bg-error-container px-3 py-2 rounded-xl">
+                {budgetError}
+              </p>
+            )}
 
             <button
               type="submit"

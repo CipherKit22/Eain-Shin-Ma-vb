@@ -103,8 +103,8 @@ function buildDeterministicReply(
             )}\n• Current weekly load: ${mentionedMember.weeklyHours} hrs (${openForMember} open task${
               openForMember === 1 ? '' : 's'
             })`,
-      actionView: 'smart',
-      actionLabel: TRANSLATIONS[language].tasksTabFairShare,
+      actionView: 'household',
+      actionLabel: TRANSLATIONS[language].tasksTabBoard,
     };
   }
 
@@ -129,8 +129,8 @@ function buildDeterministicReply(
                 lightest,
                 language
               )}.`,
-        actionView: 'smart',
-        actionLabel: TRANSLATIONS[language].tasksTabFairShare,
+        actionView: 'household',
+        actionLabel: TRANSLATIONS[language].tasksTabBoard,
       };
     }
 
@@ -159,8 +159,8 @@ function buildDeterministicReply(
         language === 'my'
           ? `လက်ရှိ ကူညီနိုင်သော မိသားစုဝင်များ -\n${lines}`
           : `These family members can help right now:\n${lines}`,
-      actionView: 'smart',
-      actionLabel: TRANSLATIONS[language].tasksTabFairShare,
+      actionView: 'household',
+      actionLabel: TRANSLATIONS[language].tasksTabBoard,
     };
   }
 
@@ -188,8 +188,8 @@ function buildDeterministicReply(
                 bestAlt,
                 language
               )}.`,
-        actionView: 'smart',
-        actionLabel: TRANSLATIONS[language].tasksTabFairShare,
+        actionView: 'household',
+        actionLabel: TRANSLATIONS[language].tasksTabBoard,
       };
     }
 
@@ -218,8 +218,8 @@ function buildDeterministicReply(
           : `${busyTarget.name} is marked ${
               busyTarget.availability === 'rest' ? 'Rest' : 'Busy'
             }. Best available alternatives:\n${altSummary}`,
-      actionView: 'smart',
-      actionLabel: TRANSLATIONS[language].tasksTabFairShare,
+      actionView: 'household',
+      actionLabel: TRANSLATIONS[language].tasksTabBoard,
     };
   }
 
@@ -260,8 +260,8 @@ function buildDeterministicReply(
               lightest,
               language
             )}) restores balance.`,
-      actionView: 'smart',
-      actionLabel: TRANSLATIONS[language].tasksTabFairShare,
+      actionView: 'household',
+      actionLabel: TRANSLATIONS[language].tasksTabBoard,
     };
   }
 
@@ -274,8 +274,8 @@ function buildDeterministicReply(
         language === 'my'
           ? `မိသားစုဝင်များ၏ အားလပ်ချိန်ဇယားများ -\n${slotList}`
           : `Everyone's available time slots:\n${slotList}`,
-      actionView: 'smart',
-      actionLabel: TRANSLATIONS[language].tasksTabFairShare,
+      actionView: 'household',
+      actionLabel: TRANSLATIONS[language].tasksTabBoard,
     };
   }
 

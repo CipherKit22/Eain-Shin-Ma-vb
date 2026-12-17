@@ -26,7 +26,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onChangeLanguage,
 }) => {
   const t = TRANSLATIONS[language];
-  const isHouseholdActive = currentView === 'household' || currentView === 'smart';
+  const isHouseholdActive = currentView === 'household';
   const canAccessFullApp = authUser?.role === 'admin' || authUser?.role === 'mother';
 
   const navItems: { id: AppView; label: string }[] = canAccessFullApp

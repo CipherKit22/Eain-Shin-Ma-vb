@@ -28,6 +28,7 @@ interface HouseholdViewProps {
   onUpdateTaskStatus: (taskId: string, status: TaskStatus) => void;
   onCreateTask: (task: Omit<HouseholdTask, 'id'>) => void;
   onDeleteTask: (taskId: string) => void;
+  onToggleRestDay: (memberId: string) => void;
   onOpenProfile: () => void;
 }
 
@@ -59,6 +60,13 @@ const PRIORITY_LABELS: Record<TaskPriority, { my: string; en: string }> = {
   Low: { my: 'သာမန်', en: 'Low' },
 };
 
+const BAR_PALETTE = [
+  'bg-ocean-breeze',
+  'bg-poolside-calm',
+  'bg-seaside-sky',
+  'bg-aqua-whisper',
+];
+
 export const HouseholdView: React.FC<HouseholdViewProps> = ({
   language,
   tasks,
@@ -70,6 +78,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
   onUpdateTaskStatus,
   onCreateTask,
   onDeleteTask,
+  onToggleRestDay,
   onOpenProfile,
 }) => {
   const t = TRANSLATIONS[language];
@@ -123,6 +132,43 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
 
   const getMember = (id: string) => members.find((m) => m.id === id);
   const memberFallback = language === 'my' ? 'မိသားစုဝင်' : 'Member';
+
+  const canManageAllMembers =
+    currentUser?.systemRole === 'mother' || currentUser?.systemRole === 'admin';
+  const [restTargetId, setRestTargetId] = React.useState<string>(
+    currentUser?.id ?? members[0]?.id ?? ''
+  );
+
+  React.useEffect(() => {
+    if (currentUser?.id && (!restTargetId || !members.some((m) => m.id === restTargetId))) {
+      setRestTargetId(currentUser.id);
+    } else if (!restTargetId && members[0]?.id) {
+      setRestTargetId(members[0].id);
+    }
+  }, [currentUser, members, restTargetId]);
+
+  const restTargetMember =
+    (canManageAllMembers ? getMember(restTargetId) : currentUser) ??
+    currentUser ??
+    members[0] ??
+    null;
+
+  const workloadEntries = React.useMemo(() => {
+    return members.map((member) => {
+      const assignedMinutes = tasks
+        .filter((item) => item.assigneeId === member.id)
+        .reduce((sum, item) => sum + (Number(item.durationMinutes) || 0), 0);
+      const assignedHours = Number((assignedMinutes / 60).toFixed(1));
+      const hours = Math.max(Number(member.weeklyHours) || 0, assignedHours);
+      const taskCount = tasks.filter((item) => item.assigneeId === member.id).length;
+      return { member, hours, taskCount };
+    });
+  }, [members, tasks]);
+
+  const maxWorkloadHours = Math.max(
+    1,
+    ...workloadEntries.map((entry) => entry.hours)
+  );
 
   const handleAddTaskSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -182,13 +228,6 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
               className="px-3 py-1.5 rounded-lg bg-white text-light-on-surface font-label text-label-md font-semibold shadow-xs"
             >
               {t.tasksTabBoard}
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('smart')}
-              className="px-3 py-1.5 rounded-lg text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md cursor-pointer"
-            >
-              {t.tasksTabFairShare}
             </button>
             <button
               type="button"
@@ -690,6 +729,167 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
           </div>
         </section>
       )}
+
+      {/* Fair Workload Balance & Activate Rest Day Today */}
+      <section
+        aria-label={t.workloadTitle}
+        className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"
+      >
+        {/* Fair Workload Balance */}
+        <div className="lg:col-span-8 bg-white border border-light-outline-variant rounded-2xl p-5 flex flex-col gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-light-outline-variant">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                  balance
+                </span>
+              </div>
+              <div>
+                <h2 className="font-display text-title-lg text-light-on-surface">
+                  {t.workloadTitle}
+                </h2>
+                <p className="text-label-sm text-light-on-surface-variant">{t.workloadDesc}</p>
+              </div>
+            </div>
+          </div>
+
+          {workloadEntries.length === 0 ? (
+            <p className="text-body-md text-light-on-surface-variant py-3">{t.workloadEmpty}</p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {workloadEntries.map(({ member, hours, taskCount }, idx) => {
+                const pct = Math.min(100, Math.round((hours / maxWorkloadHours) * 100));
+                const barClass = BAR_PALETTE[idx % BAR_PALETTE.length];
+                return (
+                  <div
+                    key={member.id}
+                    className="p-3.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Avatar
+                          avatarKey={member.avatarKey}
+                          alt={member.name}
+                          className="w-8 h-8"
+                        />
+                        <div className="flex flex-col min-w-0">
+                          <span className="font-title text-title-md text-light-on-surface truncate">
+                            {member.name}
+                          </span>
+                          <span className="text-[11px] text-light-on-surface-variant tabular-nums">
+                            {formatDigits(taskCount, language)}{' '}
+                            {language === 'my' ? 'တာဝန်' : 'tasks'}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {member.isRestDay && (
+                          <span className="px-2 py-0.5 rounded-lg bg-warning-container text-on-warning-container font-label text-[11px] font-semibold">
+                            {t.statusRest}
+                          </span>
+                        )}
+                        <span className="font-label text-label-sm font-semibold text-light-on-surface tabular-nums">
+                          {formatDigits(hours, language)} {t.hoursPerWeek}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="w-full h-2.5 rounded-full bg-white border border-light-outline-variant overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          member.isRestDay ? 'bg-sunlit-glow' : barClass
+                        }`}
+                        style={{ width: `${Math.max(hours > 0 ? 8 : 0, pct)}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Activate Rest Day Today */}
+        <div className="lg:col-span-4 bg-white border border-light-outline-variant rounded-2xl p-5 flex flex-col justify-between gap-4">
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                  self_improvement
+                </span>
+              </div>
+              <h2 className="font-display text-title-lg text-light-on-surface">
+                {language === 'my' ? 'ယနေ့ အနားယူရက်' : 'Rest Day Today'}
+              </h2>
+            </div>
+
+            <p className="text-body-md text-light-on-surface-variant">{t.restDayDesc}</p>
+
+            {canManageAllMembers && members.length > 1 && (
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm text-light-on-surface-variant">
+                  {t.assigneeLabel}
+                </span>
+                <select
+                  value={restTargetMember?.id ?? ''}
+                  onChange={(e) => setRestTargetId(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface"
+                >
+                  {members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} {m.isRestDay ? `(${t.statusRest})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+
+          {restTargetMember ? (
+            <div className="flex flex-col gap-2.5 pt-2 border-t border-light-outline-variant">
+              <div className="flex items-center justify-between gap-2 text-label-sm">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Avatar
+                    avatarKey={restTargetMember.avatarKey}
+                    alt={restTargetMember.name}
+                    className="w-7 h-7"
+                  />
+                  <span className="font-label font-semibold text-light-on-surface truncate">
+                    {restTargetMember.name}
+                  </span>
+                </div>
+                <span
+                  className={`px-2 py-0.5 rounded-lg font-label font-semibold ${
+                    restTargetMember.isRestDay
+                      ? 'bg-warning-container text-on-warning-container'
+                      : 'bg-status-green-bg text-status-green-text'
+                  }`}
+                >
+                  {restTargetMember.isRestDay ? t.statusRest : t.statusAvailable}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onToggleRestDay(restTargetMember.id)}
+                className={`w-full py-2.5 px-4 rounded-xl font-label text-label-md font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-2 ${
+                  restTargetMember.isRestDay
+                    ? 'bg-warning-container text-on-warning-container border border-warning/40 hover:opacity-90'
+                    : 'bg-light-primary text-light-on-primary hover:opacity-95'
+                }`}
+              >
+                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                  {restTargetMember.isRestDay ? 'bedtime_off' : 'hotel'}
+                </span>
+                <span>
+                  {restTargetMember.isRestDay ? t.restDayActive : t.restDayToggle}
+                </span>
+              </button>
+            </div>
+          ) : (
+            <p className="text-label-md text-light-on-surface-variant">{t.noMembersTitle}</p>
+          )}
+        </div>
+      </section>
 
       {/* Add Task Modal */}
       {isAddModalOpen && (

@@ -1,7 +1,6 @@
 export type AppView =
   | 'community'
   | 'household'
-  | 'smart'
   | 'history'
   | 'finance'
   | 'alerts'
@@ -68,6 +67,7 @@ export interface ForumComment {
   authorName: string;
   avatarKey: AvatarKey;
   timeLabel: string;
+  createdAt?: string;
   text: string;
 }
 
@@ -79,6 +79,7 @@ export interface ForumPost {
   avatarKey: AvatarKey;
   isAnonymous?: boolean;
   timeLabel: string;
+  createdAt?: string;
   minutesAgo: number;
   category: Exclude<ForumCategoryId, 'all'>;
   categoryLabel: string;
@@ -150,30 +151,6 @@ export interface HouseholdTask {
   completedAt?: string;
 }
 
-export interface SmartSuggestion {
-  id: string;
-  householdId?: string;
-  taskTitle: string;
-  category: TaskCategory;
-  timeLabel: string;
-  durationMinutes: number;
-  recommendedMemberId: string;
-  reason: string;
-  status: 'pending' | 'accepted' | 'deferred';
-}
-
-export interface ExchangeRequest {
-  id: string;
-  householdId?: string;
-  fromMemberId: string;
-  toMemberId: string;
-  taskTitle: string;
-  timeAgo: string;
-  message: string;
-  proposedTime: string;
-  status: 'pending' | 'approved' | 'adjusted';
-}
-
 export type FinancePriority = 'high' | 'medium' | 'low';
 
 export interface FinanceBudgetPlan {
@@ -220,6 +197,7 @@ export interface NotificationItem {
   title: string;
   body: string;
   timeLabel: string;
+  createdAt?: string;
   read: boolean;
   targetView: AppView;
 }

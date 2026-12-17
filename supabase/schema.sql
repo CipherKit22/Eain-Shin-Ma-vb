@@ -156,55 +156,7 @@ create trigger trg_household_tasks_updated_at
 before update on public.household_tasks
 for each row execute function public.set_updated_at();
 
--- 5. Smart Task Suggestions
-create table if not exists public.smart_suggestions (
-  id text primary key default ('sug-' || replace(gen_random_uuid()::text, '-', '')),
-  household_id text,
-  task_title text not null check (char_length(trim(task_title)) between 1 and 200),
-  category text not null check (category in ('Cleaning', 'Cooking', 'Laundry', 'Shopping')),
-  time_label text not null default 'ည ၈:၀၀',
-  duration_minutes integer not null default 20 check (duration_minutes between 5 and 300),
-  recommended_member_id text not null references public.family_members(id) on delete cascade,
-  reason text not null check (char_length(trim(reason)) between 1 and 1000),
-  status text not null default 'pending' check (status in ('pending', 'accepted', 'deferred')),
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
-alter table public.smart_suggestions add column if not exists household_id text;
-
-create index if not exists idx_smart_suggestions_household on public.smart_suggestions (household_id);
-
-drop trigger if exists trg_smart_suggestions_updated_at on public.smart_suggestions;
-create trigger trg_smart_suggestions_updated_at
-before update on public.smart_suggestions
-for each row execute function public.set_updated_at();
-
--- 6. Task Exchange Requests
-create table if not exists public.exchange_requests (
-  id text primary key default ('ex-' || replace(gen_random_uuid()::text, '-', '')),
-  household_id text,
-  from_member_id text not null references public.family_members(id) on delete cascade,
-  to_member_id text not null references public.family_members(id) on delete cascade,
-  task_title text not null check (char_length(trim(task_title)) between 1 and 200),
-  time_ago text not null default 'ယခုလေးတင်',
-  message text not null check (char_length(trim(message)) between 1 and 1000),
-  proposed_time text not null default 'ညနေ ၆:၃၀',
-  status text not null default 'pending' check (status in ('pending', 'approved', 'adjusted')),
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
-alter table public.exchange_requests add column if not exists household_id text;
-
-create index if not exists idx_exchange_requests_household on public.exchange_requests (household_id);
-
-drop trigger if exists trg_exchange_requests_updated_at on public.exchange_requests;
-create trigger trg_exchange_requests_updated_at
-before update on public.exchange_requests
-for each row execute function public.set_updated_at();
-
--- 7. Family Finance Entries (1-day summary, calendar date, note block, optional receipt image)
+-- 5. Family Finance Entries (1-day summary, calendar date, note block, optional receipt image)
 create table if not exists public.finance_entries (
   id text primary key default ('fin-' || replace(gen_random_uuid()::text, '-', '')),
   household_id text,
@@ -228,20 +180,25 @@ create index if not exists idx_finance_entries_created_at on public.finance_entr
 create index if not exists idx_finance_entries_entry_date on public.finance_entries (entry_date desc);
 create index if not exists idx_finance_entries_household_date on public.finance_entries (household_id, entry_date desc, created_at desc);
 
--- 8. Monthly Budget Plans & Priority Preferences per Family
+-- 6. Monthly Budget Plans & Priority Preferences per Family
 create table if not exists public.finance_budgets (
   household_id text primary key,
-  monthly_budget_mmk integer not null default 0 check (monthly_budget_mmk >= 0),
+  monthly_budget_mmk bigint not null default 0 check (monthly_budget_mmk >= 0),
   priorities jsonb not null default '{"Food":"high","Utilities":"high","Education":"high","Household":"medium","Savings":"medium"}'::jsonb,
   updated_at timestamptz not null default now()
 );
+
+alter table public.finance_budgets add column if not exists monthly_budget_mmk bigint not null default 0;
+alter table public.finance_budgets alter column monthly_budget_mmk type bigint;
+alter table public.finance_budgets add column if not exists priorities jsonb not null default '{"Food":"high","Utilities":"high","Education":"high","Household":"medium","Savings":"medium"}'::jsonb;
+alter table public.finance_budgets add column if not exists updated_at timestamptz not null default now();
 
 drop trigger if exists trg_finance_budgets_updated_at on public.finance_budgets;
 create trigger trg_finance_budgets_updated_at
 before update on public.finance_budgets
 for each row execute function public.set_updated_at();
 
--- 9. Family Activity History ("Who did what in their family")
+-- 7. Family Activity History ("Who did what in their family")
 create table if not exists public.family_history (
   id text primary key default ('hist-' || replace(gen_random_uuid()::text, '-', '')),
   household_id text,
@@ -267,7 +224,7 @@ create table if not exists public.family_history (
 
 create index if not exists idx_family_history_household_created on public.family_history (household_id, created_at desc);
 
--- 10. Notifications / Alerts
+-- 8. Notifications / Alerts
 create table if not exists public.notifications (
   id text primary key default ('notif-' || replace(gen_random_uuid()::text, '-', '')),
   household_id text,
@@ -276,16 +233,17 @@ create table if not exists public.notifications (
   time_label text not null default 'ယခုလေးတင်',
   read boolean not null default false,
   target_view text not null default 'household' check (
-    target_view in ('landing', 'community', 'household', 'smart', 'history', 'finance', 'alerts', 'profile')
+    target_view in ('landing', 'community', 'household', 'history', 'finance', 'alerts', 'profile')
   ),
   created_at timestamptz not null default now()
 );
 
 alter table public.notifications add column if not exists household_id text;
+update public.notifications set target_view = 'household' where target_view = 'smart';
 alter table public.notifications drop constraint if exists notifications_target_view_check;
 alter table public.notifications
   add constraint notifications_target_view_check
-  check (target_view in ('landing', 'community', 'household', 'smart', 'history', 'finance', 'alerts', 'profile'));
+  check (target_view in ('landing', 'community', 'household', 'history', 'finance', 'alerts', 'profile'));
 
 create index if not exists idx_notifications_household_created on public.notifications (household_id, created_at desc);
 
@@ -297,8 +255,6 @@ alter table public.family_members enable row level security;
 alter table public.forum_posts enable row level security;
 alter table public.forum_comments enable row level security;
 alter table public.household_tasks enable row level security;
-alter table public.smart_suggestions enable row level security;
-alter table public.exchange_requests enable row level security;
 alter table public.finance_entries enable row level security;
 alter table public.finance_budgets enable row level security;
 alter table public.family_history enable row level security;

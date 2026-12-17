@@ -80,19 +80,12 @@ export const FamilyHistoryView: React.FC<FamilyHistoryViewProps> = ({
 }) => {
   const t = TRANSLATIONS[language];
   const [selectedMemberId, setSelectedMemberId] = React.useState<string>('all');
-  const [actionFilter, setActionFilter] = React.useState<'all' | 'completed' | 'swaps'>('all');
+  const [actionFilter, setActionFilter] = React.useState<'all' | 'completed'>('all');
 
   const filtered = React.useMemo(() => {
     return history.filter((item) => {
       if (selectedMemberId !== 'all' && item.actorId !== selectedMemberId) return false;
       if (actionFilter === 'completed' && item.actionType !== 'task_completed') return false;
-      if (
-        actionFilter === 'swaps' &&
-        item.actionType !== 'swap_requested' &&
-        item.actionType !== 'swap_approved'
-      ) {
-        return false;
-      }
       return true;
     });
   }, [history, selectedMemberId, actionFilter]);
@@ -124,13 +117,6 @@ export const FamilyHistoryView: React.FC<FamilyHistoryViewProps> = ({
             className="px-3 py-1.5 rounded-lg text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md cursor-pointer"
           >
             {t.tasksTabBoard}
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('smart')}
-            className="px-3 py-1.5 rounded-lg text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md cursor-pointer"
-          >
-            {t.tasksTabFairShare}
           </button>
           <button
             type="button"
@@ -181,10 +167,6 @@ export const FamilyHistoryView: React.FC<FamilyHistoryViewProps> = ({
           {[
             { id: 'all' as const, label: t.allLabel },
             { id: 'completed' as const, label: t.colCompleted },
-            {
-              id: 'swaps' as const,
-              label: language === 'my' ? 'လဲလှယ်မှု' : 'Swaps',
-            },
           ].map((tab) => (
             <button
               key={tab.id}

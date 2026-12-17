@@ -9,7 +9,6 @@ import { HouseholdView } from './components/HouseholdView';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { DetailModal } from './components/ModalsAndDrawers';
 import { ProfileView } from './components/ProfileView';
-import { SmartCoordinationView } from './components/SmartCoordinationView';
 import { CATEGORY_LABELS, TRANSLATIONS, type Language } from './i18n/translations';
 import { api } from './services/api';
 import type {
@@ -17,7 +16,6 @@ import type {
   AuthUser,
   AvailabilityStatus,
   AvatarKey,
-  ExchangeRequest,
   FamilyHistoryItem,
   FamilyMember,
   FinanceBudgetPlan,
@@ -29,7 +27,6 @@ import type {
   MotherDirectoryItem,
   NotificationItem,
   OccupationRole,
-  SmartSuggestion,
   TaskStatus,
   TimeSlot,
 } from './types';
@@ -62,7 +59,6 @@ function useUiPreference<T>(
 const VALID_VIEWS = new Set<AppView>([
   'community',
   'household',
-  'smart',
   'history',
   'finance',
   'alerts',
@@ -97,8 +93,6 @@ export default function App() {
   const [otherMoms, setOtherMoms] = React.useState<MotherDirectoryItem[]>([]);
   const [posts, setPosts] = React.useState<ForumPost[]>([]);
   const [tasks, setTasks] = React.useState<HouseholdTask[]>([]);
-  const [suggestions, setSuggestions] = React.useState<SmartSuggestion[]>([]);
-  const [exchanges, setExchanges] = React.useState<ExchangeRequest[]>([]);
   const [history, setHistory] = React.useState<FamilyHistoryItem[]>([]);
   const [financeEntries, setFinanceEntries] = React.useState<FinanceEntry[]>([]);
   const [budgetPlan, setBudgetPlan] = React.useState<FinanceBudgetPlan>(DEFAULT_BUDGET_PLAN);
@@ -185,8 +179,6 @@ export default function App() {
     setOtherMoms([]);
     setPosts([]);
     setTasks([]);
-    setSuggestions([]);
-    setExchanges([]);
     setHistory([]);
     setFinanceEntries([]);
     setBudgetPlan(DEFAULT_BUDGET_PLAN);
@@ -205,6 +197,7 @@ export default function App() {
         title,
         body,
         timeLabel: language === 'my' ? 'ယခုလေးတင်' : 'Just now',
+        createdAt: new Date().toISOString(),
         read: false,
         targetView,
       };
@@ -237,8 +230,6 @@ export default function App() {
     setOtherMoms(res.data.otherMoms ?? []);
     setPosts(res.data.posts);
     setTasks(res.data.tasks);
-    setSuggestions(res.data.suggestions);
-    setExchanges(res.data.exchanges);
     setHistory(res.data.history);
     setFinanceEntries(res.data.financeEntries);
     if (res.data.budgetPlan) {
@@ -563,20 +554,32 @@ export default function App() {
       if (o.id === prevVoted) return { ...o, votes: Math.max(0, o.votes - 1) };
       return o;
     });
+    const totalVotes = updatedOptions.reduce((sum, o) => sum + o.votes, 0);
     const nextPoll = {
       ...target.poll,
       votedOptionId: optionId,
-      totalVotes: prevVoted ? target.poll.totalVotes : target.poll.totalVotes + 1,
+      totalVotes,
       options: updatedOptions,
     };
 
     setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, poll: nextPoll } : p)));
-    api.updatePostPoll(postId, nextPoll).catch(() => {
-      setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, poll: target.poll } : p)));
-      showToast(
-        language === 'my' ? 'မဲပေးမှုကို သိမ်းဆည်း၍ မရပါ။' : 'Could not save poll vote.'
-      );
-    });
+    api
+      .votePostPoll(postId, optionId)
+      .then((res) => {
+        if (res.poll) {
+          setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, poll: res.poll } : p)));
+        }
+      })
+      .catch((err) => {
+        setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, poll: target.poll } : p)));
+        showToast(
+          err instanceof Error
+            ? err.message
+            : language === 'my'
+            ? 'မဲပေးမှုကို သိမ်းဆည်း၍ မရပါ။'
+            : 'Could not save poll vote.'
+        );
+      });
   };
 
   const handleAddComment = (postId: string, text: string) => {
@@ -590,12 +593,14 @@ export default function App() {
       return;
     }
     const targetPost = posts.find((p) => p.id === postId);
+    const nowIso = new Date().toISOString();
     const newComment = {
       id: `c-${Date.now()}`,
       authorId: currentUser.id,
       authorName: currentUser.name,
       avatarKey: currentUser.avatarKey,
       timeLabel: language === 'my' ? 'ယခုလေးတင်' : 'Just now',
+      createdAt: nowIso,
       text,
     };
     setPosts((prev) =>
@@ -603,7 +608,21 @@ export default function App() {
     );
     api
       .addComment(postId, newComment)
-      .then(() => {
+      .then((res) => {
+        if (res.createdAt) {
+          setPosts((prev) =>
+            prev.map((p) =>
+              p.id === postId
+                ? {
+                    ...p,
+                    comments: p.comments.map((c) =>
+                      c.id === newComment.id ? { ...c, createdAt: res.createdAt } : c
+                    ),
+                  }
+                : p
+            )
+          );
+        }
         if (targetPost) {
           pushNotification(
             language === 'my' ? 'မှတ်ချက်အသစ်' : 'New Comment',
@@ -640,6 +659,7 @@ export default function App() {
     pollOptions?: string[];
   }): Promise<boolean> => {
     const authorId = currentUser?.id ?? 'anon';
+    const nowIso = new Date().toISOString();
     const newPost: ForumPost = {
       id: `post-${Date.now()}`,
       authorId,
@@ -652,6 +672,7 @@ export default function App() {
       avatarKey: payload.isAnonymous ? 'anon' : currentUser?.avatarKey ?? 'thiri',
       isAnonymous: payload.isAnonymous,
       timeLabel: language === 'my' ? 'ယခုလေးတင်' : 'Just now',
+      createdAt: nowIso,
       minutesAgo: 0,
       category: payload.category,
       categoryLabel: CATEGORY_LABELS[payload.category][language],
@@ -678,8 +699,11 @@ export default function App() {
     };
 
     try {
-      await withActionLoader(() => api.createPost(newPost));
-      setPosts((prev) => [newPost, ...prev]);
+      const createdRes = await withActionLoader(() => api.createPost(newPost));
+      const finalPost = createdRes.createdAt
+        ? { ...newPost, createdAt: createdRes.createdAt }
+        : newPost;
+      setPosts((prev) => [finalPost, ...prev]);
       showToast(
         language === 'my'
           ? 'ဆွေးနွေးမှုအသစ်ကို အောင်မြင်စွာ တင်ပြီးပါပြီ။'
@@ -823,197 +847,6 @@ export default function App() {
             : 'Could not update availability.'
         );
       });
-  };
-
-  const handleCreateSuggestion = (payload: Omit<SmartSuggestion, 'id' | 'status'>) => {
-    const created: SmartSuggestion = {
-      ...payload,
-      id: `sug-${Date.now()}`,
-      status: 'pending',
-    };
-    api
-      .createSuggestion(created)
-      .then(() => {
-        setSuggestions((prev) => [...prev, created]);
-        showToast(
-          language === 'my'
-            ? 'Smart အကြံပြုချက်အသစ် ထည့်သွင်းပြီးပါပြီ။'
-            : 'Smart suggestion created.'
-        );
-      })
-      .catch((err) => {
-        showToast(
-          err instanceof Error
-            ? err.message
-            : language === 'my'
-            ? 'အကြံပြုချက် ဖန်တီး၍ မရပါ။'
-            : 'Could not create suggestion.'
-        );
-      });
-  };
-
-  const handleAcceptSuggestion = (suggestionId: string, memberId: string) => {
-    const target = suggestions.find((s) => s.id === suggestionId);
-    if (!target || target.status === 'accepted') return;
-
-    const addedHours = Number((target.durationMinutes / 60).toFixed(1));
-    const targetMember = members.find((m) => m.id === memberId);
-    const nextHours = targetMember
-      ? Number((targetMember.weeklyHours + addedHours).toFixed(1))
-      : undefined;
-
-    setSuggestions((prev) =>
-      prev.map((s) =>
-        s.id === suggestionId ? { ...s, status: 'accepted', recommendedMemberId: memberId } : s
-      )
-    );
-    if (nextHours !== undefined) {
-      setMembers((prev) =>
-        prev.map((m) => (m.id === memberId ? { ...m, weeklyHours: nextHours } : m))
-      );
-    }
-
-    api
-      .updateSuggestion(suggestionId, 'accepted', memberId)
-      .then(() => {
-        if (nextHours !== undefined) {
-          return api.updateMember(memberId, { weeklyHours: nextHours });
-        }
-        return undefined;
-      })
-      .catch(() => {
-        showToast(
-          language === 'my'
-            ? 'အကြံပြုချက်ကို သိမ်းဆည်း၍ မရပါ။'
-            : 'Could not update suggestion.'
-        );
-      });
-
-    handleCreateTask({
-      title: target.taskTitle,
-      category: target.category,
-      priority: 'Medium',
-      status: 'pending',
-      timeLabel: target.timeLabel,
-      durationMinutes: target.durationMinutes,
-      assigneeId: memberId,
-      dayOfWeek: 'Mon',
-    });
-  };
-
-  const handleDeferSuggestion = (suggestionId: string) => {
-    setSuggestions((prev) =>
-      prev.map((s) => (s.id === suggestionId ? { ...s, status: 'deferred' } : s))
-    );
-    api.updateSuggestion(suggestionId, 'deferred').catch(() => {
-      showToast(
-        language === 'my' ? 'အကြံပြုချက်ကို ရွှေ့ဆိုင်း၍ မရပါ။' : 'Could not defer suggestion.'
-      );
-    });
-  };
-
-  const handleCreateExchange = (payload: Omit<ExchangeRequest, 'id' | 'timeAgo' | 'status'>) => {
-    const created: ExchangeRequest = {
-      ...payload,
-      id: `ex-${Date.now()}`,
-      timeAgo: language === 'my' ? 'ယခုလေးတင်' : 'Just now',
-      status: 'pending',
-    };
-    const fromMember = members.find((m) => m.id === created.fromMemberId);
-    const toMember = members.find((m) => m.id === created.toMemberId);
-    api
-      .createExchange(created)
-      .then(() => {
-        setExchanges((prev) => [created, ...prev]);
-        refreshHistory();
-        showToast(
-          language === 'my'
-            ? 'တာဝန်လဲလှယ်ရန် တောင်းဆိုမှု ပေးပို့ပြီးပါပြီ။'
-            : 'Task swap request sent.'
-        );
-        pushNotification(
-          language === 'my' ? 'တာဝန်လဲလှယ်ရန် တောင်းဆိုမှု' : 'Task Swap Request',
-          language === 'my'
-            ? `${fromMember?.name ?? 'မိသားစုဝင်'} မှ ${toMember?.name ?? 'မိသားစုဝင်'} ထံ "${created.taskTitle}" လဲလှယ်ရန် တောင်းဆိုထားပါသည်။`
-            : `${fromMember?.name ?? 'Member'} requested ${toMember?.name ?? 'Member'} to swap "${created.taskTitle}".`,
-          'smart'
-        );
-      })
-      .catch((err) => {
-        showToast(
-          err instanceof Error
-            ? err.message
-            : language === 'my'
-            ? 'တောင်းဆိုမှု ပေးပို့၍ မရပါ။'
-            : 'Could not send swap request.'
-        );
-      });
-  };
-
-  const handleApproveExchange = (exchangeId: string) => {
-    const ex = exchanges.find((e) => e.id === exchangeId);
-    if (!ex || ex.status === 'approved') return;
-
-    setExchanges((prev) =>
-      prev.map((e) => (e.id === exchangeId ? { ...e, status: 'approved' } : e))
-    );
-
-    const toMember = members.find((m) => m.id === ex.toMemberId);
-    const fromMember = members.find((m) => m.id === ex.fromMemberId);
-    const toHours = toMember ? Number((toMember.weeklyHours + 0.5).toFixed(1)) : undefined;
-    const fromHours = fromMember
-      ? Math.max(0, Number((fromMember.weeklyHours - 0.5).toFixed(1)))
-      : undefined;
-
-    setMembers((prev) =>
-      prev.map((m) => {
-        if (m.id === ex.toMemberId && toHours !== undefined) return { ...m, weeklyHours: toHours };
-        if (m.id === ex.fromMemberId && fromHours !== undefined)
-          return { ...m, weeklyHours: fromHours };
-        return m;
-      })
-    );
-
-    api
-      .updateExchange(exchangeId, { status: 'approved' })
-      .then(async () => {
-        if (toHours !== undefined) await api.updateMember(ex.toMemberId, { weeklyHours: toHours });
-        if (fromHours !== undefined)
-          await api.updateMember(ex.fromMemberId, { weeklyHours: fromHours });
-        refreshHistory();
-        showToast(
-          language === 'my'
-            ? 'တာဝန်လဲလှယ်မှုကို အတည်ပြုပြီးပါပြီ။'
-            : 'Task swap approved.'
-        );
-      })
-      .catch(() => {
-        showToast(
-          language === 'my'
-            ? 'တာဝန်လဲလှယ်မှုကို အတည်ပြု၍ မရပါ။'
-            : 'Could not approve task swap.'
-        );
-      });
-  };
-
-  const handleAdjustExchangeTime = (exchangeId: string, newTime: string) => {
-    setExchanges((prev) =>
-      prev.map((e) => (e.id === exchangeId ? { ...e, proposedTime: newTime } : e))
-    );
-    api
-      .updateExchange(exchangeId, { proposedTime: newTime })
-      .then(() =>
-        showToast(
-          language === 'my'
-            ? 'လဲလှယ်မည့်အချိန်ကို ညှိနှိုင်းပြီးပါပြီ။'
-            : 'Proposed time updated.'
-        )
-      )
-      .catch(() =>
-        showToast(
-          language === 'my' ? 'အချိန်ညှိနှိုင်း၍ မရပါ။' : 'Could not update proposed time.'
-        )
-      );
   };
 
   const handleToggleRestDay = (memberId: string) => {
@@ -1189,26 +1022,6 @@ export default function App() {
               onUpdateTaskStatus={handleUpdateTaskStatus}
               onCreateTask={handleCreateTask}
               onDeleteTask={handleDeleteTask}
-              onOpenProfile={() => handleNavigate('profile')}
-            />
-          )}
-
-          {currentView === 'smart' && (
-            <SmartCoordinationView
-              language={language}
-              members={members}
-              tasks={tasks}
-              currentUser={currentUser}
-              suggestions={suggestions}
-              exchanges={exchanges}
-              onNavigate={handleNavigate}
-              onUpdateAvailability={handleUpdateAvailability}
-              onCreateSuggestion={handleCreateSuggestion}
-              onAcceptSuggestion={handleAcceptSuggestion}
-              onDeferSuggestion={handleDeferSuggestion}
-              onCreateExchange={handleCreateExchange}
-              onApproveExchange={handleApproveExchange}
-              onAdjustExchangeTime={handleAdjustExchangeTime}
               onToggleRestDay={handleToggleRestDay}
               onOpenProfile={() => handleNavigate('profile')}
             />
@@ -1229,6 +1042,7 @@ export default function App() {
               entries={financeEntries}
               budgetPlan={budgetPlan}
               onSaveBudgetPlan={async (plan) => {
+                const prevPlan = budgetPlan;
                 setBudgetPlan(plan);
                 try {
                   await withActionLoader(() => api.saveBudgetPlan(plan));
@@ -1237,12 +1051,17 @@ export default function App() {
                       ? 'လစဉ်ဘတ်ဂျက်နှင့် ဦးစားပေးများ သိမ်းဆည်းပြီးပါပြီ။'
                       : 'Monthly budget plan & priorities saved.'
                   );
-                } catch {
-                  showToast(
-                    language === 'my'
+                  return null;
+                } catch (err) {
+                  setBudgetPlan(prevPlan);
+                  const errMsg =
+                    err instanceof Error && err.message
+                      ? err.message
+                      : language === 'my'
                       ? 'ဘတ်ဂျက်အစီအစဉ် သိမ်းဆည်း၍ မရပါ။'
-                      : 'Could not save budget plan.'
-                  );
+                      : 'Could not save budget plan.';
+                  showToast(errMsg);
+                  return errMsg;
                 }
               }}
               onAddEntry={(entry) => {

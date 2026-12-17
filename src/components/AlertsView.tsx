@@ -2,7 +2,7 @@ import React from 'react';
 import {
   TRANSLATIONS,
   formatDigits,
-  localizeTimeLabel,
+  formatRelativeTime,
   type Language,
 } from '../i18n/translations';
 import type { AppView, NotificationItem, UserRole } from '../types';
@@ -20,8 +20,6 @@ function getAlertIcon(targetView: AppView): string {
   switch (targetView) {
     case 'household':
       return 'checklist';
-    case 'smart':
-      return 'swap_horiz';
     case 'history':
       return 'history';
     case 'finance':
@@ -40,8 +38,6 @@ function getTargetLabel(targetView: AppView, language: Language): string {
   switch (targetView) {
     case 'household':
       return t.navHousehold;
-    case 'smart':
-      return t.tasksTabFairShare;
     case 'history':
       return t.navHistory;
     case 'finance':
@@ -74,7 +70,6 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
     if (
       userRole === 'member' &&
       targetView !== 'household' &&
-      targetView !== 'smart' &&
       targetView !== 'history' &&
       targetView !== 'profile' &&
       targetView !== 'alerts'
@@ -207,7 +202,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                     </div>
                     <p className="text-body-md text-light-on-surface-variant">{item.body}</p>
                     <span className="text-label-sm text-light-on-surface-variant">
-                      {localizeTimeLabel(item.timeLabel, language)}
+                      {formatRelativeTime(item.createdAt, item.timeLabel, language)}
                     </span>
                   </div>
                 </div>

@@ -18,7 +18,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   language,
 }) => {
   const t = TRANSLATIONS[language];
-  const isHousehold = currentView === 'household' || currentView === 'smart';
+  const isHousehold = currentView === 'household';
   const canAccessFullApp = userRole === 'admin' || userRole === 'mother';
 
   return (

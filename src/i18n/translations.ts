@@ -75,6 +75,61 @@ export function localizeTimeLabel(label: string, lang: Language): string {
   return label;
 }
 
+export function formatRelativeTime(
+  createdAt: string | undefined,
+  fallbackLabel: string,
+  lang: Language,
+  minutesAgoFallback?: number
+): string {
+  let diffMinutes: number | null = null;
+  let createdDate: Date | null = null;
+
+  if (createdAt) {
+    const parsed = new Date(createdAt);
+    const ms = parsed.getTime();
+    if (!Number.isNaN(ms)) {
+      createdDate = parsed;
+      diffMinutes = Math.max(0, Math.floor((Date.now() - ms) / 60000));
+    }
+  }
+
+  if (diffMinutes === null && typeof minutesAgoFallback === 'number' && Number.isFinite(minutesAgoFallback)) {
+    diffMinutes = Math.max(0, Math.floor(minutesAgoFallback));
+  }
+
+  if (diffMinutes === null) {
+    return localizeTimeLabel(fallbackLabel, lang);
+  }
+
+  if (diffMinutes < 1) {
+    return lang === 'my' ? 'ယခုလေးတင်' : 'Just now';
+  }
+  if (diffMinutes < 60) {
+    return lang === 'my'
+      ? `${toMyanmarDigits(diffMinutes)} မိနစ်အကြာ`
+      : `${diffMinutes}m ago`;
+  }
+  const diffHours = Math.floor(diffMinutes / 60);
+  if (diffHours < 24) {
+    return lang === 'my'
+      ? `${toMyanmarDigits(diffHours)} နာရီအကြာ`
+      : `${diffHours}h ago`;
+  }
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays < 7) {
+    return lang === 'my'
+      ? `${toMyanmarDigits(diffDays)} ရက်အကြာ`
+      : `${diffDays}d ago`;
+  }
+  if (createdDate) {
+    return createdDate.toLocaleDateString(lang === 'my' ? 'my-MM' : 'en-US', {
+      month: 'short',
+      day: 'numeric',
+    });
+  }
+  return localizeTimeLabel(fallbackLabel, lang);
+}
+
 export const TRANSLATIONS = {
   my: {
     brandName: 'AMoe-အမိုး',
