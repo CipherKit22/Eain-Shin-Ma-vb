@@ -165,6 +165,7 @@ export const TRANSLATIONS = {
 
     // Navigation
     navHome: 'ပင်မ',
+    navAdmin: 'Admin',
     navCommunity: 'အသိုင်းအဝိုင်း',
     navHousehold: 'အိမ်မှုတာဝန်',
     navHistory: 'မိသားစုမှတ်တမ်း',
@@ -498,6 +499,7 @@ export const TRANSLATIONS = {
 
     // Navigation
     navHome: 'Home',
+    navAdmin: 'Admin',
     navCommunity: 'Community',
     navHousehold: 'Tasks',
     navHistory: 'History',

@@ -18,6 +18,8 @@ interface AlertsViewProps {
 
 function getAlertIcon(targetView: AppView): string {
   switch (targetView) {
+    case 'admin':
+      return 'admin_panel_settings';
     case 'household':
       return 'checklist';
     case 'history':
@@ -36,6 +38,8 @@ function getAlertIcon(targetView: AppView): string {
 function getTargetLabel(targetView: AppView, language: Language): string {
   const t = TRANSLATIONS[language];
   switch (targetView) {
+    case 'admin':
+      return t.navAdmin;
     case 'household':
       return t.navHousehold;
     case 'history':

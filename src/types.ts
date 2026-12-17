@@ -1,4 +1,5 @@
 export type AppView =
+  | 'admin'
   | 'community'
   | 'household'
   | 'history'
@@ -214,4 +215,51 @@ export interface GeneratedMemberCredentials {
   loginId: string;
   password: string;
   mode?: 'created' | 'reset';
+}
+
+export type PostModerationStatus = 'safe' | 'rude' | 'illegal';
+
+export interface PostModerationResult {
+  postId: string;
+  status: PostModerationStatus;
+  severity: 'none' | 'low' | 'medium' | 'high';
+  confidence: number;
+  reason: string;
+  source: 'gemini' | 'heuristic';
+  checkedAt: string;
+}
+
+export interface AdminUserRecord {
+  id: string;
+  authUserId?: string;
+  householdId?: string;
+  name: string;
+  roleLabel: string;
+  systemRole: UserRole;
+  occupationRole?: string;
+  handle: string;
+  loginId?: string;
+  email?: string;
+  phone?: string;
+  avatarKey: AvatarKey;
+  availability: AvailabilityStatus;
+  availabilityLabel?: string;
+  isRestDay?: boolean;
+  weeklyHours?: number;
+  createdAt?: string;
+  lastSignInAt?: string;
+}
+
+export interface AdminOverviewData {
+  users: AdminUserRecord[];
+  posts: ForumPost[];
+  stats: {
+    totalUsers: number;
+    mothers: number;
+    members: number;
+    admins: number;
+    households: number;
+    totalPosts: number;
+    totalComments: number;
+  };
 }

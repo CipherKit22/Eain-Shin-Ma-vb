@@ -33,9 +33,19 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 }) => {
   const t = TRANSLATIONS[language];
   const isHouseholdActive = currentView === 'household';
-  const canAccessFullApp = authUser?.role === 'admin' || authUser?.role === 'mother';
+  const isAdmin = authUser?.role === 'admin';
+  const canAccessFullApp = isAdmin || authUser?.role === 'mother';
 
-  const navItems: { id: AppView; label: string }[] = canAccessFullApp
+  const navItems: { id: AppView; label: string }[] = isAdmin
+    ? [
+        { id: 'admin', label: t.navAdmin },
+        { id: 'community', label: t.navCommunity },
+        { id: 'household', label: t.navHousehold },
+        { id: 'history', label: t.navHistory },
+        { id: 'finance', label: t.navFinance },
+        { id: 'alerts', label: t.navAlerts },
+      ]
+    : canAccessFullApp
     ? [
         { id: 'community', label: t.navCommunity },
         { id: 'household', label: t.navHousehold },
@@ -57,7 +67,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         {/* Zone 1: Brand Wordmark (Press logo or text to reach Home screen) */}
         <button
           type="button"
-          onClick={() => onNavigate(canAccessFullApp ? 'community' : 'household')}
+          onClick={() => onNavigate(isAdmin ? 'admin' : canAccessFullApp ? 'community' : 'household')}
           className="flex items-center gap-2.5 min-w-0 shrink text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary rounded-xl cursor-pointer"
         >
           <div className="w-9 h-9 rounded-xl bg-white border border-light-outline-variant p-0.5 flex items-center justify-center shadow-xs shrink-0 overflow-hidden">

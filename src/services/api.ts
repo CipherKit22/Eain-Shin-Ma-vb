@@ -1,4 +1,5 @@
 import type {
+  AdminOverviewData,
   AuthUser,
   AvailabilityStatus,
   AvatarKey,
@@ -11,6 +12,7 @@ import type {
   GeneratedMemberCredentials,
   HouseholdTask,
   NotificationItem,
+  PostModerationResult,
   PublicSummary,
   TaskStatus,
   TimeSlot,
@@ -405,6 +407,21 @@ export const api = {
     clientContext?: string;
   }) {
     return requestJson<{ reply: string; model?: string; source?: string }>('/api/assistant/chat', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getAdminOverview() {
+    return requestJson<AdminOverviewData>('/api/admin/overview');
+  },
+
+  moderatePosts(payload: { postIds?: string[]; useAi?: boolean; language?: 'my' | 'en' }) {
+    return requestJson<{
+      scannedCount: number;
+      usedGemini: boolean;
+      results: Record<string, PostModerationResult>;
+    }>('/api/admin/moderate-posts', {
       method: 'POST',
       body: JSON.stringify(payload),
     });

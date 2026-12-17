@@ -19,15 +19,35 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
 }) => {
   const t = TRANSLATIONS[language];
   const isHousehold = currentView === 'household';
-  const canAccessFullApp = userRole === 'admin' || userRole === 'mother';
+  const isAdmin = userRole === 'admin';
+  const canAccessFullApp = isAdmin || userRole === 'mother';
 
   return (
     <nav
       aria-label="Mobile bottom navigation"
       className={`md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-light-outline-variant min-h-16 grid ${
-        canAccessFullApp ? 'grid-cols-5' : 'grid-cols-4'
+        isAdmin ? 'grid-cols-6' : canAccessFullApp ? 'grid-cols-5' : 'grid-cols-4'
       } items-center px-1 pb-[env(safe-area-inset-bottom)] shadow-sm`}
     >
+      {isAdmin && (
+        <button
+          type="button"
+          onClick={() => onNavigate('admin')}
+          className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-colors ${
+            currentView === 'admin'
+              ? 'bg-active-nav-pill font-semibold'
+              : 'text-light-on-surface-variant'
+          }`}
+        >
+          <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+            admin_panel_settings
+          </span>
+          <span className="text-[11px] leading-tight truncate max-w-full px-1">
+            {t.navAdmin}
+          </span>
+        </button>
+      )}
+
       {canAccessFullApp && (
         <button
           type="button"

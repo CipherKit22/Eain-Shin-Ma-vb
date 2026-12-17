@@ -2,7 +2,14 @@ import { randomInt } from 'node:crypto';
 import { GoogleGenAI } from '@google/genai';
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
-import type { AuthUser, TimeSlot, UserRole } from '../types';
+import type {
+  AdminUserRecord,
+  AuthUser,
+  PostModerationResult,
+  PostModerationStatus,
+  TimeSlot,
+  UserRole,
+} from '../types';
 import { evaluatePasswordStrength } from '../utils/password.ts';
 
 const noStoreFetch: typeof fetch = (input, init) =>
@@ -1227,6 +1234,7 @@ export function createApiApp(): Express {
       '/api/notifications',
       '/api/locations',
       '/api/assistant',
+      '/api/admin',
     ],
     requireAuth
   );
@@ -1234,6 +1242,7 @@ export function createApiApp(): Express {
   // Enforce RBAC on restricted modules
   app.use('/api/posts', requireRoles('admin', 'mother'));
   app.use('/api/finance', requireRoles('admin', 'mother'));
+  app.use('/api/admin', requireRoles('admin'));
 
   function mapPostRowToDto(p: any, commentsByPost: Map<string, any[]>, authUserId: string) {
     const createdMs = p.created_at ? new Date(p.created_at).getTime() : Date.now();
@@ -2428,7 +2437,8 @@ export function createApiApp(): Express {
         return res.status(403).json({ error: 'You can only delete your own posts.' });
       }
 
-      const { error } = await db.from('forum_posts').delete().eq('id', id);
+      const deleteClient = authUser.role === 'admin' && hasServiceRoleKey ? supabase : db;
+      const { error } = await deleteClient.from('forum_posts').delete().eq('id', id);
       if (error) throw error;
       return res.json({ ok: true });
     } catch (err) {
@@ -3418,6 +3428,339 @@ export function createApiApp(): Express {
       error: 'Gemini assistant is temporarily unavailable.',
       fallback: true,
     });
+  });
+
+  const ILLEGAL_POST_PATTERNS = [
+    /\b(scam|phishing|fraud|pyramid scheme|ponzi|illegal drug|cocaine|heroin|methamphetamine|weapons? for sale|buy gun|child porn|blackmail|extort|steal password|credit card dump|hacked account)\b/i,
+    /(မူးယစ်ဆေး|ရာဘ|ဘိန်း|လက်နက်ရောင်း|တရားမဝင်|ငွေလိမ်|အကောင့်ခိုး|လောင်းကစား|၂လုံး|၃လုံး|ခြိမ်းခြောက်)/i,
+  ];
+
+  const RUDE_POST_PATTERNS = [
+    /\b(fuck\w*|shit\w*|bitch\w*|asshole\w*|bastard\w*|moron|idiot|stupid|loser|shut up|dumbass|trash human|go die|hate you)\b/i,
+    /(ခွေးမသား|စောက်|သောက်|လီး|ဖာ|ငတုံး|ငမိုက်|အရူး|မအေ|နှမ|မိုက်ရိုင်း|ဆဲ)/i,
+  ];
+
+  function detectPostSafetyHeuristic(
+    post: { id: string; title: string; body: string; tags?: string[]; comments?: { text: string }[] },
+    lang: 'my' | 'en'
+  ): PostModerationResult {
+    const combined = [
+      post.title,
+      post.body,
+      ...(post.tags ?? []),
+      ...(post.comments ?? []).map((c) => c.text),
+    ].join('\n');
+    const nowIso = new Date().toISOString();
+
+    for (const pattern of ILLEGAL_POST_PATTERNS) {
+      if (pattern.test(combined)) {
+        return {
+          postId: post.id,
+          status: 'illegal',
+          severity: 'high',
+          confidence: 92,
+          reason:
+            lang === 'my'
+              ? 'တရားမဝင်လုပ်ရပ်၊ လိမ်လည်မှု သို့မဟုတ် အန္တရာယ်ရှိသော စကားလုံးများ ပါဝင်နေသည်ကို တွေ့ရှိရပါသည်။'
+              : 'Contains keywords associated with illegal activity, fraud, scams, or threats.',
+          source: 'heuristic',
+          checkedAt: nowIso,
+        };
+      }
+    }
+
+    for (const pattern of RUDE_POST_PATTERNS) {
+      if (pattern.test(combined)) {
+        return {
+          postId: post.id,
+          status: 'rude',
+          severity: 'medium',
+          confidence: 88,
+          reason:
+            lang === 'my'
+              ? 'ရိုင်းစိုင်းသော စကားလုံး သို့မဟုတ် တစ်ဖက်သားကို စော်ကားထိခိုက်စေသော အသုံးအနှုန်း ပါဝင်နေပါသည်။'
+              : 'Contains rude language, profanity, or disrespectful personal attacks.',
+          source: 'heuristic',
+          checkedAt: nowIso,
+        };
+      }
+    }
+
+    return {
+      postId: post.id,
+      status: 'safe',
+      severity: 'none',
+      confidence: 85,
+      reason:
+        lang === 'my'
+          ? 'မသင့်လျော်သော အကြောင်းအရာ မတွေ့ရှိပါ။'
+          : 'No illegal or rude content detected.',
+      source: 'heuristic',
+      checkedAt: nowIso,
+    };
+  }
+
+  // Admin Dashboard: All Users & All Forum Posts
+  app.get('/api/admin/overview', async (_req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const authUser = res.locals.authUser as AuthUser;
+    const db = hasServiceRoleKey ? supabase : getDbForRequest(res);
+
+    try {
+      const [membersRes, posts, authListRes] = await Promise.all([
+        db.from('family_members').select('*').order('created_at', { ascending: false }),
+        loadForumPostsWithComments(db, authUser.id),
+        hasServiceRoleKey
+          ? supabase.auth.admin.listUsers({ page: 1, perPage: 1000 })
+          : Promise.resolve({ data: { users: [] as User[] }, error: null }),
+      ]);
+
+      if (membersRes.error) {
+        throw membersRes.error;
+      }
+
+      const authUsersById = new Map<string, User>();
+      for (const au of authListRes.data?.users ?? []) {
+        if (au?.id) authUsersById.set(au.id, au);
+      }
+
+      const seenAuthIds = new Set<string>();
+      const users: AdminUserRecord[] = [];
+
+      for (const m of membersRes.data ?? []) {
+        const authMatch = m.auth_user_id ? authUsersById.get(m.auth_user_id) : undefined;
+        if (m.auth_user_id) seenAuthIds.add(m.auth_user_id);
+
+        const rawEmail = authMatch?.email?.trim() ?? '';
+        const isSynthetic =
+          rawEmail.endsWith(`@${PHONE_EMAIL_DOMAIN}`) ||
+          rawEmail.endsWith(`@${MEMBER_EMAIL_DOMAIN}`);
+        const meta = (authMatch?.user_metadata ?? {}) as Record<string, unknown>;
+        const phone =
+          typeof meta.phone === 'string' && meta.phone.trim()
+            ? meta.phone.trim()
+            : authMatch?.phone ?? undefined;
+
+        users.push({
+          id: m.id,
+          authUserId: m.auth_user_id ?? undefined,
+          householdId: m.household_id ?? undefined,
+          name: m.name,
+          roleLabel: m.role_label || 'Member',
+          systemRole:
+            m.system_role === 'admin' || m.system_role === 'mother' || m.system_role === 'member'
+              ? m.system_role
+              : 'member',
+          occupationRole: m.occupation_role ?? 'other',
+          handle: m.handle || '@member',
+          loginId:
+            m.login_id ??
+            (typeof meta.loginId === 'string' && meta.loginId.trim() ? meta.loginId.trim() : undefined),
+          email: isSynthetic ? undefined : rawEmail || undefined,
+          phone,
+          avatarKey: ALLOWED_AVATAR_KEYS.has(m.avatar_key) ? m.avatar_key : 'thiri',
+          availability: ALLOWED_AVAILABILITY.has(m.availability) ? m.availability : 'available',
+          availabilityLabel: m.availability_label ?? 'Available now',
+          isRestDay: Boolean(m.is_rest_day),
+          weeklyHours: Number(m.weekly_hours) || 0,
+          createdAt: m.created_at ?? authMatch?.created_at,
+          lastSignInAt: authMatch?.last_sign_in_at ?? undefined,
+        });
+      }
+
+      // Include Auth accounts (e.g. Admin or newly signed-up accounts) that do not have a family_members row yet
+      for (const au of authListRes.data?.users ?? []) {
+        if (!au?.id || seenAuthIds.has(au.id)) continue;
+        const dto = toAuthUserDto(au);
+        users.push({
+          id: au.id,
+          authUserId: au.id,
+          householdId: dto.householdId,
+          name: dto.name,
+          roleLabel: dto.roleLabel,
+          systemRole: dto.role,
+          handle: dto.handle || '@user',
+          loginId: dto.loginId,
+          email: dto.email || undefined,
+          phone: dto.phone,
+          avatarKey: dto.avatarKey,
+          availability: 'available',
+          availabilityLabel: 'Active',
+          createdAt: au.created_at,
+          lastSignInAt: au.last_sign_in_at ?? undefined,
+        });
+      }
+
+      const distinctHouseholds = new Set(
+        users.map((u) => u.householdId).filter((h): h is string => Boolean(h))
+      );
+      const totalComments = posts.reduce(
+        (sum: number, p: any) => sum + (Array.isArray(p.comments) ? p.comments.length : 0),
+        0
+      );
+
+      return res.json({
+        users,
+        posts,
+        stats: {
+          totalUsers: users.length,
+          mothers: users.filter((u) => u.systemRole === 'mother').length,
+          members: users.filter((u) => u.systemRole === 'member').length,
+          admins: users.filter((u) => u.systemRole === 'admin').length,
+          households: distinctHouseholds.size,
+          totalPosts: posts.length,
+          totalComments,
+        },
+      });
+    } catch (err) {
+      console.error('Admin overview error:', err);
+      return res.status(500).json({ error: 'Failed to load admin overview.' });
+    }
+  });
+
+  // Admin AI Auto-Detection for Forum Posts (Illegal / Rude / Safe)
+  app.post('/api/admin/moderate-posts', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const authUser = res.locals.authUser as AuthUser;
+    const db = hasServiceRoleKey ? supabase : getDbForRequest(res);
+    const { postIds, useAi = true, language } = req.body ?? {};
+    const lang: 'my' | 'en' = language === 'en' ? 'en' : 'my';
+
+    try {
+      const allPosts = await loadForumPostsWithComments(db, authUser.id);
+      const requestedIds = Array.isArray(postIds)
+        ? new Set(postIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0))
+        : null;
+      const targetPosts = (
+        requestedIds ? allPosts.filter((p: any) => requestedIds.has(p.id)) : allPosts
+      ).slice(0, 35);
+
+      const resultsMap: Record<string, PostModerationResult> = {};
+      for (const p of targetPosts) {
+        resultsMap[p.id] = detectPostSafetyHeuristic(p, lang);
+      }
+
+      const apiKey = process.env.GEMINI_API_KEY?.trim();
+      let usedGemini = false;
+
+      if (useAi && apiKey && targetPosts.length > 0) {
+        const ai = new GoogleGenAI({ apiKey });
+        const serializedPosts = targetPosts.map((p: any) => ({
+          postId: p.id,
+          category: p.category,
+          authorName: p.authorName,
+          title: String(p.title ?? '').slice(0, 200),
+          body: String(p.body ?? '').slice(0, 1200),
+          tags: Array.isArray(p.tags) ? p.tags.slice(0, 8) : [],
+          recentComments: Array.isArray(p.comments)
+            ? p.comments.slice(0, 5).map((c: any) => String(c.text ?? '').slice(0, 200))
+            : [],
+        }));
+
+        const prompt = [
+          'You are a strict community safety moderator for a Myanmar family forum ("AMoe-အမိုး").',
+          'Classify every post below into one of:',
+          '- "illegal": scams, phishing, illegal drugs/weapons/gambling, financial fraud, threats of violence, doxxing, child exploitation, or unlawful acts.',
+          '- "rude": profanity, vulgar insults, hate speech, personal attacks, bullying, or disrespectful harassment (in Burmese/Myanmar or English).',
+          '- "safe": normal family, parenting, cooking, household chores, budgeting, wellness, or respectful home business discussions.',
+          `Write the "reason" field concisely (1 sentence) in ${lang === 'my' ? 'natural Myanmar (Burmese)' : 'clear English'}.`,
+          'Return strictly valid JSON matching: {"results":[{"postId":"...","status":"safe|rude|illegal","severity":"none|low|medium|high","confidence":0-100,"reason":"..."}]}.',
+          '',
+          `Posts to analyze:\n${JSON.stringify(serializedPosts)}`,
+        ].join('\n');
+
+        const candidateModels = Array.from(
+          new Set(
+            [
+              process.env.GEMINI_MODEL?.trim(),
+              'gemini-3.5-flash-lite',
+              'gemini-3.8-flash',
+            ].filter((m): m is string => Boolean(m))
+          )
+        );
+
+        for (const modelName of candidateModels) {
+          try {
+            const response = await ai.models.generateContent({
+              model: modelName,
+              contents: [{ role: 'user', parts: [{ text: prompt }] }],
+              config: {
+                responseMimeType: 'application/json',
+                temperature: 0.1,
+                maxOutputTokens: 2048,
+              },
+            });
+            const rawText = response.text?.trim();
+            if (!rawText) continue;
+            const parsed = JSON.parse(rawText) as { results?: unknown[] };
+            if (!Array.isArray(parsed?.results)) continue;
+
+            const rank: Record<PostModerationStatus, number> = { safe: 0, rude: 1, illegal: 2 };
+            const nowIso = new Date().toISOString();
+
+            for (const item of parsed.results) {
+              if (!item || typeof item !== 'object') continue;
+              const rec = item as Record<string, unknown>;
+              const postId = typeof rec.postId === 'string' ? rec.postId : '';
+              if (!postId || !resultsMap[postId]) continue;
+
+              const rawStatus = rec.status;
+              const aiStatus: PostModerationStatus =
+                rawStatus === 'illegal' || rawStatus === 'rude' || rawStatus === 'safe'
+                  ? rawStatus
+                  : 'safe';
+              const heuristic = resultsMap[postId];
+
+              // Keep the stricter verdict if heuristic caught an explicit violation
+              const finalStatus =
+                rank[heuristic.status] > rank[aiStatus] ? heuristic.status : aiStatus;
+              const rawSeverity = rec.severity;
+              const aiSeverity =
+                rawSeverity === 'high' || rawSeverity === 'medium' || rawSeverity === 'low' || rawSeverity === 'none'
+                  ? rawSeverity
+                  : finalStatus === 'illegal'
+                  ? 'high'
+                  : finalStatus === 'rude'
+                  ? 'medium'
+                  : 'none';
+              const confidenceNum = Number(rec.confidence);
+              const reasonText =
+                typeof rec.reason === 'string' && rec.reason.trim()
+                  ? rec.reason.trim().slice(0, 260)
+                  : heuristic.reason;
+
+              resultsMap[postId] = {
+                postId,
+                status: finalStatus,
+                severity: rank[heuristic.status] > rank[aiStatus] ? heuristic.severity : aiSeverity,
+                confidence: Number.isFinite(confidenceNum)
+                  ? Math.max(50, Math.min(100, Math.round(confidenceNum)))
+                  : 85,
+                reason:
+                  rank[heuristic.status] > rank[aiStatus]
+                    ? heuristic.reason
+                    : reasonText,
+                source: 'gemini',
+                checkedAt: nowIso,
+              };
+            }
+            usedGemini = true;
+            break;
+          } catch (aiErr) {
+            console.warn(`Admin AI moderation (${modelName}) error:`, aiErr);
+          }
+        }
+      }
+
+      return res.json({
+        scannedCount: targetPosts.length,
+        usedGemini,
+        results: resultsMap,
+      });
+    } catch (err) {
+      console.error('Moderate posts error:', err);
+      return res.status(500).json({ error: 'Failed to scan forum posts.' });
+    }
   });
 
   return app;

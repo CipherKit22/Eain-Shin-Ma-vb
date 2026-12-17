@@ -1,4 +1,5 @@
 import React from 'react';
+import { AdminView } from './components/AdminView';
 import { AlertsView } from './components/AlertsView';
 import { AppHeader } from './components/AppHeader';
 import { AuthScreen } from './components/AuthModal';
@@ -61,6 +62,7 @@ function useUiPreference<T>(
 }
 
 const VALID_VIEWS = new Set<AppView>([
+  'admin',
   'community',
   'household',
   'history',
@@ -333,6 +335,10 @@ export default function App() {
   React.useEffect(() => {
     if (!authUser) return;
     if (!VALID_VIEWS.has(currentView)) {
+      setCurrentView(authUser.role === 'admin' ? 'admin' : canAccessFullApp ? 'community' : 'household');
+      return;
+    }
+    if (authUser.role !== 'admin' && currentView === 'admin') {
       setCurrentView(canAccessFullApp ? 'community' : 'household');
       return;
     }
@@ -463,7 +469,7 @@ export default function App() {
     setAuthUser(user);
     await loadDatabase();
     const isFull = user.role === 'admin' || user.role === 'mother';
-    setCurrentView(isFull ? 'community' : 'household');
+    setCurrentView(user.role === 'admin' ? 'admin' : isFull ? 'community' : 'household');
     window.scrollTo({ top: 0, behavior: 'smooth' });
     showToast(
       language === 'my' ? `ကြိုဆိုပါတယ် ${user.name}!` : `Welcome back, ${user.name}!`
@@ -484,6 +490,14 @@ export default function App() {
 
   const handleNavigate = (view: AppView) => {
     if (!authUser) return;
+    if (authUser.role !== 'admin' && view === 'admin') {
+      showToast(
+        language === 'my'
+          ? 'Admin ဒက်ရှ်ဘုတ်ကို Admin အကောင့်ဖြင့်သာ ဝင်ရောက်နိုင်ပါသည်။'
+          : 'Only Admin can access the Admin Dashboard.'
+      );
+      return;
+    }
     if (
       authUser.role === 'member' &&
       (view === 'community' || view === 'finance')
@@ -968,21 +982,23 @@ export default function App() {
     }
   };
 
-  const handleDeletePost = (postId: string) => {
+  const handleDeletePost = async (postId: string): Promise<boolean> => {
     const prevPosts = posts;
     setPosts((prev) => prev.filter((p) => p.id !== postId));
-    withActionLoader(() => api.deletePost(postId))
-      .then(() => {
-        showToast(
-          language === 'my' ? 'ပို့စ်ကို ဖျက်သိမ်းပြီးပါပြီ။' : 'Discussion deleted.'
-        );
-      })
-      .catch(() => {
-        setPosts(prevPosts);
-        showToast(
-          language === 'my' ? 'ပို့စ်ကို ဖျက်သိမ်း၍ မရပါ။' : 'Could not delete discussion.'
-        );
-      });
+    try {
+      await withActionLoader(() => api.deletePost(postId));
+      lastPostsRefreshRef.current = Date.now();
+      showToast(
+        language === 'my' ? 'ပို့စ်ကို ဖျက်သိမ်းပြီးပါပြီ။' : 'Discussion deleted.'
+      );
+      return true;
+    } catch {
+      setPosts(prevPosts);
+      showToast(
+        language === 'my' ? 'ပို့စ်ကို ဖျက်သိမ်း၍ မရပါ။' : 'Could not delete discussion.'
+      );
+      return false;
+    }
   };
 
   // Household & Smart Coordination Handlers
@@ -1322,6 +1338,14 @@ export default function App() {
             theme={theme}
             onChangeTheme={setTheme}
           />
+
+          {currentView === 'admin' && authUser.role === 'admin' && (
+            <AdminView
+              language={language}
+              onDeletePost={handleDeletePost}
+              onShowToast={showToast}
+            />
+          )}
 
           {currentView === 'community' && canAccessFullApp && (
             <CommunityView
