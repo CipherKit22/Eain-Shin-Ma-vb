@@ -18,7 +18,7 @@ export type ForumCategoryId =
   | 'wellness'
   | 'business';
 
-export type ForumFeedTab = 'home' | 'saved' | 'my-discussions';
+export type ForumFeedTab = 'home' | 'saved' | 'my-discussions' | 'moms';
 export type ForumSortTab = 'popular' | 'latest' | 'unanswered';
 
 export interface TimeSlot {
@@ -118,6 +118,15 @@ export interface FamilyMember {
   availabilityLabel: string;
   weeklyHours: number;
   isRestDay?: boolean;
+}
+
+export interface MotherDirectoryItem {
+  id: string;
+  name: string;
+  handle: string;
+  avatarKey: AvatarKey;
+  availability: AvailabilityStatus;
+  postsCount: number;
 }
 
 export type TaskStatus = 'pending' | 'in-progress' | 'completed';
@@ -220,4 +229,5 @@ export interface GeneratedMemberCredentials {
   name: string;
   loginId: string;
   password: string;
+  mode?: 'created' | 'reset';
 }

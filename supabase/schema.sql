@@ -1,8 +1,21 @@
 -- ============================================================================
--- Eain Shin Ma (အိမ်ရှင်မ) — Full Supabase PostgreSQL Schema
--- Safe to run on fresh OR existing databases (uses IF NOT EXISTS & ALTER).
+-- AMoe-အမိုး — Complete Supabase PostgreSQL Schema (Fresh Install)
 -- Run this entire script in your Supabase project's SQL Editor.
 -- ============================================================================
+
+-- Optional: Uncomment the lines below ONLY if you want to wipe existing tables
+-- and rebuild the entire database from scratch.
+-- drop table if exists public.notifications cascade;
+-- drop table if exists public.family_history cascade;
+-- drop table if exists public.finance_budgets cascade;
+-- drop table if exists public.finance_entries cascade;
+-- drop table if exists public.exchange_requests cascade;
+-- drop table if exists public.smart_suggestions cascade;
+-- drop table if exists public.household_tasks cascade;
+-- drop table if exists public.forum_comments cascade;
+-- drop table if exists public.forum_posts cascade;
+-- drop table if exists public.direct_messages cascade;
+-- drop table if exists public.family_members cascade;
 
 create extension if not exists "pgcrypto";
 
@@ -16,7 +29,7 @@ begin
 end;
 $$;
 
--- 1. Family Members
+-- 1. Family Members & Mother Accounts
 create table if not exists public.family_members (
   id text primary key default ('member-' || replace(gen_random_uuid()::text, '-', '')),
   household_id text,
@@ -24,7 +37,7 @@ create table if not exists public.family_members (
   login_id text,
   system_role text not null default 'member' check (system_role in ('admin', 'mother', 'member')),
   name text not null check (char_length(trim(name)) between 1 and 100),
-  role_label text not null check (char_length(trim(role_label)) between 1 and 60),
+  role_label text not null default 'Member' check (char_length(trim(role_label)) between 1 and 60),
   occupation_role text not null default 'other',
   available_slots jsonb not null default '[]'::jsonb,
   handle text not null check (char_length(trim(handle)) between 1 and 60),
@@ -37,21 +50,18 @@ create table if not exists public.family_members (
   updated_at timestamptz not null default now()
 );
 
-alter table public.family_members add column if not exists household_id text;
-alter table public.family_members add column if not exists auth_user_id text;
-alter table public.family_members add column if not exists login_id text;
-alter table public.family_members add column if not exists system_role text not null default 'member';
-alter table public.family_members add column if not exists occupation_role text not null default 'other';
-alter table public.family_members add column if not exists available_slots jsonb not null default '[]'::jsonb;
-
 create index if not exists idx_family_members_household on public.family_members (household_id);
+create index if not exists idx_family_members_system_role on public.family_members (system_role);
+create unique index if not exists idx_family_members_login_id_unique
+  on public.family_members (lower(login_id))
+  where login_id is not null;
 
 drop trigger if exists trg_family_members_updated_at on public.family_members;
 create trigger trg_family_members_updated_at
 before update on public.family_members
 for each row execute function public.set_updated_at();
 
--- 2. Community Forum Posts (Admin & Mother)
+-- 2. Community Forum Posts (Mother & Admin)
 create table if not exists public.forum_posts (
   id text primary key default ('post-' || replace(gen_random_uuid()::text, '-', '')),
   author_id text not null,
@@ -78,10 +88,8 @@ create table if not exists public.forum_posts (
   updated_at timestamptz not null default now()
 );
 
-alter table public.forum_posts add column if not exists liked_by jsonb not null default '[]'::jsonb;
-alter table public.forum_posts add column if not exists saved_by jsonb not null default '[]'::jsonb;
-
 create index if not exists idx_forum_posts_category on public.forum_posts (category);
+create index if not exists idx_forum_posts_author on public.forum_posts (author_id);
 create index if not exists idx_forum_posts_created_at on public.forum_posts (created_at desc);
 
 drop trigger if exists trg_forum_posts_updated_at on public.forum_posts;
@@ -123,11 +131,6 @@ create table if not exists public.household_tasks (
   updated_at timestamptz not null default now()
 );
 
-alter table public.household_tasks add column if not exists household_id text;
-alter table public.household_tasks add column if not exists completed_by_id text;
-alter table public.household_tasks add column if not exists completed_by_name text;
-alter table public.household_tasks add column if not exists completed_at timestamptz;
-
 create index if not exists idx_household_tasks_status on public.household_tasks (status);
 create index if not exists idx_household_tasks_assignee on public.household_tasks (assignee_id);
 create index if not exists idx_household_tasks_household on public.household_tasks (household_id);
@@ -152,7 +155,7 @@ create table if not exists public.smart_suggestions (
   updated_at timestamptz not null default now()
 );
 
-alter table public.smart_suggestions add column if not exists household_id text;
+create index if not exists idx_smart_suggestions_household on public.smart_suggestions (household_id);
 
 drop trigger if exists trg_smart_suggestions_updated_at on public.smart_suggestions;
 create trigger trg_smart_suggestions_updated_at
@@ -174,14 +177,14 @@ create table if not exists public.exchange_requests (
   updated_at timestamptz not null default now()
 );
 
-alter table public.exchange_requests add column if not exists household_id text;
+create index if not exists idx_exchange_requests_household on public.exchange_requests (household_id);
 
 drop trigger if exists trg_exchange_requests_updated_at on public.exchange_requests;
 create trigger trg_exchange_requests_updated_at
 before update on public.exchange_requests
 for each row execute function public.set_updated_at();
 
--- 7. Family Finance Entries (with calendar date, note block, and optional receipt image)
+-- 7. Family Finance Entries (1-day summary, calendar date, note block, optional receipt image)
 create table if not exists public.finance_entries (
   id text primary key default ('fin-' || replace(gen_random_uuid()::text, '-', '')),
   household_id text,
@@ -196,15 +199,11 @@ create table if not exists public.finance_entries (
   created_at timestamptz not null default now()
 );
 
-alter table public.finance_entries add column if not exists household_id text;
-alter table public.finance_entries add column if not exists entry_date date not null default current_date;
-alter table public.finance_entries add column if not exists note text not null default '';
-alter table public.finance_entries add column if not exists image text;
-
 create index if not exists idx_finance_entries_created_at on public.finance_entries (created_at desc);
 create index if not exists idx_finance_entries_entry_date on public.finance_entries (entry_date desc);
+create index if not exists idx_finance_entries_household_date on public.finance_entries (household_id, entry_date desc, created_at desc);
 
--- 7b. Monthly Budget Plans & Priority Preferences per Family
+-- 8. Monthly Budget Plans & Priority Preferences per Family
 create table if not exists public.finance_budgets (
   household_id text primary key,
   monthly_budget_mmk integer not null default 0 check (monthly_budget_mmk >= 0),
@@ -217,7 +216,7 @@ create trigger trg_finance_budgets_updated_at
 before update on public.finance_budgets
 for each row execute function public.set_updated_at();
 
--- 8. Family Activity History ("Who did what in their family")
+-- 9. Family Activity History ("Who did what in their family")
 create table if not exists public.family_history (
   id text primary key default ('hist-' || replace(gen_random_uuid()::text, '-', '')),
   household_id text,
@@ -243,7 +242,7 @@ create table if not exists public.family_history (
 
 create index if not exists idx_family_history_household_created on public.family_history (household_id, created_at desc);
 
--- 9. Notifications
+-- 10. Notifications / Alerts
 create table if not exists public.notifications (
   id text primary key default ('notif-' || replace(gen_random_uuid()::text, '-', '')),
   household_id text,
@@ -251,33 +250,17 @@ create table if not exists public.notifications (
   body text not null check (char_length(trim(body)) between 1 and 1000),
   time_label text not null default 'ယခုလေးတင်',
   read boolean not null default false,
-  target_view text not null default 'household',
+  target_view text not null default 'household' check (
+    target_view in ('landing', 'community', 'household', 'smart', 'history', 'finance', 'alerts', 'profile')
+  ),
   created_at timestamptz not null default now()
 );
 
-alter table public.notifications add column if not exists household_id text;
-alter table public.notifications drop constraint if exists notifications_target_view_check;
-alter table public.notifications
-  add constraint notifications_target_view_check
-  check (target_view in ('landing', 'community', 'household', 'smart', 'history', 'finance', 'alerts', 'profile'));
-
--- 10. Direct Messages (Family Group Chat)
-create table if not exists public.direct_messages (
-  id text primary key default ('msg-' || replace(gen_random_uuid()::text, '-', '')),
-  household_id text,
-  sender_id text not null,
-  sender_name text not null check (char_length(trim(sender_name)) between 1 and 100),
-  avatar_key text not null default 'thiri',
-  text text not null check (char_length(trim(text)) between 1 and 2000),
-  time_label text not null default 'ယခုလေးတင်',
-  created_at timestamptz not null default now()
-);
-
-alter table public.direct_messages add column if not exists household_id text;
+create index if not exists idx_notifications_household_created on public.notifications (household_id, created_at desc);
 
 -- ============================================================================
 -- Row Level Security (RLS)
--- Server routes use SUPABASE_SERVICE_ROLE_KEY securely on the backend.
+-- Backend API routes enforce auth + household isolation using SUPABASE_SERVICE_ROLE_KEY.
 -- ============================================================================
 alter table public.family_members enable row level security;
 alter table public.forum_posts enable row level security;
@@ -289,4 +272,3 @@ alter table public.finance_entries enable row level security;
 alter table public.finance_budgets enable row level security;
 alter table public.family_history enable row level security;
 alter table public.notifications enable row level security;
-alter table public.direct_messages enable row level security;

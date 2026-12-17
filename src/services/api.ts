@@ -10,6 +10,7 @@ import type {
   ForumPost,
   GeneratedMemberCredentials,
   HouseholdTask,
+  MotherDirectoryItem,
   NotificationItem,
   PublicSummary,
   SmartSuggestion,
@@ -24,6 +25,7 @@ export interface BootstrapResponse {
   error?: string;
   data?: {
     members: FamilyMember[];
+    otherMoms?: MotherDirectoryItem[];
     posts: ForumPost[];
     tasks: HouseholdTask[];
     suggestions: SmartSuggestion[];
@@ -134,8 +136,8 @@ export const api = {
   createMember(member: {
     id: string;
     name: string;
-    roleLabel: string;
-    occupationRole: string;
+    roleLabel?: string;
+    occupationRole?: string;
     availableSlots: TimeSlot[];
     handle?: string;
     avatarKey: AvatarKey;

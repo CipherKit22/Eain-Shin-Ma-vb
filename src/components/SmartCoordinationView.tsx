@@ -3,7 +3,6 @@ import {
   TASK_CATEGORY_LABELS,
   TRANSLATIONS,
   formatDigits,
-  formatOccupationRole,
   localizeTimeLabel,
   type Language,
 } from '../i18n/translations';
@@ -276,9 +275,6 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                 <div className="flex flex-col min-w-0">
                   <span className="font-title text-title-md text-light-on-surface truncate">
                     {member.name}
-                  </span>
-                  <span className="text-label-sm text-light-on-surface-variant truncate">
-                    {member.roleLabel} · {formatOccupationRole(member.occupationRole, language)}
                   </span>
                 </div>
               </div>

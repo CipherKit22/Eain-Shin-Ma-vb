@@ -2,7 +2,6 @@ import React from 'react';
 import {
   TRANSLATIONS,
   formatDigits,
-  formatOccupationRole,
   type Language,
 } from '../i18n/translations';
 import type {
@@ -11,7 +10,6 @@ import type {
   AvatarKey,
   FamilyMember,
   GeneratedMemberCredentials,
-  OccupationRole,
   TimeSlot,
 } from '../types';
 import { Avatar } from './Avatar';
@@ -30,8 +28,6 @@ interface ProfileViewProps {
   onDismissCredentials: () => void;
   onCreateMember: (payload: {
     name: string;
-    roleLabel: string;
-    occupationRole: OccupationRole;
     availableSlots: TimeSlot[];
     avatarKey: AvatarKey;
     loginId?: string;
@@ -40,7 +36,6 @@ interface ProfileViewProps {
   onUpdateAvailability: (memberId: string, status: AvailabilityStatus, label: string) => void;
   onUpdateSchedule: (
     memberId: string,
-    occupationRole: string,
     availableSlots: TimeSlot[]
   ) => Promise<boolean> | boolean;
   onResetCredentials: (memberId: string) => Promise<void> | void;
@@ -48,24 +43,12 @@ interface ProfileViewProps {
   onLogout: () => void;
 }
 
-const RELATION_OPTIONS: {
-  key: Exclude<AvatarKey, 'anon'>;
-  label: { my: string; en: string };
-}[] = [
-  { key: 'koaung', label: { my: 'ဖေဖေ', en: 'Father' } },
-  { key: 'maungmaung', label: { my: 'သား', en: 'Son' } },
-  { key: 'hinn', label: { my: 'သမီး', en: 'Daughter' } },
-  { key: 'maymay', label: { my: 'ညီမ / အစ်မ', en: 'Sister / Relative' } },
-  { key: 'thiri', label: { my: 'မိသားစုဝင်', en: 'Family Member' } },
-];
-
-const OCCUPATION_OPTIONS: OccupationRole[] = [
-  'student',
-  'office_worker',
-  'homemaker',
-  'self_employed',
-  'rest',
-  'other',
+const AVATAR_KEYS: Exclude<AvatarKey, 'anon'>[] = [
+  'koaung',
+  'maungmaung',
+  'hinn',
+  'maymay',
+  'thiri',
 ];
 
 const STATUS_DOTS: Record<AvailabilityStatus, string> = {
@@ -113,9 +96,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   // Add Member Form State
   const [name, setName] = React.useState('');
-  const [avatarKey, setAvatarKey] = React.useState<Exclude<AvatarKey, 'anon'>>('koaung');
-  const [roleLabel, setRoleLabel] = React.useState(RELATION_OPTIONS[0].label[language]);
-  const [occupationRole, setOccupationRole] = React.useState<OccupationRole>('office_worker');
   const [slots, setSlots] = React.useState<TimeSlot[]>([
     { id: 'slot-init-1', from: '07:00', to: '08:30' },
     { id: 'slot-init-2', from: '18:00', to: '20:00' },
@@ -127,9 +107,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   // Own Schedule Editor State
   const [editingOwnSchedule, setEditingOwnSchedule] = React.useState(false);
-  const [ownOccupation, setOwnOccupation] = React.useState<string>(
-    currentUser?.occupationRole || 'homemaker'
-  );
   const [ownSlots, setOwnSlots] = React.useState<TimeSlot[]>(
     currentUser?.availableSlots?.length
       ? currentUser.availableSlots
@@ -143,13 +120,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [resettingMemberId, setResettingMemberId] = React.useState<string | null>(null);
 
   React.useEffect(() => {
-    const matched = RELATION_OPTIONS.find((opt) => opt.key === avatarKey);
-    if (matched) setRoleLabel(matched.label[language]);
-  }, [avatarKey, language]);
-
-  React.useEffect(() => {
     if (currentUser) {
-      setOwnOccupation(currentUser.occupationRole || 'other');
       setOwnSlots(
         currentUser.availableSlots?.length
           ? currentUser.availableSlots
@@ -159,7 +130,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   }, [currentUser]);
 
   const activeName = currentUser?.name ?? authUser?.name ?? '';
-  const activeRole = currentUser?.roleLabel ?? authUser?.roleLabel ?? '';
   const activeAvatar = currentUser?.avatarKey ?? authUser?.avatarKey ?? 'thiri';
   const contactText = authUser?.phone || authUser?.email || (authUser?.loginId ? `ID: ${authUser.loginId}` : '—');
 
@@ -198,11 +168,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const handleAddMemberSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !roleLabel.trim()) {
+    if (!name.trim()) {
       setError(
         language === 'my'
-          ? 'အမည်နှင့် တော်စပ်ပုံကို ဖြည့်သွင်းပါ။'
-          : 'Please enter both name and relationship.'
+          ? 'အမည်ကို ဖြည့်သွင်းပါ။'
+          : 'Please enter the family member name.'
       );
       return;
     }
@@ -233,16 +203,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
     setError('');
     setSubmitting(true);
+    const autoAvatarKey = AVATAR_KEYS[members.length % AVATAR_KEYS.length];
     const ok = await onCreateMember({
       name: name.trim(),
-      roleLabel: roleLabel.trim(),
-      occupationRole,
       availableSlots: slots.map((s, idx) => ({
         id: s.id || `slot-${idx + 1}`,
         from: s.from,
         to: s.to,
       })),
-      avatarKey,
+      avatarKey: autoAvatarKey,
       loginId: customLoginId.trim() || undefined,
       password: customPassword.trim() || undefined,
     });
@@ -268,7 +237,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
     setOwnScheduleError('');
     setSavingOwnSchedule(true);
-    const ok = await onUpdateSchedule(currentUser.id, ownOccupation, ownSlots);
+    const ok = await onUpdateSchedule(currentUser.id, ownSlots);
     setSavingOwnSchedule(false);
     if (ok) {
       setEditingOwnSchedule(false);
@@ -295,96 +264,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </button>
       </div>
 
-      {/* Generated Member Credentials Banner */}
-      {generatedCredentials && (
-        <section
-          role="region"
-          aria-label={t.credentialsCardTitle}
-          className="bg-status-green-bg border-2 border-status-green/50 rounded-2xl p-5 flex flex-col gap-3 shadow-sm"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="material-symbols-outlined text-title-lg text-status-green">
-                key
-              </span>
-              <h2 className="font-display text-title-md font-bold text-status-green-text">
-                {t.credentialsCardTitle} · {generatedCredentials.name}
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={onDismissCredentials}
-              aria-label="Close"
-              className="p-1.5 rounded-lg text-status-green-text hover:bg-white/60 cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-title-md">close</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="bg-white border border-status-green/30 rounded-xl px-4 py-2.5 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <span className="block text-[11px] font-label text-light-on-surface-variant">
-                  Login ID
-                </span>
-                <span className="font-mono text-title-md font-bold text-light-on-surface select-all">
-                  {generatedCredentials.loginId}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => void handleCopy(generatedCredentials.loginId, 'id')}
-                className="px-2.5 py-1 rounded-lg bg-light-surface-container text-label-sm font-label text-light-on-surface hover:bg-light-surface-container-high cursor-pointer shrink-0"
-              >
-                {copiedField === 'id' ? '✓' : t.copyBtn}
-              </button>
-            </div>
-
-            <div className="bg-white border border-status-green/30 rounded-xl px-4 py-2.5 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <span className="block text-[11px] font-label text-light-on-surface-variant">
-                  {t.authPasswordLabel}
-                </span>
-                <span className="font-mono text-title-md font-bold text-light-on-surface select-all">
-                  {generatedCredentials.password}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => void handleCopy(generatedCredentials.password, 'pw')}
-                className="px-2.5 py-1 rounded-lg bg-light-surface-container text-label-sm font-label text-light-on-surface hover:bg-light-surface-container-high cursor-pointer shrink-0"
-              >
-                {copiedField === 'pw' ? '✓' : t.copyBtn}
-              </button>
-            </div>
-          </div>
-
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() =>
-                void handleCopy(
-                  `Login ID: ${generatedCredentials.loginId}\nPassword: ${generatedCredentials.password}`,
-                  'both'
-                )
-              }
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-light-primary text-light-on-primary font-label text-label-sm font-semibold cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-body-md">content_copy</span>
-              <span>
-                {copiedField === 'both'
-                  ? language === 'my'
-                    ? 'ကူးယူပြီးပါပြီ'
-                    : 'Copied both!'
-                  : language === 'my'
-                  ? 'ID နှင့် စကားဝှက် နှစ်ခုလုံး ကူးယူမယ်'
-                  : 'Copy ID & Password'}
-              </span>
-            </button>
-          </div>
-        </section>
-      )}
-
       {/* Main Account & Stats Card */}
       <section className="bg-white border border-light-outline-variant rounded-2xl p-5 sm:p-6 flex flex-col gap-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
@@ -395,26 +274,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <h2 className="font-display text-headline-sm text-light-on-surface truncate">
                   {activeName}
                 </h2>
-                {authUser && (
+                {authUser && (authUser.role === 'admin' || authUser.role === 'mother') && (
                   <span className="px-2.5 py-0.5 rounded-lg bg-light-primary-container text-light-on-primary-container font-label text-label-sm font-semibold uppercase">
                     {authUser.role === 'admin'
                       ? 'Admin'
-                      : authUser.role === 'mother'
-                      ? language === 'my'
-                        ? 'မိခင် (အကုန်သုံးနိုင်)'
-                        : 'Mother'
                       : language === 'my'
-                      ? 'မိသားစုဝင်'
-                      : 'Member'}
+                      ? 'မိခင် (အကုန်သုံးနိုင်)'
+                      : 'Mother'}
                   </span>
                 )}
               </div>
-              <p className="text-body-md text-light-on-surface-variant truncate">
-                {activeRole}
-                {currentUser?.occupationRole
-                  ? ` · ${formatOccupationRole(currentUser.occupationRole, language)}`
-                  : ''}
-              </p>
               <p className="text-label-md text-light-on-surface-variant font-mono truncate">
                 {contactText}
               </p>
@@ -504,23 +373,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 onSubmit={(e) => void handleSaveOwnSchedule(e)}
                 className="bg-light-surface-container-low rounded-xl p-4 border border-light-outline-variant flex flex-col gap-3"
               >
-                <label className="flex flex-col gap-1 max-w-xs">
-                  <span className="font-label text-label-sm text-light-on-surface">
-                    {t.memberOccupationLabel}
-                  </span>
-                  <select
-                    value={ownOccupation}
-                    onChange={(e) => setOwnOccupation(e.target.value)}
-                    className="px-3 py-2 rounded-xl bg-white border border-light-outline-variant text-body-md"
-                  >
-                    {OCCUPATION_OPTIONS.map((roleKey) => (
-                      <option key={roleKey} value={roleKey}>
-                        {formatOccupationRole(roleKey, language)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between">
                     <span className="font-label text-label-sm text-light-on-surface">
@@ -692,7 +544,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             </span>
                           </div>
                           <span className="text-label-md text-light-on-surface-variant truncate">
-                            {m.roleLabel} · {formatOccupationRole(m.occupationRole, language)} ·{' '}
                             {formatDigits(m.weeklyHours, language)} {t.hoursPerWeek}
                           </span>
                           {m.loginId && (
@@ -801,42 +652,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               />
             </label>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-md text-light-on-surface">
-                  {t.memberRoleLabel}
-                </span>
-                <select
-                  value={avatarKey}
-                  onChange={(e) => setAvatarKey(e.target.value as Exclude<AvatarKey, 'anon'>)}
-                  className="px-3 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md focus:border-light-primary focus:outline-none"
-                >
-                  {RELATION_OPTIONS.map((opt) => (
-                    <option key={opt.key} value={opt.key}>
-                      {opt.label[language]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-md text-light-on-surface">
-                  {t.memberOccupationLabel}
-                </span>
-                <select
-                  value={occupationRole}
-                  onChange={(e) => setOccupationRole(e.target.value as OccupationRole)}
-                  className="px-3 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md focus:border-light-primary focus:outline-none"
-                >
-                  {OCCUPATION_OPTIONS.map((roleKey) => (
-                    <option key={roleKey} value={roleKey}>
-                      {formatOccupationRole(roleKey, language)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
             {/* Multiple Available Time Slots */}
             <div className="flex flex-col gap-2 pt-1">
               <div className="flex items-center justify-between gap-2">
@@ -942,31 +757,37 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         )}
       </div>
 
-      {/* Immediate Member Credentials Dialog (Always Visible on Mobile & Desktop) */}
+      {/* Immediate Member Creation / Credentials Modal Box */}
       {generatedCredentials && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="creds-modal-title"
-          className="fixed inset-0 z-50 bg-light-on-surface/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+          className="fixed inset-0 z-50 bg-light-on-surface/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fade-slide"
         >
           <div className="bg-white border-2 border-status-green/50 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl flex flex-col gap-4 max-h-[90dvh] overflow-y-auto">
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-status-green-bg text-status-green flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-                    key
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-xl bg-status-green-bg text-status-green flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-headline-sm" aria-hidden="true">
+                    {generatedCredentials.mode === 'reset' ? 'key' : 'check_circle'}
                   </span>
                 </div>
                 <div className="min-w-0">
                   <h2
                     id="creds-modal-title"
-                    className="font-display text-title-lg font-bold text-light-on-surface truncate"
+                    className="font-display text-title-lg font-bold text-light-on-surface"
                   >
-                    {generatedCredentials.name}
+                    {generatedCredentials.mode === 'reset'
+                      ? language === 'my'
+                        ? `${generatedCredentials.name} အတွက် Login အသစ်`
+                        : `Login updated for ${generatedCredentials.name}`
+                      : language === 'my'
+                      ? `${generatedCredentials.name} ကို အောင်မြင်စွာ ဖန်တီးပြီးပါပြီ`
+                      : `Successfully created ${generatedCredentials.name}`}
                   </h2>
-                  <p className="text-label-sm text-light-on-surface-variant">
-                    {t.credentialsCardTitle}
+                  <p className="text-label-sm text-light-on-surface-variant mt-0.5">
+                    {t.credentialsCardHint}
                   </p>
                 </div>
               </div>

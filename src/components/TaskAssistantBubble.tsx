@@ -3,7 +3,6 @@ import {
   TASK_CATEGORY_LABELS,
   TRANSLATIONS,
   formatDigits,
-  formatOccupationRole,
   localizeTimeLabel,
   type Language,
 } from '../i18n/translations';
@@ -37,30 +36,7 @@ function formatSlots(member: FamilyMember, language: Language): string {
 
 function findMentionedMember(text: string, members: FamilyMember[]): FamilyMember | undefined {
   const lower = text.toLowerCase();
-  const byNameOrRole = members.find(
-    (m) =>
-      lower.includes(m.name.toLowerCase()) ||
-      lower.includes(m.roleLabel.toLowerCase()) ||
-      lower.includes(m.occupationRole.toLowerCase())
-  );
-  if (byNameOrRole) return byNameOrRole;
-
-  if (/son|သား/.test(lower)) {
-    return members.find((m) => /son|သား/i.test(m.roleLabel) || m.avatarKey === 'maungmaung');
-  }
-  if (/daughter|သမီး/.test(lower)) {
-    return members.find((m) => /daughter|သမီး/i.test(m.roleLabel) || m.avatarKey === 'hinn');
-  }
-  if (/father|dad|အဖေ|ဖေဖေ/.test(lower)) {
-    return members.find((m) => /father|dad|အဖေ|ဖေဖေ/i.test(m.roleLabel) || m.avatarKey === 'koaung');
-  }
-  if (/student|ကျောင်း/.test(lower)) {
-    return members.find((m) => m.occupationRole === 'student');
-  }
-  if (/office|ရုံး/.test(lower)) {
-    return members.find((m) => m.occupationRole === 'office_worker');
-  }
-  return undefined;
+  return members.find((m) => lower.includes(m.name.toLowerCase()));
 }
 
 function buildDeterministicReply(
@@ -114,14 +90,14 @@ function buildDeterministicReply(
       }`,
       text:
         language === 'my'
-          ? `${mentionedMember.name} (${mentionedMember.roleLabel}) သည် ယခုအချိန်တွင် ကူညီနိုင်ပါသည်။\n• အားလပ်ချိန်: ${formatSlots(
+          ? `${mentionedMember.name} သည် ယခုအချိန်တွင် ကူညီနိုင်ပါသည်။\n• အားလပ်ချိန်: ${formatSlots(
               mentionedMember,
               language
             )}\n• ယခုအပတ် တာဝန်: ${formatDigits(
               mentionedMember.weeklyHours,
               language
             )} နာရီ (ကျန်တာဝန် ${formatDigits(openForMember, language)} ခု)`
-          : `${mentionedMember.name} (${mentionedMember.roleLabel}) is currently free to help.\n• Free slots: ${formatSlots(
+          : `${mentionedMember.name} is currently free to help.\n• Free slots: ${formatSlots(
               mentionedMember,
               language
             )}\n• Current weekly load: ${mentionedMember.weeklyHours} hrs (${openForMember} open task${
@@ -142,14 +118,14 @@ function buildDeterministicReply(
             : `Lightest load: ${lightest.name}`,
         text:
           language === 'my'
-            ? `လောလောဆယ် အားလုံး အလုပ်များနေသည် သို့မဟုတ် အနားယူနေကြပါသည်။ အလုပ်ဝန်အနည်းဆုံးမှာ ${lightest.name} (${lightest.roleLabel}, ${formatDigits(
+            ? `လောလောဆယ် အားလုံး အလုပ်များနေသည် သို့မဟုတ် အနားယူနေကြပါသည်။ အလုပ်ဝန်အနည်းဆုံးမှာ ${lightest.name} (${formatDigits(
                 lightest.weeklyHours,
                 language
               )} နာရီ/ပတ်) ဖြစ်ပြီး အားလပ်ချိန် (${formatSlots(
                 lightest,
                 language
               )}) တွင် ကူညီနိုင်ပါသည်။`
-            : `Everyone is currently marked Busy or Resting. ${lightest.name} (${lightest.roleLabel}, ${lightest.weeklyHours} hrs/wk) has the lightest weekly load with free slots at ${formatSlots(
+            : `Everyone is currently marked Busy or Resting. ${lightest.name} (${lightest.weeklyHours} hrs/wk) has the lightest weekly load with free slots at ${formatSlots(
                 lightest,
                 language
               )}.`,
@@ -162,7 +138,7 @@ function buildDeterministicReply(
     const lines = candidates
       .map(
         (m) =>
-          `• ${m.name} (${m.roleLabel}) — ${
+          `• ${m.name} — ${
             m.availability === 'available'
               ? language === 'my'
                 ? 'အားလပ်နေသည်'
@@ -204,11 +180,11 @@ function buildDeterministicReply(
         highlight: bestAlt.name,
         text:
           language === 'my'
-            ? `လောလောဆယ် အလုပ်များနေသူ မရှိပါ။ ${bestAlt.name} (${bestAlt.roleLabel}) သည် အားလပ်နေပြီး (${formatSlots(
+            ? `လောလောဆယ် အလုပ်များနေသူ မရှိပါ။ ${bestAlt.name} သည် အားလပ်နေပြီး (${formatSlots(
                 bestAlt,
                 language
               )}) တွင် ကူညီပေးနိုင်ပါသည်။`
-            : `No one is marked Busy right now. ${bestAlt.name} (${bestAlt.roleLabel}) is free during ${formatSlots(
+            : `No one is marked Busy right now. ${bestAlt.name} is free during ${formatSlots(
                 bestAlt,
                 language
               )}.`,
@@ -225,9 +201,9 @@ function buildDeterministicReply(
       availableAlternates.length > 0
         ? availableAlternates
             .slice(0, 2)
-            .map((m) => `• ${m.name} (${m.roleLabel}) · ${formatSlots(m, language)}`)
+            .map((m) => `• ${m.name} · ${formatSlots(m, language)}`)
             .join('\n')
-        : `• ${pick.name} (${pick.roleLabel}) · ${formatSlots(pick, language)}`;
+        : `• ${pick.name} · ${formatSlots(pick, language)}`;
 
     return {
       highlight:
@@ -236,10 +212,10 @@ function buildDeterministicReply(
           : `Reassign from ${busyTarget.name} → ${pick.name}`,
       text:
         language === 'my'
-          ? `${busyTarget.name} (${busyTarget.roleLabel}) သည် "${
+          ? `${busyTarget.name} သည် "${
               busyTarget.availability === 'rest' ? 'အနားယူနေသည်' : 'အလုပ်များနေသည်'
             }" ဖြစ်နေပါသည်။ အစားထိုးကူညီနိုင်သူများ -\n${altSummary}`
-          : `${busyTarget.name} (${busyTarget.roleLabel}) is marked ${
+          : `${busyTarget.name} is marked ${
               busyTarget.availability === 'rest' ? 'Rest' : 'Busy'
             }. Best available alternatives:\n${altSummary}`,
       actionView: 'smart',
@@ -291,13 +267,7 @@ function buildDeterministicReply(
 
   if (key === 'time_slots') {
     const slotList = members
-      .map(
-        (m) =>
-          `• ${m.name} (${formatOccupationRole(m.occupationRole, language)}): ${formatSlots(
-            m,
-            language
-          )}`
-      )
+      .map((m) => `• ${m.name}: ${formatSlots(m, language)}`)
       .join('\n');
     return {
       text:

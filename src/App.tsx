@@ -26,6 +26,7 @@ import type {
   ForumPost,
   GeneratedMemberCredentials,
   HouseholdTask,
+  MotherDirectoryItem,
   NotificationItem,
   OccupationRole,
   SmartSuggestion,
@@ -93,6 +94,7 @@ export default function App() {
 
   // Live Supabase state (loaded ONLY when authenticated)
   const [members, setMembers] = React.useState<FamilyMember[]>([]);
+  const [otherMoms, setOtherMoms] = React.useState<MotherDirectoryItem[]>([]);
   const [posts, setPosts] = React.useState<ForumPost[]>([]);
   const [tasks, setTasks] = React.useState<HouseholdTask[]>([]);
   const [suggestions, setSuggestions] = React.useState<SmartSuggestion[]>([]);
@@ -180,6 +182,7 @@ export default function App() {
     api.setAccessToken(null);
     setAuthUser(null);
     setMembers([]);
+    setOtherMoms([]);
     setPosts([]);
     setTasks([]);
     setSuggestions([]);
@@ -231,6 +234,7 @@ export default function App() {
     }
     setDbStatus('ready');
     setMembers(res.data.members);
+    setOtherMoms(res.data.otherMoms ?? []);
     setPosts(res.data.posts);
     setTasks(res.data.tasks);
     setSuggestions(res.data.suggestions);
@@ -356,8 +360,8 @@ export default function App() {
   // Family Member Management Handlers (Mother & Admin)
   const handleCreateMember = async (payload: {
     name: string;
-    roleLabel: string;
-    occupationRole: OccupationRole;
+    roleLabel?: string;
+    occupationRole?: OccupationRole;
     availableSlots: TimeSlot[];
     avatarKey: AvatarKey;
     loginId?: string;
@@ -369,14 +373,16 @@ export default function App() {
       .replace(/[^a-z0-9_]/g, '')
       .slice(0, 20);
     const handle = `@${handleBase || `member_${id.slice(-4)}`}`;
+    const cleanRoleLabel = payload.roleLabel ?? 'Member';
+    const cleanOccupationRole = payload.occupationRole ?? 'other';
 
     try {
       const res = await withActionLoader(() =>
         api.createMember({
           id,
           name: payload.name,
-          roleLabel: payload.roleLabel,
-          occupationRole: payload.occupationRole,
+          roleLabel: cleanRoleLabel,
+          occupationRole: cleanOccupationRole,
           availableSlots: payload.availableSlots,
           handle,
           avatarKey: payload.avatarKey,
@@ -392,8 +398,8 @@ export default function App() {
         loginId: res.credentials.loginId,
         systemRole: 'member',
         name: payload.name,
-        roleLabel: payload.roleLabel,
-        occupationRole: payload.occupationRole,
+        roleLabel: cleanRoleLabel,
+        occupationRole: cleanOccupationRole,
         availableSlots: payload.availableSlots,
         handle,
         avatarKey: payload.avatarKey,
@@ -403,10 +409,10 @@ export default function App() {
         isRestDay: false,
       };
       setMembers((prev) => [...prev, newMember]);
-      setGeneratedCredentials(res.credentials);
+      setGeneratedCredentials({ ...res.credentials, mode: 'created' });
       setSessionCredentials((prev) => ({
         ...prev,
-        [res.credentials.memberId]: res.credentials,
+        [res.credentials.memberId]: { ...res.credentials, mode: 'created' },
       }));
       refreshHistory();
       showToast(
@@ -430,10 +436,10 @@ export default function App() {
   const handleResetCredentials = async (memberId: string) => {
     try {
       const res = await withActionLoader(() => api.resetMemberCredentials(memberId));
-      setGeneratedCredentials(res.credentials);
+      setGeneratedCredentials({ ...res.credentials, mode: 'reset' });
       setSessionCredentials((prev) => ({
         ...prev,
-        [res.credentials.memberId]: res.credentials,
+        [res.credentials.memberId]: { ...res.credentials, mode: 'reset' },
       }));
       setMembers((prev) =>
         prev.map((m) =>
@@ -483,17 +489,14 @@ export default function App() {
 
   const handleUpdateSchedule = async (
     memberId: string,
-    occupationRole: string,
     availableSlots: TimeSlot[]
   ): Promise<boolean> => {
     const prevMembers = members;
     setMembers((prev) =>
-      prev.map((m) =>
-        m.id === memberId ? { ...m, occupationRole, availableSlots } : m
-      )
+      prev.map((m) => (m.id === memberId ? { ...m, availableSlots } : m))
     );
     try {
-      await withActionLoader(() => api.updateMember(memberId, { occupationRole, availableSlots }));
+      await withActionLoader(() => api.updateMember(memberId, { availableSlots }));
       showToast(
         language === 'my'
           ? 'အားလပ်ချိန်ဇယားကို သိမ်းဆည်းပြီးပါပြီ။'
@@ -1153,6 +1156,7 @@ export default function App() {
             <CommunityView
               language={language}
               posts={posts}
+              otherMoms={otherMoms}
               currentUser={currentUser}
               activeCategory={activeCategory}
               onCategoryChange={setActiveCategory}

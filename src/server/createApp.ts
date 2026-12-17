@@ -773,6 +773,7 @@ export function createApiApp(): Express {
 
       const [
         membersRes,
+        otherMomsRes,
         postsRes,
         commentsRes,
         tasksRes,
@@ -784,6 +785,13 @@ export function createApiApp(): Express {
         notificationsRes,
       ] = await Promise.all([
         scopeHousehold(supabase.from('family_members').select('*')).order('created_at', { ascending: true }),
+        isMotherOrAdmin
+          ? supabase
+              .from('family_members')
+              .select('id, name, handle, avatar_key, availability')
+              .eq('system_role', 'mother')
+              .order('created_at', { ascending: false })
+          : Promise.resolve({ data: [], error: null }),
         isMotherOrAdmin
           ? supabase.from('forum_posts').select('*').order('created_at', { ascending: false })
           : Promise.resolve({ data: [], error: null }),
@@ -809,6 +817,7 @@ export function createApiApp(): Express {
 
       const anyError =
         membersRes.error ||
+        otherMomsRes.error ||
         postsRes.error ||
         commentsRes.error ||
         tasksRes.error ||
@@ -834,6 +843,26 @@ export function createApiApp(): Express {
             (n: any) => n.target_view !== 'community' && n.target_view !== 'finance'
           );
 
+      const momPostCounts = new Map<string, number>();
+      for (const p of postsRes.data ?? []) {
+        if (!p.is_anonymous && typeof p.author_id === 'string') {
+          momPostCounts.set(p.author_id, (momPostCounts.get(p.author_id) ?? 0) + 1);
+        }
+      }
+
+      const otherMoms = isMotherOrAdmin
+        ? (otherMomsRes.data ?? [])
+            .filter((m: any) => m.id !== authUser.id && m.id !== authUser.memberId)
+            .map((m: any) => ({
+              id: m.id,
+              name: m.name,
+              handle: m.handle,
+              avatarKey: ALLOWED_AVATAR_KEYS.has(m.avatar_key) ? m.avatar_key : 'thiri',
+              availability: ALLOWED_AVAILABILITY.has(m.availability) ? m.availability : 'available',
+              postsCount: momPostCounts.get(m.id) ?? 0,
+            }))
+        : [];
+
       return res.json({
         configured: true,
         schemaReady: true,
@@ -855,6 +884,7 @@ export function createApiApp(): Express {
             weeklyHours: Number(m.weekly_hours),
             isRestDay: Boolean(m.is_rest_day),
           })),
+          otherMoms,
           posts: (postsRes.data ?? []).map((p: any) => {
             const createdMs = p.created_at ? new Date(p.created_at).getTime() : Date.now();
             const computedMinutes = Math.max(0, Math.floor((Date.now() - createdMs) / 60000));
@@ -1014,19 +1044,19 @@ export function createApiApp(): Express {
       typeof name !== 'string' ||
       !name.trim() ||
       name.length > 100 ||
-      typeof roleLabel !== 'string' ||
-      !roleLabel.trim() ||
-      roleLabel.length > 60 ||
       !cleanSlots ||
       cleanSlots.length === 0
     ) {
       return res.status(400).json({
-        error: 'Please enter name, role, and at least one valid available time slot (From < To).',
+        error: 'Please enter name and at least one valid available time slot (From < To).',
       });
     }
 
     const cleanName = name.trim();
-    const cleanRoleLabel = roleLabel.trim();
+    const cleanRoleLabel =
+      typeof roleLabel === 'string' && roleLabel.trim()
+        ? roleLabel.trim().slice(0, 60)
+        : 'Member';
     const cleanOccupation =
       typeof occupationRole === 'string' && occupationRole.trim()
         ? occupationRole.trim().slice(0, 60)
@@ -1118,7 +1148,7 @@ export function createApiApp(): Express {
         actorId: authUser.memberId || authUser.id,
         actorName: authUser.name,
         actionType: 'member_added',
-        summary: `${authUser.name} added ${cleanName} (${cleanRoleLabel} · ID: ${finalLoginId})`,
+        summary: `${authUser.name} added ${cleanName} (ID: ${finalLoginId})`,
         targetTitle: cleanName,
       });
 
