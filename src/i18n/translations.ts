@@ -67,7 +67,7 @@ export const TRANSLATIONS = {
     brandFull: 'Eain Shin Ma • အိမ်ရှင်မ',
     brandSubtitle: 'အိမ်ရှင်မ အသိုင်းအဝိုင်း',
     brandTagline: 'A Community That Feels Like Home',
-    loadingDb: 'Supabase Database မှ အချက်အလက်များ ရယူနေပါသည်...',
+    loadingDb: 'ခဏစောင့်ပါ...',
     dbNotConfigured:
       'Supabase Database ချိတ်ဆက်ရန် SUPABASE_URL နှင့် SUPABASE_SERVICE_ROLE_KEY ကို Server Environment Variables တွင် သတ်မှတ်ပေးပါ။',
     dbSchemaError:
