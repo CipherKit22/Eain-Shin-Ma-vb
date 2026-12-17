@@ -333,7 +333,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
           </div>
           <div className="min-w-0">
             <h1 className="font-display text-headline-sm sm:text-headline-md text-light-on-surface font-bold">
-              {isMy ? 'မိခင်များ ကလေးပစ္စည်း မျှဝေဈေး' : "Moms' Kids Share Market"}
+              {isMy ? 'မိခင်များ မျှဝေဈေး' : 'Markets'}
             </h1>
             <p className="text-body-sm text-light-on-surface-variant mt-0.5">
               {isMy

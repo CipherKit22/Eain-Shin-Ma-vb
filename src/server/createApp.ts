@@ -3810,7 +3810,7 @@ export function createApiApp(): Express {
         time_label: 'ယခုလေးတင်',
         minutes_ago: 0,
         category: 'parenting',
-        category_label: 'Kids Share Market',
+        category_label: 'Markets',
         title: cleanTitle,
         body: cleanDesc,
         image: cleanPhotos[0] ?? null,
