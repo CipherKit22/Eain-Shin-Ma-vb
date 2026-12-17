@@ -104,7 +104,7 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
   };
 
   return (
-    <main className="max-w-7xl mx-auto px-gutter-lg md:px-page-margin py-gutter-xl flex flex-col gap-gutter-xl pb-24 md:pb-gutter-2xl">
+    <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-page-margin py-5 sm:py-gutter-xl flex flex-col gap-5 sm:gap-gutter-xl pb-24 md:pb-gutter-2xl">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md">
         <div className="flex flex-col gap-gutter-xs">
           <h1 className="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
@@ -177,7 +177,7 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
                 className="w-full h-56 object-cover"
                 fallbackIcon="skillet"
               />
-              <div className="p-gutter-xl flex flex-col justify-between gap-gutter-md flex-1">
+              <div className="p-4 sm:p-gutter-xl flex flex-col justify-between gap-gutter-md flex-1">
                 <div className="flex flex-col gap-gutter-xs">
                   <div className="flex items-center justify-between gap-gutter-sm">
                     <span className="font-label text-label-md text-light-primary">
@@ -246,11 +246,11 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-recipe-title"
-          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-gutter-lg"
+          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-gutter-lg"
         >
           <form
             onSubmit={handleSubmit}
-            className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-xl w-full p-gutter-xl flex flex-col gap-gutter-md shadow-lg max-h-[90vh] overflow-y-auto"
+            className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-xl w-full p-4 sm:p-gutter-xl flex flex-col gap-gutter-md shadow-lg max-h-[90dvh] overflow-y-auto"
           >
             <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
               <h2
@@ -284,8 +284,8 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
               />
             </label>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm">
-              <label className="col-span-2 flex flex-col gap-gutter-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-gutter-sm">
+              <label className="sm:col-span-2 flex flex-col gap-gutter-xs">
                 <span className="font-label text-label-md">{t.recipeTypeLabel}</span>
                 <input
                   type="text"
@@ -472,7 +472,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   };
 
   return (
-    <main className="max-w-7xl mx-auto px-gutter-lg md:px-page-margin py-gutter-xl flex flex-col gap-gutter-xl pb-24 md:pb-gutter-2xl">
+    <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-page-margin py-5 sm:py-gutter-xl flex flex-col gap-5 sm:gap-gutter-xl pb-24 md:pb-gutter-2xl">
       <div className="flex flex-col gap-gutter-xs">
         <h1 className="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
           {t.financeTitle}
@@ -518,7 +518,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-4 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl flex flex-col gap-gutter-md"
+          className="lg:col-span-4 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 sm:p-gutter-xl flex flex-col gap-gutter-md"
         >
           <h2 className="font-title text-title-lg text-light-on-surface">{t.addFinanceTitle}</h2>
           <label className="flex flex-col gap-gutter-xs">
@@ -533,7 +533,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               className="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
             />
           </label>
-          <div className="grid grid-cols-2 gap-gutter-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
             <label className="flex flex-col gap-gutter-xs">
               <span className="font-label text-label-md">{t.entryTypeLabel}</span>
               <select
@@ -595,10 +595,10 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               {entries.map((entry) => (
                 <div
                   key={entry.id}
-                  className="p-gutter-lg flex items-center justify-between gap-gutter-md"
+                  className="p-4 sm:p-gutter-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-gutter-md"
                 >
-                  <div className="flex flex-col">
-                    <span className="font-title text-title-md text-light-on-surface">
+                  <div className="flex flex-col min-w-0">
+                    <span className="font-title text-title-md text-light-on-surface truncate">
                       {entry.title}
                     </span>
                     <span className="text-label-md text-light-on-surface-variant">
@@ -713,7 +713,7 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
   };
 
   return (
-    <main className="max-w-7xl mx-auto px-gutter-lg md:px-page-margin py-gutter-xl flex flex-col gap-gutter-xl pb-24 md:pb-gutter-2xl">
+    <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-page-margin py-5 sm:py-gutter-xl flex flex-col gap-5 sm:gap-gutter-xl pb-24 md:pb-gutter-2xl">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md">
         <div className="flex flex-col gap-gutter-xs">
           <h1 className="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface">
@@ -761,7 +761,7 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
                 className="w-full h-56 object-cover"
                 fallbackIcon="menu_book"
               />
-              <div className="p-gutter-xl flex flex-col justify-between gap-gutter-md flex-1">
+              <div className="p-4 sm:p-gutter-xl flex flex-col justify-between gap-gutter-md flex-1">
                 <div className="flex flex-col gap-gutter-xs">
                   <div className="flex items-center justify-between gap-gutter-sm">
                     <span className="font-label text-label-md text-light-secondary">
@@ -803,11 +803,11 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-article-title"
-          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-gutter-lg"
+          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-gutter-lg"
         >
           <form
             onSubmit={handleSubmit}
-            className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-xl w-full p-gutter-xl flex flex-col gap-gutter-md shadow-lg max-h-[90vh] overflow-y-auto"
+            className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-xl w-full p-4 sm:p-gutter-xl flex flex-col gap-gutter-md shadow-lg max-h-[90dvh] overflow-y-auto"
           >
             <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
               <h2

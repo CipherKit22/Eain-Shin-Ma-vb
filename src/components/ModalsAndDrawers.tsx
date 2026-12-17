@@ -86,9 +86,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="profile-modal-title"
-      className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
     >
-      <div className="bg-white border border-light-outline-variant rounded-2xl max-w-md w-full p-6 flex flex-col gap-5 shadow-xl max-h-[90vh] overflow-y-auto">
+      <div className="bg-white border border-light-outline-variant rounded-2xl max-w-md w-full p-4 sm:p-6 flex flex-col gap-4 sm:gap-5 shadow-xl max-h-[90dvh] overflow-y-auto">
         <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
           <h2 id="profile-modal-title" className="font-display text-headline-sm text-light-on-surface">
             {t.profileModalTitle}
@@ -194,35 +194,42 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               className="px-3.5 py-2 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
             />
           </label>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1.5">
-              <span className="font-label text-label-md text-light-on-surface">
-                {t.memberRoleLabel}
-              </span>
-              <input
-                type="text"
-                value={roleLabel}
-                onChange={(e) => setRoleLabel(e.target.value)}
-                placeholder={language === 'my' ? 'မေမေ / ဖေဖေ / သား' : 'Mother / Father / Son'}
-                className="px-3.5 py-2 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
-              />
-            </label>
-            <label className="flex flex-col gap-1.5">
-              <span className="font-label text-label-md text-light-on-surface">
-                {t.memberAvatarLabel}
-              </span>
-              <select
-                value={avatarKey}
-                onChange={(e) => setAvatarKey(e.target.value as AvatarKey)}
-                className="px-3.5 py-2 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
-              >
-                {AVATAR_OPTIONS.map((opt) => (
-                  <option key={opt.key} value={opt.key}>
-                    {opt.label[language]}
-                  </option>
-                ))}
-              </select>
-            </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="font-label text-label-md text-light-on-surface">
+              {t.memberRoleLabel}
+            </span>
+            <input
+              type="text"
+              value={roleLabel}
+              onChange={(e) => setRoleLabel(e.target.value)}
+              placeholder={language === 'my' ? 'မေမေ / ဖေဖေ / သား' : 'Mother / Father / Son'}
+              className="px-3.5 py-2 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md"
+            />
+          </label>
+          <div className="flex flex-col gap-1.5">
+            <span className="font-label text-label-md text-light-on-surface">
+              {t.memberAvatarLabel}
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {AVATAR_OPTIONS.map((opt) => {
+                const active = avatarKey === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setAvatarKey(opt.key)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-label-sm cursor-pointer transition-all ${
+                      active
+                        ? 'bg-light-primary-container border-light-primary text-light-on-primary-container font-semibold'
+                        : 'bg-light-surface-container-low border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container'
+                    }`}
+                  >
+                    <Avatar avatarKey={opt.key} alt={name.trim() || opt.label[language]} className="w-5 h-5" />
+                    <span>{opt.label[language]}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
           {error && <p className="text-label-md text-error">{error}</p>}
           <button
@@ -262,9 +269,9 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="notif-modal-title"
-      className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
     >
-      <div className="bg-white border border-light-outline-variant rounded-2xl max-w-lg w-full p-6 flex flex-col gap-4 shadow-xl">
+      <div className="bg-white border border-light-outline-variant rounded-2xl max-w-lg w-full p-4 sm:p-6 flex flex-col gap-4 shadow-xl max-h-[90dvh] overflow-y-auto">
         <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
           <h2 id="notif-modal-title" className="font-display text-headline-sm text-light-on-surface">
             {t.notificationsTitle}
@@ -351,9 +358,9 @@ export const MessagesModal: React.FC<MessagesModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="msg-modal-title"
-      className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
     >
-      <div className="bg-white border border-light-outline-variant rounded-2xl max-w-lg w-full p-6 flex flex-col gap-4 shadow-xl">
+      <div className="bg-white border border-light-outline-variant rounded-2xl max-w-lg w-full p-4 sm:p-6 flex flex-col gap-4 shadow-xl max-h-[90dvh]">
         <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
           <h2 id="msg-modal-title" className="font-display text-headline-sm text-light-on-surface">
             {t.messagesTitle}
@@ -429,11 +436,11 @@ export const MessagesModal: React.FC<MessagesModalProps> = ({
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               placeholder={t.messagePlaceholder}
-              className="flex-1 px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
+              className="min-w-0 flex-1 px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md"
             />
             <button
               type="submit"
-              className="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
+              className="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md shrink-0 cursor-pointer"
             >
               {t.sendMsgBtn}
             </button>
@@ -506,9 +513,9 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
     >
-      <div className="bg-white border border-light-outline-variant rounded-2xl max-w-2xl w-full p-6 flex flex-col gap-5 shadow-xl max-h-[90vh] overflow-y-auto">
+      <div className="bg-white border border-light-outline-variant rounded-2xl max-w-2xl w-full p-4 sm:p-6 flex flex-col gap-4 sm:gap-5 shadow-xl max-h-[90dvh] overflow-y-auto">
         <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
           <h2 className="font-display text-headline-sm text-light-on-surface">
             {recipe?.title ??

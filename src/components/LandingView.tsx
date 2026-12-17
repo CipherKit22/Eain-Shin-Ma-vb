@@ -176,19 +176,19 @@ export const LandingView: React.FC<LandingViewProps> = ({
     <div className="min-h-screen bg-light-surface text-light-on-surface flex flex-col">
       {/* Modern Frosted Top Welcome Header */}
       <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-light-outline-variant">
-        <div className="max-w-7xl mx-auto px-4 md:px-8 h-16 flex items-center justify-between gap-3">
-          <a href="#top" className="flex items-center gap-3 shrink-0">
-            <div className="w-10 h-10 rounded-xl bg-light-primary flex items-center justify-center text-light-on-primary shadow-xs">
-              <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-8 h-16 flex items-center justify-between gap-2 sm:gap-3">
+          <a href="#top" className="flex items-center gap-2 sm:gap-3 min-w-0 shrink">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-light-primary flex items-center justify-center text-light-on-primary shadow-xs shrink-0">
+              <span className="material-symbols-outlined text-title-md sm:text-title-lg" aria-hidden="true">
                 cottage
               </span>
             </div>
-            <div className="flex flex-col">
-              <span className="font-display text-title-md text-light-on-surface leading-tight whitespace-nowrap font-bold">
+            <div className="flex flex-col min-w-0">
+              <span className="font-display text-title-sm sm:text-title-md text-light-on-surface leading-tight truncate font-bold">
                 <span className="hidden sm:inline">{t.brandFull}</span>
                 <span className="sm:hidden">{t.brandName}</span>
               </span>
-              <span className="text-label-sm text-light-on-surface-variant hidden sm:block whitespace-nowrap">
+              <span className="text-label-sm text-light-on-surface-variant hidden sm:block truncate">
                 {t.brandTagline}
               </span>
             </div>
@@ -221,7 +221,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
             </a>
           </nav>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <LanguageSwitcher language={language} onChangeLanguage={onChangeLanguage} />
 
             {isAuthenticated ? (
@@ -239,7 +239,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('community')}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron font-label text-label-md font-semibold shadow-xs transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron font-label text-label-sm sm:text-label-md font-semibold shadow-xs transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <span>{t.authOpenWorkspace}</span>
                   <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
@@ -260,14 +260,14 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenAuth('login')}
-                  className="inline-flex items-center justify-center px-3.5 sm:px-4 py-2 rounded-xl bg-white border border-light-outline-variant text-light-on-surface font-label text-label-md font-semibold hover:bg-light-surface-container-low transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center justify-center px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-white border border-light-outline-variant text-light-on-surface font-label text-label-sm sm:text-label-md font-semibold hover:bg-light-surface-container-low transition-colors whitespace-nowrap cursor-pointer"
                 >
                   {t.authLoginBtn}
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenAuth('signup')}
-                  className="inline-flex items-center justify-center px-3.5 sm:px-5 py-2 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron font-label text-label-md font-semibold shadow-xs transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center justify-center px-2.5 sm:px-5 py-1.5 sm:py-2 rounded-xl bg-saffron hover:bg-saffron-hover text-on-saffron font-label text-label-sm sm:text-label-md font-semibold shadow-xs transition-colors whitespace-nowrap cursor-pointer"
                 >
                   {t.authSignupBtn}
                 </button>
@@ -615,11 +615,11 @@ export const LandingView: React.FC<LandingViewProps> = ({
                           onClick={() => onNavigate('community')}
                           className="bg-white border border-light-outline-variant rounded-2xl p-6 shadow-card flex flex-col gap-3 hover:border-light-primary transition-all cursor-pointer"
                         >
-                          <header className="flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-3">
+                          <header className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
                               <Avatar avatarKey={post.avatarKey} alt={post.authorName} className="w-10 h-10" />
-                              <div className="flex flex-col">
-                                <span className="font-label text-label-lg text-light-on-surface">
+                              <div className="flex flex-col min-w-0">
+                                <span className="font-label text-label-lg text-light-on-surface truncate">
                                   {post.authorName}
                                 </span>
                                 <span className="text-label-md text-light-on-surface-variant">
@@ -628,7 +628,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
                               </div>
                             </div>
                             <span
-                              className={`px-3 py-1 rounded-full font-label text-label-sm ${
+                              className={`px-3 py-1 rounded-full font-label text-label-sm shrink-0 ${
                                 i === 0
                                   ? 'bg-light-primary-container text-light-on-primary-container'
                                   : 'bg-light-secondary-container text-light-on-secondary-container'
@@ -948,8 +948,8 @@ export const LandingView: React.FC<LandingViewProps> = ({
         )}
 
         {/* Section 7: Join / Enter CTA */}
-        <section className="max-w-7xl mx-auto px-4 md:px-8 py-14">
-          <div className="bg-light-primary-container border border-light-primary/20 rounded-3xl p-8 md:p-12 flex flex-col md:flex-row items-center justify-between gap-6">
+        <section className="max-w-7xl mx-auto px-3 sm:px-4 md:px-8 py-12 sm:py-14">
+          <div className="bg-light-primary-container border border-light-primary/20 rounded-3xl p-6 sm:p-8 md:p-12 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
             <div className="flex flex-col gap-2 max-w-xl">
               <h2 className="font-display text-headline-lg-mobile md:text-headline-lg text-light-on-primary-container">
                 {t.ctaTitle}
@@ -988,7 +988,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
 
       {/* Global Footer */}
       <footer className="bg-white border-t border-light-outline-variant py-8">
-        <div className="max-w-7xl mx-auto px-4 md:px-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <div className="flex flex-col gap-1">
             <span className="font-display text-title-md text-light-on-surface font-bold">
               Eain Shin Ma (အိမ်ရှင်မ)
@@ -997,7 +997,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
               A Community That Feels Like Home. © 2026
             </span>
           </div>
-          <nav aria-label="Footer links" className="flex flex-wrap items-center gap-6">
+          <nav aria-label="Footer links" className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
             {['About Us', 'Community Guidelines', 'Privacy Policy', 'Terms of Service', 'Contact'].map(
               (topic) => (
                 <button

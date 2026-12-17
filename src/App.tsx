@@ -463,7 +463,7 @@ export default function App() {
       });
   };
 
-  const handleCreatePost = (payload: {
+  const handleCreatePost = async (payload: {
     category: Exclude<ForumCategoryId, 'all'>;
     title: string;
     body: string;
@@ -471,7 +471,7 @@ export default function App() {
     image?: string;
     tags?: string[];
     pollOptions?: string[];
-  }) => {
+  }): Promise<boolean> => {
     const authorId = currentUser?.id ?? 'anon';
     const newPost: ForumPost = {
       id: `post-${Date.now()}`,
@@ -510,20 +510,25 @@ export default function App() {
           : undefined,
     };
 
-    api
-      .createPost(newPost)
-      .then(() => {
-        setPosts((prev) => [newPost, ...prev]);
-      })
-      .catch((err) => {
-        showToast(
-          err instanceof Error
-            ? err.message
-            : language === 'my'
-            ? 'ပို့စ်တင်၍ မရပါ။'
-            : 'Could not publish discussion.'
-        );
-      });
+    try {
+      await api.createPost(newPost);
+      setPosts((prev) => [newPost, ...prev]);
+      showToast(
+        language === 'my'
+          ? 'ဆွေးနွေးမှုအသစ်ကို အောင်မြင်စွာ တင်ပြီးပါပြီ။'
+          : 'New discussion published.'
+      );
+      return true;
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : language === 'my'
+          ? 'ပို့စ်တင်၍ မရပါ။'
+          : 'Could not publish discussion.'
+      );
+      return false;
+    }
   };
 
   const handleDeletePost = (postId: string) => {

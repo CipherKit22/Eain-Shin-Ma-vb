@@ -126,9 +126,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
-      className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
     >
-      <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-3xl max-w-3xl w-full overflow-hidden shadow-xl grid grid-cols-1 md:grid-cols-12 max-h-[92vh]">
+      <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-3xl max-w-3xl w-full overflow-hidden shadow-xl grid grid-cols-1 md:grid-cols-12 max-h-[92dvh]">
         {/* Visual Side Panel */}
         <div className="hidden md:flex md:col-span-5 bg-light-surface-container p-6 flex-col justify-between gap-6 border-r border-light-outline-variant">
           <div className="flex flex-col gap-3">
@@ -180,7 +180,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         </div>
 
         {/* Form Panel */}
-        <div className="md:col-span-7 p-6 sm:p-8 flex flex-col gap-5 overflow-y-auto">
+        <div className="md:col-span-7 p-4 sm:p-8 flex flex-col gap-4 sm:gap-5 overflow-y-auto">
           <div className="flex items-start justify-between gap-4">
             <div className="flex flex-col gap-1">
               <h2 id="auth-modal-title" className="font-display text-headline-sm text-light-on-surface">

@@ -25,70 +25,76 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   return (
     <nav
       aria-label="Mobile bottom navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-light-outline-variant h-16 grid grid-cols-5 items-center shadow-sm"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-light-outline-variant min-h-16 grid grid-cols-5 items-center px-1 pb-[env(safe-area-inset-bottom)] shadow-sm"
     >
       <button
         type="button"
         onClick={() => onNavigate('landing')}
-        className={`flex flex-col items-center justify-center gap-gutter-xs cursor-pointer ${
-          currentView === 'landing' ? 'text-light-primary' : 'text-light-on-surface-variant'
+        className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-colors ${
+          currentView === 'landing'
+            ? 'text-light-primary font-semibold'
+            : 'text-light-on-surface-variant'
         }`}
       >
         <span className="material-symbols-outlined text-title-md" aria-hidden="true">
           home
         </span>
-        <span className="text-label-sm truncate max-w-full px-1">{t.navHome}</span>
+        <span className="text-[11px] leading-tight truncate max-w-full px-1">{t.navHome}</span>
       </button>
 
       <button
         type="button"
         onClick={() => onNavigate('community')}
-        className={`flex flex-col items-center justify-center gap-gutter-xs cursor-pointer ${
-          currentView === 'community' ? 'text-light-primary' : 'text-light-on-surface-variant'
+        className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-colors ${
+          currentView === 'community'
+            ? 'text-light-primary font-semibold'
+            : 'text-light-on-surface-variant'
         }`}
       >
         <span className="material-symbols-outlined text-title-md" aria-hidden="true">
           forum
         </span>
-        <span className="text-label-sm truncate max-w-full px-1">{t.navCommunity}</span>
+        <span className="text-[11px] leading-tight truncate max-w-full px-1">{t.navCommunity}</span>
       </button>
 
       <button
         type="button"
         onClick={() => onNavigate('household')}
-        className={`flex flex-col items-center justify-center gap-gutter-xs cursor-pointer ${
-          isHousehold ? 'text-light-primary' : 'text-light-on-surface-variant'
+        className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-colors ${
+          isHousehold
+            ? 'text-light-primary font-semibold'
+            : 'text-light-on-surface-variant'
         }`}
       >
         <span className="material-symbols-outlined text-title-md" aria-hidden="true">
           checklist
         </span>
-        <span className="text-label-sm truncate max-w-full px-1">{t.navHousehold}</span>
+        <span className="text-[11px] leading-tight truncate max-w-full px-1">{t.navHousehold}</span>
       </button>
 
       <button
         type="button"
         onClick={onOpenNotifications}
-        className="relative flex flex-col items-center justify-center gap-gutter-xs text-light-on-surface-variant cursor-pointer"
+        className="relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-light-on-surface-variant cursor-pointer"
       >
         <span className="material-symbols-outlined text-title-md" aria-hidden="true">
           notifications
         </span>
         {unreadNotifications > 0 && (
-          <span className="absolute top-1 right-4 w-2 h-2 rounded-full bg-light-primary" />
+          <span className="absolute top-1.5 right-4 w-2 h-2 rounded-full bg-light-primary" />
         )}
-        <span className="text-label-sm truncate max-w-full px-1">{t.navAlerts}</span>
+        <span className="text-[11px] leading-tight truncate max-w-full px-1">{t.navAlerts}</span>
       </button>
 
       <button
         type="button"
         onClick={onOpenProfile}
-        className="flex flex-col items-center justify-center gap-gutter-xs text-light-on-surface-variant cursor-pointer"
+        className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-light-on-surface-variant cursor-pointer"
       >
         <span className="material-symbols-outlined text-title-md" aria-hidden="true">
           person
         </span>
-        <span className="text-label-sm truncate max-w-full px-1">{t.navProfile}</span>
+        <span className="text-[11px] leading-tight truncate max-w-full px-1">{t.navProfile}</span>
       </button>
     </nav>
   );

@@ -185,7 +185,7 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
   };
 
   return (
-    <main className="max-w-7xl mx-auto px-gutter-lg md:px-page-margin py-gutter-xl flex flex-col gap-gutter-xl pb-24 md:pb-gutter-2xl">
+    <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-page-margin py-5 sm:py-gutter-xl flex flex-col gap-5 sm:gap-gutter-xl pb-24 md:pb-gutter-2xl">
       {/* Breadcrumb back to Household Board */}
       <div className="flex items-center justify-between flex-wrap gap-gutter-md">
         <button
@@ -317,7 +317,7 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
         {/* Left: Suggested Assignments & Task Exchange */}
         <div className="lg:col-span-7 flex flex-col gap-gutter-xl">
-          <div className="flex items-center justify-between gap-gutter-md">
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-gutter-md">
             <h2 className="font-headline text-headline-md text-light-on-surface">
               {t.suggestionsHeading}
             </h2>
@@ -346,7 +346,7 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
               return (
                 <article
                   key={sug.id}
-                  className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl flex flex-col gap-gutter-lg shadow-sm"
+                  className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 sm:p-gutter-xl flex flex-col gap-gutter-lg shadow-sm"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-gutter-md">
                     <div className="flex flex-col gap-gutter-xs">
@@ -480,7 +480,7 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
               return (
                 <article
                   key={ex.id}
-                  className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-xl flex flex-col gap-gutter-md shadow-sm"
+                  className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-4 sm:p-gutter-xl flex flex-col gap-gutter-md shadow-sm"
                 >
                   <div className="flex items-center justify-between gap-gutter-md flex-wrap">
                     <span
@@ -517,7 +517,7 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                         type="text"
                         value={exchangeTimeDraft}
                         onChange={(e) => setExchangeTimeDraft(e.target.value)}
-                        className="px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-body-md"
+                        className="min-w-0 flex-1 px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-body-md"
                       />
                       <button
                         type="button"
@@ -640,11 +640,11 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-suggestion-title"
-          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-gutter-lg"
+          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-gutter-lg"
         >
           <form
             onSubmit={handleSuggestionSubmit}
-            className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-lg w-full p-gutter-xl flex flex-col gap-gutter-md shadow-lg"
+            className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-lg w-full p-4 sm:p-gutter-xl flex flex-col gap-gutter-md shadow-lg max-h-[90dvh] overflow-y-auto"
           >
             <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
               <h2
@@ -690,7 +690,7 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                   />
                 </label>
 
-                <div className="grid grid-cols-2 gap-gutter-sm">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
                   <label className="flex flex-col gap-gutter-xs">
                     <span className="font-label text-label-md">{t.categoryLabel}</span>
                     <select
@@ -721,7 +721,7 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                   </label>
                 </div>
 
-                <div className="grid grid-cols-2 gap-gutter-sm">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
                   <label className="flex flex-col gap-gutter-xs">
                     <span className="font-label text-label-md">{t.timeLabel}</span>
                     <input
@@ -784,11 +784,11 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-exchange-title"
-          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-gutter-lg"
+          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-gutter-lg"
         >
           <form
             onSubmit={handleExchangeSubmit}
-            className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-lg w-full p-gutter-xl flex flex-col gap-gutter-md shadow-lg"
+            className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-lg w-full p-4 sm:p-gutter-xl flex flex-col gap-gutter-md shadow-lg max-h-[90dvh] overflow-y-auto"
           >
             <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
               <h2
@@ -838,7 +838,7 @@ export const SmartCoordinationView: React.FC<SmartCoordinationViewProps> = ({
                   />
                 </label>
 
-                <div className="grid grid-cols-2 gap-gutter-sm">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
                   <label className="flex flex-col gap-gutter-xs">
                     <span className="font-label text-label-md">{t.exchangeToLabel}</span>
                     <select

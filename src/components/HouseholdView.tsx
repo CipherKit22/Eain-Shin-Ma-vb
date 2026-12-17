@@ -167,7 +167,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
   };
 
   return (
-    <main className="max-w-7xl mx-auto px-gutter-lg md:px-page-margin py-gutter-xl flex flex-col gap-gutter-xl pb-24 md:pb-gutter-2xl">
+    <main className="max-w-7xl mx-auto px-3 sm:px-4 md:px-page-margin py-5 sm:py-gutter-xl flex flex-col gap-5 sm:gap-gutter-xl pb-24 md:pb-gutter-2xl">
       {/* Page Header & Primary Task Action */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-gutter-lg">
         <div className="flex flex-col gap-gutter-xs">
@@ -223,7 +223,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
       )}
 
       {/* Top Summary KPI Cards */}
-      <section aria-label="Household summary" className="grid grid-cols-2 lg:grid-cols-5 gap-gutter-lg items-stretch">
+      <section aria-label="Household summary" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-gutter-lg items-stretch">
         <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-xs">
           <span className="font-label text-label-md text-light-on-surface-variant">
             {t.kpiTotalTasks}
@@ -260,7 +260,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
             {countSuffix}
           </span>
         </div>
-        <div className="col-span-2 lg:col-span-1 bg-light-secondary-container border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-xs">
+        <div className="col-span-2 sm:col-span-2 lg:col-span-1 bg-light-secondary-container border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-xs">
           <span className="font-label text-label-md text-light-on-secondary-container">
             {t.kpiWeeklyRate}
           </span>
@@ -275,7 +275,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
         <div
           role="tablist"
           aria-label="Task views"
-          className="inline-flex items-center gap-gutter-xs p-gutter-xs rounded-sm bg-light-surface-container border border-light-outline-variant w-fit"
+          className="inline-flex items-center gap-gutter-xs p-gutter-xs rounded-sm bg-light-surface-container border border-light-outline-variant w-fit max-w-full overflow-x-auto"
         >
           {[
             { id: 'kanban' as const, icon: 'view_kanban', label: t.viewKanban },
@@ -348,9 +348,9 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                 return (
                   <article
                     key={task.id}
-                    className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md shadow-sm"
+                    className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-gutter-md shadow-sm"
                   >
-                    <div className="flex items-center justify-between gap-gutter-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
                       <span
                         className={`px-gutter-sm py-gutter-xs rounded-full font-label text-label-md ${getCategoryChipClass(
                           task.category
@@ -385,7 +385,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                       {localizeTimeLabel(task.timeLabel, language)} •{' '}
                       {formatDigits(task.durationMinutes, language)} {t.minutesUnit}
                     </p>
-                    <div className="flex items-center justify-between pt-gutter-sm border-t border-light-outline-variant gap-gutter-sm">
+                    <div className="flex flex-wrap items-center justify-between pt-gutter-sm border-t border-light-outline-variant gap-2">
                       <div className="flex items-center gap-gutter-sm min-w-0">
                         <Avatar
                           avatarKey={member?.avatarKey ?? 'thiri'}
@@ -438,9 +438,9 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                 return (
                   <article
                     key={task.id}
-                    className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md shadow-sm"
+                    className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-gutter-md shadow-sm"
                   >
-                    <div className="flex items-center justify-between gap-gutter-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
                       <span
                         className={`px-gutter-sm py-gutter-xs rounded-full font-label text-label-md ${getCategoryChipClass(
                           task.category
@@ -467,7 +467,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                       {localizeTimeLabel(task.timeLabel, language)} •{' '}
                       {formatDigits(task.durationMinutes, language)} {t.minutesUnit}
                     </p>
-                    <div className="flex items-center justify-between pt-gutter-sm border-t border-light-outline-variant gap-gutter-sm">
+                    <div className="flex flex-wrap items-center justify-between pt-gutter-sm border-t border-light-outline-variant gap-2">
                       <div className="flex items-center gap-gutter-sm min-w-0">
                         <Avatar
                           avatarKey={member?.avatarKey ?? 'thiri'}
@@ -511,7 +511,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                 return (
                   <article
                     key={task.id}
-                    className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm opacity-90"
+                    className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-gutter-sm opacity-90"
                   >
                     <div className="flex items-center justify-between">
                       <span className="px-gutter-sm py-gutter-xs rounded-full bg-success-container text-on-success-container font-label text-label-md">
@@ -539,7 +539,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                     <h3 className="font-title text-title-md text-light-on-surface line-through">
                       {task.title}
                     </h3>
-                    <div className="flex items-center justify-between gap-gutter-sm pt-gutter-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-gutter-xs">
                       <p className="text-body-md text-light-on-surface-variant">
                         {member?.name ?? memberFallback} •{' '}
                         {localizeTimeLabel(task.timeLabel, language)}
@@ -642,11 +642,11 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
               {t.weeklyCalendarTitle}
             </span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 divide-y sm:divide-y-0 sm:divide-x divide-light-outline-variant">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-px bg-light-outline-variant">
             {DAYS.map((day) => {
               const dayTasks = filteredTasks.filter((task) => task.dayOfWeek === day);
               return (
-                <div key={day} className="p-gutter-md flex flex-col gap-gutter-sm min-h-40">
+                <div key={day} className="bg-light-surface-container-lowest p-gutter-md flex flex-col gap-gutter-sm min-h-36 sm:min-h-40">
                   <div className="flex items-center justify-between pb-gutter-xs border-b border-light-outline-variant">
                     <span className="font-label text-label-lg text-light-on-surface">
                       {DAY_LABELS[day][language]}
@@ -706,11 +706,11 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-task-title"
-          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-gutter-lg"
+          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-gutter-lg"
         >
           <form
             onSubmit={handleAddTaskSubmit}
-            className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-lg w-full p-gutter-xl flex flex-col gap-gutter-lg shadow-lg"
+            className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-lg w-full p-4 sm:p-gutter-xl flex flex-col gap-gutter-lg shadow-lg max-h-[90dvh] overflow-y-auto"
           >
             <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
               <h2 id="add-task-title" className="font-headline text-headline-sm text-light-on-surface">
@@ -758,7 +758,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                     />
                   </label>
 
-                  <div className="grid grid-cols-2 gap-gutter-md">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
                     <label className="flex flex-col gap-gutter-xs">
                       <span className="font-label text-label-md text-light-on-surface">
                         {t.categoryLabel}
@@ -794,7 +794,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                     </label>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-gutter-md">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
                     <label className="flex flex-col gap-gutter-xs">
                       <span className="font-label text-label-md text-light-on-surface">
                         {t.assigneeLabel}
@@ -830,7 +830,7 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
                     </label>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-gutter-md">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
                     <label className="flex flex-col gap-gutter-xs">
                       <span className="font-label text-label-md text-light-on-surface">
                         {t.timeLabel}

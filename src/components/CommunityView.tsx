@@ -43,7 +43,7 @@ interface CommunityViewProps {
     image?: string;
     tags?: string[];
     pollOptions?: string[];
-  }) => void;
+  }) => Promise<boolean> | boolean;
   onOpenProfile: () => void;
   onShowToast: (msg: string) => void;
 }
@@ -155,6 +155,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const [pollOpt1, setPollOpt1] = React.useState('');
   const [pollOpt2, setPollOpt2] = React.useState('');
   const [formError, setFormError] = React.useState('');
+  const [publishing, setPublishing] = React.useState(false);
 
   React.useEffect(() => {
     if (isComposerOpen) {
@@ -164,6 +165,20 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       setIncludePoll(composerPreset === 'poll');
     }
   }, [isComposerOpen, composerPreset]);
+
+  React.useEffect(() => {
+    if (!openMenuPostId) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuPostId(null);
+    };
+    const handleClick = () => setOpenMenuPostId(null);
+    window.addEventListener('keydown', handleKey);
+    window.addEventListener('click', handleClick);
+    return () => {
+      window.removeEventListener('keydown', handleKey);
+      window.removeEventListener('click', handleClick);
+    };
+  }, [openMenuPostId]);
 
   const feedTabs: { id: ForumFeedTab; icon: string; label: string }[] = [
     { id: 'home', icon: 'home', label: t.feedHome },
@@ -253,7 +268,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     );
   };
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
     if (!currentUser && !isAnonymous) {
       setFormError(
         language === 'my'
@@ -310,7 +325,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       .map((tag) => (tag.startsWith('#') ? tag : `#${tag}`))
       .slice(0, 6);
 
-    onCreatePost({
+    setPublishing(true);
+    const ok = await onCreatePost({
       category: newCategory,
       title: newTitle.trim(),
       body: newBody.trim(),
@@ -319,22 +335,20 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       tags: parsedTags,
       pollOptions: validPollOpts,
     });
+    setPublishing(false);
 
-    setNewTitle('');
-    setNewBody('');
-    setNewTagsInput('');
-    setCustomPhotoUrl('');
-    setIsAnonymous(false);
-    setIncludePhoto(false);
-    setIncludePoll(false);
-    setPollOpt1('');
-    setPollOpt2('');
-    onCloseComposer();
-    onShowToast(
-      language === 'my'
-        ? 'ဆွေးနွေးမှုအသစ်ကို အောင်မြင်စွာ တင်ပြီးပါပြီ။'
-        : 'New discussion published.'
-    );
+    if (ok) {
+      setNewTitle('');
+      setNewBody('');
+      setNewTagsInput('');
+      setCustomPhotoUrl('');
+      setIsAnonymous(false);
+      setIncludePhoto(false);
+      setIncludePoll(false);
+      setPollOpt1('');
+      setPollOpt2('');
+      onCloseComposer();
+    }
   };
 
   const getCategoryBadgeClass = (catId: ForumCategoryId) =>
@@ -342,7 +356,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     'bg-light-surface-container text-light-on-surface';
 
   return (
-    <div className="max-w-7xl mx-auto px-gutter-lg md:px-page-margin py-gutter-xl grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start pb-24 md:pb-gutter-2xl">
+    <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-page-margin py-5 sm:py-gutter-xl grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-gutter-xl items-start pb-24 md:pb-gutter-2xl">
       {/* Left Sidebar (Navigation & Categories) */}
       <aside className="hidden lg:flex lg:col-span-3 flex-col gap-gutter-xl sticky top-20">
         <nav
@@ -448,8 +462,66 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           ))}
         </div>
 
+        {/* Mobile/Tablet Trending Tags & Active Members Strip */}
+        {(trendingTags.length > 0 || activeMembers.length > 0) && (
+          <div className="lg:hidden flex flex-col gap-2.5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-3.5">
+            {trendingTags.length > 0 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                <span className="text-label-sm font-label text-light-on-surface-variant shrink-0 mr-1">
+                  {t.trendingTagsTitle}:
+                </span>
+                {trendingTags.map((tag) => {
+                  const selected = activeTag === tag;
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => setActiveTag((prev) => (prev === tag ? null : tag))}
+                      className={`px-2.5 py-1 rounded-full font-label text-label-sm whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        selected
+                          ? 'bg-light-primary text-light-on-primary'
+                          : 'bg-light-surface-container text-light-on-surface'
+                      }`}
+                    >
+                      {tag}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {activeMembers.length > 0 && (
+              <div className="flex items-center gap-2 overflow-x-auto pt-1 border-t border-light-outline-variant/60">
+                <span className="text-label-sm font-label text-light-on-surface-variant shrink-0">
+                  {t.activeMembersTitle}:
+                </span>
+                {activeMembers.map((member) => {
+                  const isFollowing = followedAuthorIds.includes(member.id);
+                  return (
+                    <button
+                      key={member.id}
+                      type="button"
+                      onClick={() => onToggleFollow(member.id)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-label-sm whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        isFollowing
+                          ? 'bg-light-secondary text-light-on-secondary border-light-secondary'
+                          : 'bg-light-surface-container-low text-light-on-surface border-light-outline-variant'
+                      }`}
+                    >
+                      <Avatar avatarKey={member.avatarKey} alt={member.name} className="w-5 h-5" />
+                      <span className="max-w-24 truncate">{member.name}</span>
+                      <span className="opacity-80">
+                        {isFollowing ? `· ${t.following}` : `+ ${t.follow}`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Quick Post Composer Trigger Card */}
-        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 sm:p-gutter-lg flex flex-col gap-gutter-md">
           <div className="flex items-center gap-gutter-md">
             <Avatar
               avatarKey={currentUser?.avatarKey ?? 'anon'}
@@ -603,26 +675,26 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           return (
             <article
               key={post.id}
-              className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl flex flex-col gap-gutter-md"
+              className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 sm:p-gutter-xl flex flex-col gap-gutter-md"
             >
-              <header className="flex items-start justify-between gap-gutter-md">
-                <div className="flex items-center gap-gutter-md">
+              <header className="flex flex-wrap items-start justify-between gap-2 sm:gap-gutter-md">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   <Avatar
                     avatarKey={post.isAnonymous ? 'anon' : post.avatarKey}
                     alt={post.authorName}
                     className="w-10 h-10"
                   />
-                  <div className="flex flex-col">
+                  <div className="flex flex-col min-w-0">
                     <div className="flex items-center gap-gutter-xs flex-wrap">
-                      <span className="font-label text-label-lg text-light-on-surface">
+                      <span className="font-label text-label-lg text-light-on-surface truncate">
                         {post.authorName}
                       </span>
                       {post.isAnonymous ? (
-                        <span className="px-gutter-sm py-gutter-xs rounded-full bg-info-container text-on-info-container text-label-md">
+                        <span className="px-gutter-sm py-gutter-xs rounded-full bg-info-container text-on-info-container text-label-sm">
                           Anonymous
                         </span>
                       ) : (
-                        <span className="text-label-md text-light-on-surface-variant">
+                        <span className="text-label-md text-light-on-surface-variant truncate">
                           {post.authorHandle}
                         </span>
                       )}
@@ -633,9 +705,12 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-gutter-xs relative">
+                <div
+                  className="flex items-center gap-gutter-xs relative shrink-0"
+                  onClick={(e) => e.stopPropagation()}
+                >
                   <span
-                    className={`px-gutter-md py-gutter-xs rounded-full font-label text-label-md whitespace-nowrap ${getCategoryBadgeClass(
+                    className={`px-3 py-1 rounded-full font-label text-label-sm sm:text-label-md whitespace-nowrap ${getCategoryBadgeClass(
                       post.category
                     )}`}
                   >
@@ -904,7 +979,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                           setCommentDrafts((prev) => ({ ...prev, [post.id]: e.target.value }))
                         }
                         placeholder={t.commentPlaceholder}
-                        className="flex-1 px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface focus:border-light-primary focus:outline-none"
+                        className="min-w-0 flex-1 px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface focus:border-light-primary focus:outline-none"
                       />
                       <button
                         type="submit"
@@ -1015,9 +1090,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="composer-modal-title"
-          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-gutter-lg"
+          className="fixed inset-0 z-50 bg-light-on-surface/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-gutter-lg"
         >
-          <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-xl w-full p-gutter-xl flex flex-col gap-gutter-lg shadow-lg max-h-[90vh] overflow-y-auto">
+          <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg max-w-xl w-full p-4 sm:p-gutter-xl flex flex-col gap-gutter-lg shadow-lg max-h-[90dvh] overflow-y-auto">
             <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
               <h2
                 id="composer-modal-title"
@@ -1239,10 +1314,11 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={handlePublish}
-                className="px-gutter-xl py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-90 cursor-pointer"
+                disabled={publishing}
+                onClick={() => void handlePublish()}
+                className="px-gutter-xl py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-90 disabled:opacity-60 cursor-pointer"
               >
-                {t.publishBtn}
+                {publishing ? t.savingBtn : t.publishBtn}
               </button>
             </div>
           </div>
