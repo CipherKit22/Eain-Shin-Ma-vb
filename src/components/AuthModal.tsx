@@ -8,6 +8,8 @@ import { LanguageSwitcher } from './LanguageSwitcher';
 interface AuthScreenProps {
   language: Language;
   onChangeLanguage: (lang: Language) => void;
+  initialMode?: 'login' | 'signup';
+  onBackToLanding?: () => void;
   noticeMessage?: string | null;
   onAuthSuccess: (user: AuthUser, token: string) => void;
 }
@@ -35,11 +37,16 @@ function isValidLoginInput(raw: string): boolean {
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   language,
   onChangeLanguage,
+  initialMode = 'login',
+  onBackToLanding,
   noticeMessage,
   onAuthSuccess,
 }) => {
   const t = TRANSLATIONS[language];
-  const [mode, setMode] = React.useState<'login' | 'signup'>('login');
+  const [mode, setMode] = React.useState<'login' | 'signup'>(initialMode);
+  React.useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
   const [identifier, setIdentifier] = React.useState('');
   const [password, setPassword] = React.useState('');
   const [showPassword, setShowPassword] = React.useState(false);
@@ -139,7 +146,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <button
             type="button"
-            onClick={() => switchAuthMode('login')}
+            onClick={() => (onBackToLanding ? onBackToLanding() : switchAuthMode('login'))}
             className="flex items-center gap-2.5 min-w-0 shrink text-left rounded-xl cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary"
           >
             <div className="w-9 h-9 rounded-xl bg-light-primary flex items-center justify-center text-light-on-primary shrink-0">
@@ -152,7 +159,21 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </span>
           </button>
 
-          <LanguageSwitcher language={language} onChangeLanguage={onChangeLanguage} />
+          <div className="flex items-center gap-2 shrink-0">
+            {onBackToLanding && (
+              <button
+                type="button"
+                onClick={onBackToLanding}
+                className="px-3 py-1.5 rounded-xl border border-light-outline-variant bg-white hover:bg-light-surface-container-low text-light-on-surface font-label text-label-md font-semibold transition-colors cursor-pointer inline-flex items-center gap-1"
+              >
+                <span className="material-symbols-outlined text-label-lg" aria-hidden="true">
+                  arrow_back
+                </span>
+                <span>{language === 'my' ? 'ပင်မစာမျက်နှာ' : 'Home'}</span>
+              </button>
+            )}
+            <LanguageSwitcher language={language} onChangeLanguage={onChangeLanguage} />
+          </div>
         </div>
       </header>
 

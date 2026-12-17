@@ -6,6 +6,7 @@ import { CommunityView } from './components/CommunityView';
 import { FinanceView } from './components/ExtrasViews';
 import { FamilyHistoryView } from './components/FamilyHistoryView';
 import { HouseholdView } from './components/HouseholdView';
+import { LandingView } from './components/LandingView';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { DetailModal } from './components/ModalsAndDrawers';
 import { ProfileView } from './components/ProfileView';
@@ -86,6 +87,8 @@ export default function App() {
   // Auth state (tokens held strictly in memory via api.setAccessToken + HttpOnly cookie)
   const [authUser, setAuthUser] = React.useState<AuthUser | null>(null);
   const [authLoading, setAuthLoading] = React.useState(true);
+  const [unauthScreen, setUnauthScreen] = React.useState<'landing' | 'auth'>('landing');
+  const [authInitialMode, setAuthInitialMode] = React.useState<'login' | 'signup'>('login');
 
   // Live Supabase state (loaded ONLY when authenticated)
   const [members, setMembers] = React.useState<FamilyMember[]>([]);
@@ -202,6 +205,7 @@ export default function App() {
     setSessionCredentials({});
     setDbStatus('idle');
     setCurrentView('community');
+    setUnauthScreen('landing');
     setIsComposerOpen(false);
   }, [setCurrentView]);
 
@@ -1068,11 +1072,28 @@ export default function App() {
           </div>
         </div>
       ) : !authUser ? (
-        <AuthScreen
-          language={language}
-          onChangeLanguage={setLanguage}
-          onAuthSuccess={(user, token) => void handleAuthSuccess(user, token)}
-        />
+        unauthScreen === 'landing' ? (
+          <LandingView
+            language={language}
+            onChangeLanguage={setLanguage}
+            onOpenAuth={(mode) => {
+              setAuthInitialMode(mode);
+              setUnauthScreen('auth');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        ) : (
+          <AuthScreen
+            language={language}
+            onChangeLanguage={setLanguage}
+            initialMode={authInitialMode}
+            onBackToLanding={() => {
+              setUnauthScreen('landing');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onAuthSuccess={(user, token) => void handleAuthSuccess(user, token)}
+          />
+        )
       ) : (
         <>
           <AppHeader
