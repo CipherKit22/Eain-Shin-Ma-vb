@@ -170,9 +170,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 className="w-full h-full object-contain"
               />
             </div>
-            <span className="font-display text-title-md text-light-on-surface truncate font-bold whitespace-nowrap">
-              {t.brandName}
-            </span>
+            <div className="min-w-0 flex flex-col">
+              <span className="font-display text-title-md text-light-on-surface truncate font-bold whitespace-nowrap leading-tight">
+                {t.brandName}
+              </span>
+              <span className="font-label text-[10px] font-semibold text-[#7A3045] truncate leading-tight">
+                {language === 'my' ? "Mother's Forum • မိခင်များဖိုရမ်" : "Mother's Forum"}
+              </span>
+            </div>
           </button>
 
           <div className="flex items-center gap-2 shrink-0">

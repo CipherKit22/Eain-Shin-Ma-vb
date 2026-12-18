@@ -488,7 +488,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
           className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#265C52] hover:bg-[#1B463E] text-white font-label text-label-md font-semibold cursor-pointer shrink-0 shadow-xs"
         >
           <span className="material-symbols-outlined text-title-md">add_shopping_cart</span>
-          <span>{isMy ? 'ပစ္စည်းတင်မယ်' : 'Share Child Item'}</span>
+          <span>{isMy ? 'ပစ္စည်းမျှဝေမယ်' : 'Share Item'}</span>
         </button>
       </section>
 
@@ -607,12 +607,12 @@ export const MarketView: React.FC<MarketViewProps> = ({
             <span className="material-symbols-outlined text-headline-md">child_care</span>
           </div>
           <h2 className="font-display text-title-lg font-bold text-light-on-surface">
-            {isMy ? 'မျှဝေထားသော ကလေးပစ္စည်း မရှိသေးပါ' : 'No shared items yet'}
+            {isMy ? 'မျှဝေထားသော ပစ္စည်း မရှိသေးပါ' : 'No shared items yet'}
           </h2>
           <p className="text-body-sm text-light-on-surface-variant max-w-md">
             {isMy
-              ? 'သင့်အိမ်တွင် ပိုလျှံနေသော ကလေးအဝတ်အစား၊ ကစားစရာ သို့မဟုတ် အသုံးအဆောင်များကို ပထမဆုံး စတင်မျှဝေလိုက်ပါ။'
-              : 'Be the first mother to share outgrown clothes, toys, books, or baby gear with the community.'}
+              ? 'သင့်အိမ်တွင် မလိုအပ်တော့သော သို့မဟုတ် ပိုလျှံနေသော ပစ္စည်းများကို ပထမဆုံး စတင်မျှဝေလိုက်ပါ။'
+              : 'Be the first mother to share unused or extra items with the community.'}
           </p>
           <button
             type="button"
@@ -620,7 +620,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
             className="mt-1 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#265C52] hover:bg-[#1B463E] text-white font-label text-label-md font-semibold cursor-pointer"
           >
             <span className="material-symbols-outlined text-title-md">add</span>
-            <span>{isMy ? 'ပစ္စည်းတင်မယ်' : 'Share Item'}</span>
+            <span>{isMy ? 'ပစ္စည်းမျှဝေမယ်' : 'Share Item'}</span>
           </button>
         </section>
       ) : (
@@ -931,8 +931,8 @@ export const MarketView: React.FC<MarketViewProps> = ({
                     ? 'ပစ္စည်းအချက်အလက် ပြင်ဆင်မယ်'
                     : 'Edit Shared Item'
                   : isMy
-                  ? 'ကလေးပစ္စည်း အသစ်မျှဝေမယ်'
-                  : 'Share a Child Item'}
+                  ? 'ပစ္စည်းအသစ် မျှဝေမယ်'
+                  : 'Share Item'}
               </h2>
               <button
                 type="button"

@@ -245,7 +245,7 @@ function normalizePollForClient(rawPoll: unknown, userId: string) {
 
 const CATEGORY_LABELS: Record<string, string> = {
   cooking: 'Cooking & Food',
-  parenting: 'Parenting & Children',
+  parenting: 'Parenting, School & University',
   household: 'Household Management',
   finance: 'Family Finance',
   wellness: "Women's Wellness",

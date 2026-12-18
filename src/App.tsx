@@ -1055,8 +1055,8 @@ export default function App() {
       setMarketItems((prev) => [res.item ?? newItem, ...prev.filter((i) => i.id !== newItem.id)]);
       showToast(
         language === 'my'
-          ? 'ကလေးပစ္စည်းကို မျှဝေဈေးတွင် တင်ပြီးပါပြီ။'
-          : 'Child item published to market.'
+          ? 'ပစ္စည်းကို မျှဝေဈေးတွင် တင်ပြီးပါပြီ။'
+          : 'Item published to market.'
       );
       return true;
     } catch (err) {

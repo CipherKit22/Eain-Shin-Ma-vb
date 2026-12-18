@@ -133,9 +133,14 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 className="w-full h-full object-contain"
               />
             </div>
-            <span className="font-display text-title-md text-light-on-surface font-bold truncate">
-              {t.brandName}
-            </span>
+            <div className="min-w-0 flex flex-col">
+              <span className="font-display text-title-md text-light-on-surface font-bold truncate leading-tight">
+                {t.brandName}
+              </span>
+              <span className="font-label text-[10px] font-semibold text-[#7A3045] truncate leading-tight">
+                {language === 'my' ? "Mother's Forum • မိခင်များဖိုရမ်" : "Mother's Forum"}
+              </span>
+            </div>
           </a>
 
           <nav aria-label="Landing navigation" className="hidden md:flex items-center gap-1">
@@ -532,9 +537,14 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 className="w-full h-full object-contain"
               />
             </div>
-            <span className="font-display text-title-md font-bold text-light-on-surface">
-              {t.brandName}
-            </span>
+            <div className="flex flex-col">
+              <span className="font-display text-title-md font-bold text-light-on-surface leading-tight">
+                {t.brandName}
+              </span>
+              <span className="font-label text-[10px] font-semibold text-[#7A3045] leading-tight">
+                {language === 'my' ? "Mother's Forum • မိခင်များဖိုရမ်" : "Mother's Forum"}
+              </span>
+            </div>
             <span className="text-label-md text-light-on-surface-variant">
               — {language === 'my' ? t.brandSubtitle : t.brandTagline}
             </span>

@@ -66,7 +66,7 @@ const CATEGORIES_META: {
 }[] = [
   { id: 'all', icon: 'apps', iconClass: 'text-[#265C52]' },
   { id: 'cooking', icon: 'skillet', iconClass: 'text-[#D96B83]' },
-  { id: 'parenting', icon: 'child_care', iconClass: 'text-[#6A2B3E]' },
+  { id: 'parenting', icon: 'school', iconClass: 'text-[#6A2B3E]' },
   { id: 'household', icon: 'home_work', iconClass: 'text-[#265C52]' },
   { id: 'finance', icon: 'savings', iconClass: 'text-[#E8B86B]' },
   { id: 'wellness', icon: 'spa', iconClass: 'text-[#3F8A68]' },
@@ -573,6 +573,56 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   {getCategoryLabel(cat.id)}
                 </button>
               ))}
+            </div>
+
+            {/* Mother's Forum School, University & Child Advice Focus Banner */}
+            <div className="rounded-2xl bg-gradient-to-r from-[#F9DDE4]/70 via-[#FFF9F2] to-[#E6F3EC]/80 border border-light-outline-variant p-4 shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-white/90 border border-[#D96B83]/30 text-[#6A2B3E] flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+                    school
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <h2 className="font-display text-title-md font-bold text-light-on-surface">
+                    {language === 'my'
+                      ? 'မိခင်များ ကျောင်း/တက္ကသိုလ် ရှာဖွေရေးနှင့် သားသမီး အကြံပြုဖိုရမ်'
+                      : "Moms' Forum for School, University & Child Advice"}
+                  </h2>
+                  <p className="text-body-sm text-light-on-surface-variant mt-0.5">
+                    {language === 'my'
+                      ? 'ကလေးအတွက် ကျောင်း၊ တက္ကသိုလ်၊ သင်တန်းရွေးချယ်မှုနှင့် သားသမီးပြုစုပျိုးထောင်ရေး အတွေ့အကြုံများကို မိခင်များအချင်းချင်း အကြံတောင်း/မျှဝေပါ။'
+                      : 'Ask and share suggestions between mothers on finding schools or universities, study guidance, and child care.'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onCategoryChange('parenting')}
+                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-light-surface-container-low border border-light-outline-variant text-label-md font-label font-semibold text-light-on-surface cursor-pointer"
+                >
+                  {language === 'my' ? 'ကျောင်း/သားသမီး ကဏ္ဍ' : 'School & Child Posts'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenComposer('default');
+                    window.setTimeout(() => {
+                      setNewCategory('parenting');
+                      setNewTagsInput(
+                        language === 'my'
+                          ? 'ကျောင်းရှာဖွေရေး တက္ကသိုလ် သားသမီးအကြံဉာဏ်'
+                          : 'SchoolFinding UniversityAdvice ChildAdvice'
+                      );
+                    }, 0);
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#265C52] hover:bg-[#1B463E] text-white text-label-md font-label font-semibold cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[16px]">edit_note</span>
+                  <span>{language === 'my' ? 'မေးမြန်း/အကြံပေးမယ်' : 'Ask / Suggest'}</span>
+                </button>
+              </div>
             </div>
 
             {/* Quick Post Composer Card */}
@@ -1235,6 +1285,29 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   placeholder={t.tagsPlaceholder}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface"
                 />
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {(language === 'my'
+                    ? ['ကျောင်းရှာဖွေရေး', 'တက္ကသိုလ်', 'သားသမီးပညာရေး', 'ကလေးစောင့်ရှောက်မှု']
+                    : ['SchoolFinding', 'UniversityAdvice', 'ChildCare', 'StudyTips']
+                  ).map((suggestedTag) => (
+                    <button
+                      key={suggestedTag}
+                      type="button"
+                      onClick={() =>
+                        setNewTagsInput((prev) =>
+                          prev.includes(suggestedTag)
+                            ? prev
+                            : prev.trim()
+                            ? `${prev.trim()} ${suggestedTag}`
+                            : suggestedTag
+                        )
+                      }
+                      className="px-2 py-0.5 rounded-full bg-tag-bg text-tag-text text-[11px] font-label font-semibold cursor-pointer hover:opacity-85"
+                    >
+                      +{suggestedTag}
+                    </button>
+                  ))}
+                </div>
               </label>
 
               <div className="flex flex-wrap gap-2">
