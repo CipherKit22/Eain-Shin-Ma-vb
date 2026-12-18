@@ -222,6 +222,20 @@ export type MarketItemCondition = 'new' | 'like_new' | 'second_hand' | 'other';
 export type MarketItemStatus = 'available' | 'reserved' | 'shared';
 export type MarketPriceType = 'free' | 'custom' | 'other';
 export type MarketCategory = 'clothes' | 'toys' | 'gear' | 'feeding' | 'school' | 'other';
+export type MarketPaymentOption = 'meetup' | 'mobile_pay' | 'delivery';
+
+export interface MarketMessage {
+  id: string;
+  itemId: string;
+  senderId: string;
+  senderName: string;
+  senderRole: 'buyer' | 'seller' | 'admin';
+  avatarKey: AvatarKey;
+  kind: 'chat' | 'buy_request';
+  paymentMethod?: MarketPaymentOption;
+  text: string;
+  createdAt?: string;
+}
 
 export interface MarketItem {
   id: string;
@@ -241,6 +255,8 @@ export interface MarketItem {
   photos: string[];
   contactNote?: string;
   locationLabel?: string;
+  messageCount?: number;
+  messages?: MarketMessage[];
   createdAt?: string;
   updatedAt?: string;
 }
@@ -269,6 +285,7 @@ export interface AdminUserRecord {
 export interface AdminOverviewData {
   users: AdminUserRecord[];
   posts: ForumPost[];
+  marketItems: MarketItem[];
   stats: {
     totalUsers: number;
     mothers: number;
@@ -277,5 +294,6 @@ export interface AdminOverviewData {
     households: number;
     totalPosts: number;
     totalComments: number;
+    totalMarketItems: number;
   };
 }

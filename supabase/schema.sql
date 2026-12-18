@@ -280,6 +280,22 @@ create trigger trg_market_items_updated_at
 before update on public.market_items
 for each row execute function public.set_updated_at();
 
+-- 10. Market Buyer-Seller Messages
+create table if not exists public.market_messages (
+  id text primary key default ('mmsg-' || replace(gen_random_uuid()::text, '-', '')),
+  item_id text not null references public.market_items(id) on delete cascade,
+  sender_id text not null,
+  sender_name text not null check (char_length(trim(sender_name)) between 1 and 100),
+  sender_role text not null default 'buyer' check (sender_role in ('buyer', 'seller', 'admin')),
+  avatar_key text not null default 'thiri',
+  kind text not null default 'chat' check (kind in ('chat', 'buy_request')),
+  payment_method text not null default '',
+  text text not null check (char_length(trim(text)) between 1 and 1500),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_market_messages_item_created on public.market_messages (item_id, created_at asc);
+
 -- ============================================================================
 -- Row Level Security (RLS)
 -- Backend API routes enforce auth + household isolation using SUPABASE_SERVICE_ROLE_KEY,
@@ -376,6 +392,15 @@ alter table public.market_items enable row level security;
 drop policy if exists "market_items_authenticated_all" on public.market_items;
 create policy "market_items_authenticated_all"
   on public.market_items
+  for all
+  to authenticated
+  using (true)
+  with check (true);
+
+alter table public.market_messages enable row level security;
+drop policy if exists "market_messages_authenticated_all" on public.market_messages;
+create policy "market_messages_authenticated_all"
+  on public.market_messages
   for all
   to authenticated
   using (true)

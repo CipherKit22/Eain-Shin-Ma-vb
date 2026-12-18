@@ -9,6 +9,8 @@ import type {
   MarketItem,
   MarketItemCondition,
   MarketItemStatus,
+  MarketMessage,
+  MarketPaymentOption,
   MarketPriceType,
   TimeSlot,
   UserRole,
@@ -1328,6 +1330,11 @@ export function createApiApp(): Express {
   ]);
   const ALLOWED_MARKET_STATUSES = new Set<MarketItemStatus>(['available', 'reserved', 'shared']);
   const ALLOWED_MARKET_PRICE_TYPES = new Set<MarketPriceType>(['free', 'custom', 'other']);
+  const ALLOWED_MARKET_PAYMENT_OPTIONS = new Set<MarketPaymentOption>([
+    'meetup',
+    'mobile_pay',
+    'delivery',
+  ]);
 
   function sanitizeMarketPhotos(raw: unknown): string[] {
     if (!Array.isArray(raw)) return [];
@@ -1344,8 +1351,78 @@ export function createApiApp(): Express {
     return (
       code === '42P01' ||
       code === 'PGRST205' ||
-      /market_items/i.test(message) && /(does not exist|could not find|schema cache)/i.test(message)
+      (/market_(items|messages)/i.test(message) &&
+        /(does not exist|could not find|schema cache)/i.test(message))
     );
+  }
+
+  function mapMarketMessageRow(row: any): MarketMessage {
+    const rawRole = row.sender_role;
+    const senderRole: MarketMessage['senderRole'] =
+      rawRole === 'seller' || rawRole === 'admin' || rawRole === 'buyer' ? rawRole : 'buyer';
+    const rawKind = row.kind;
+    const kind: MarketMessage['kind'] = rawKind === 'buy_request' ? 'buy_request' : 'chat';
+    const paymentMethod = ALLOWED_MARKET_PAYMENT_OPTIONS.has(row.payment_method)
+      ? (row.payment_method as MarketPaymentOption)
+      : undefined;
+    return {
+      id: row.id,
+      itemId: row.item_id,
+      senderId: row.sender_id,
+      senderName: row.sender_name,
+      senderRole,
+      avatarKey: ALLOWED_AVATAR_KEYS.has(row.avatar_key) ? row.avatar_key : 'thiri',
+      kind,
+      paymentMethod,
+      text: row.text,
+      createdAt: row.created_at ?? undefined,
+    };
+  }
+
+  function encodeFallbackMarketComment(
+    senderRole: MarketMessage['senderRole'],
+    kind: MarketMessage['kind'],
+    paymentMethod: string,
+    text: string
+  ): string {
+    return `__MM__|${senderRole}|${kind}|${paymentMethod}|${text}`.slice(0, 1500);
+  }
+
+  function mapFallbackCommentToMarketMessage(row: any): MarketMessage {
+    const rawText = String(row.text ?? '');
+    if (rawText.startsWith('__MM__|')) {
+      const parts = rawText.split('|');
+      const rawRole = parts[1];
+      const rawKind = parts[2];
+      const rawPay = parts[3];
+      const body = parts.slice(4).join('|');
+      return {
+        id: row.id,
+        itemId: row.post_id,
+        senderId: row.author_id,
+        senderName: row.author_name,
+        senderRole:
+          rawRole === 'seller' || rawRole === 'admin' || rawRole === 'buyer' ? rawRole : 'buyer',
+        avatarKey: ALLOWED_AVATAR_KEYS.has(row.avatar_key) ? row.avatar_key : 'thiri',
+        kind: rawKind === 'buy_request' ? 'buy_request' : 'chat',
+        paymentMethod: ALLOWED_MARKET_PAYMENT_OPTIONS.has(rawPay as MarketPaymentOption)
+          ? (rawPay as MarketPaymentOption)
+          : undefined,
+        text: body,
+        createdAt: row.created_at ?? undefined,
+      };
+    }
+    return {
+      id: row.id,
+      itemId: row.post_id,
+      senderId: row.author_id,
+      senderName: row.author_name,
+      senderRole: 'buyer',
+      avatarKey: ALLOWED_AVATAR_KEYS.has(row.avatar_key) ? row.avatar_key : 'thiri',
+      kind: 'chat',
+      text: rawText,
+      createdAt: row.created_at ?? undefined,
+    };
   }
 
   function mapMarketRow(row: any): MarketItem {
@@ -1418,31 +1495,59 @@ export function createApiApp(): Express {
     db: SupabaseClient,
     fallbackPostRows?: any[]
   ): Promise<MarketItem[]> {
-    const { data, error } = await db
-      .from('market_items')
-      .select('*')
-      .order('created_at', { ascending: false });
+    const [{ data, error }, msgCountRes] = await Promise.all([
+      db.from('market_items').select('*').order('created_at', { ascending: false }),
+      db.from('market_messages').select('item_id'),
+    ]);
+
     if (!error) {
-      return (data ?? []).map(mapMarketRow);
+      const counts = new Map<string, number>();
+      if (!msgCountRes.error && Array.isArray(msgCountRes.data)) {
+        for (const r of msgCountRes.data) {
+          if (r?.item_id) counts.set(r.item_id, (counts.get(r.item_id) ?? 0) + 1);
+        }
+      } else if (msgCountRes.error && isMarketTableMissingError(msgCountRes.error)) {
+        const { data: fbComments } = await db
+          .from('forum_comments')
+          .select('post_id')
+          .like('post_id', 'market-%');
+        for (const c of fbComments ?? []) {
+          if (c?.post_id) counts.set(c.post_id, (counts.get(c.post_id) ?? 0) + 1);
+        }
+      }
+      return (data ?? []).map((row: any) => ({
+        ...mapMarketRow(row),
+        messageCount: counts.get(row.id) ?? 0,
+      }));
     }
+
     if (!isMarketTableMissingError(error)) {
       console.warn('[market] market_items query warning:', error);
     }
-    if (Array.isArray(fallbackPostRows)) {
-      return fallbackPostRows
-        .filter((r: any) => String(r.id ?? '').startsWith('market-'))
-        .map(mapFallbackPostToMarketItem);
+
+    const rawMarketPosts = Array.isArray(fallbackPostRows)
+      ? fallbackPostRows.filter((r: any) => String(r.id ?? '').startsWith('market-'))
+      : ((
+          await db
+            .from('forum_posts')
+            .select('*')
+            .like('id', 'market-%')
+            .order('created_at', { ascending: false })
+        ).data ?? []);
+
+    const { data: fbComments } = await db
+      .from('forum_comments')
+      .select('post_id')
+      .like('post_id', 'market-%');
+    const fbCounts = new Map<string, number>();
+    for (const c of fbComments ?? []) {
+      if (c?.post_id) fbCounts.set(c.post_id, (fbCounts.get(c.post_id) ?? 0) + 1);
     }
-    const { data: postMarketRows, error: postErr } = await db
-      .from('forum_posts')
-      .select('*')
-      .like('id', 'market-%')
-      .order('created_at', { ascending: false });
-    if (postErr) {
-      console.warn('[market] fallback forum_posts query warning:', postErr);
-      return [];
-    }
-    return (postMarketRows ?? []).map(mapFallbackPostToMarketItem);
+
+    return rawMarketPosts.map((r: any) => ({
+      ...mapFallbackPostToMarketItem(r),
+      messageCount: fbCounts.get(r.id) ?? 0,
+    }));
   }
 
   app.get('/api/bootstrap', async (_req, res) => {
@@ -3582,9 +3687,10 @@ export function createApiApp(): Express {
     const db = hasServiceRoleKey ? supabase : getDbForRequest(res);
 
     try {
-      const [membersRes, posts, authListRes] = await Promise.all([
+      const [membersRes, posts, marketItems, authListRes] = await Promise.all([
         db.from('family_members').select('*').order('created_at', { ascending: false }),
         loadForumPostsWithComments(db, authUser.id),
+        loadAllMarketItems(db),
         hasServiceRoleKey
           ? supabase.auth.admin.listUsers({ page: 1, perPage: 1000 })
           : Promise.resolve({ data: { users: [] as User[] }, error: null }),
@@ -3677,6 +3783,7 @@ export function createApiApp(): Express {
       return res.json({
         users,
         posts,
+        marketItems,
         stats: {
           totalUsers: users.length,
           mothers: users.filter((u) => u.systemRole === 'mother').length,
@@ -3685,6 +3792,7 @@ export function createApiApp(): Express {
           households: distinctHouseholds.size,
           totalPosts: posts.length,
           totalComments,
+          totalMarketItems: marketItems.length,
         },
       });
     } catch (err) {
@@ -4062,6 +4170,164 @@ export function createApiApp(): Express {
     } catch (err) {
       console.error('Delete market item error:', err);
       return res.status(500).json({ error: 'Failed to delete market item.' });
+    }
+  });
+
+  // Market Buyer <-> Seller Chat & Quick Buy Requests
+  app.get('/api/market/:id/messages', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const db = getDbForRequest(res);
+    const { id: itemId } = req.params;
+    if (!isValidId(itemId)) return res.status(400).json({ error: 'Invalid item id.' });
+
+    try {
+      const { data, error } = await db
+        .from('market_messages')
+        .select('*')
+        .eq('item_id', itemId)
+        .order('created_at', { ascending: true });
+
+      if (!error) {
+        return res.json({ messages: (data ?? []).map(mapMarketMessageRow) });
+      }
+      if (!isMarketTableMissingError(error)) {
+        throw error;
+      }
+
+      const { data: fbRows, error: fbErr } = await db
+        .from('forum_comments')
+        .select('*')
+        .eq('post_id', itemId)
+        .order('created_at', { ascending: true });
+      if (fbErr) throw fbErr;
+      return res.json({ messages: (fbRows ?? []).map(mapFallbackCommentToMarketMessage) });
+    } catch (err) {
+      console.error('Load market messages error:', err);
+      return res.status(500).json({ error: 'Failed to load chat messages.' });
+    }
+  });
+
+  app.post('/api/market/:id/messages', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const authUser = res.locals.authUser as AuthUser;
+    const db = getDbForRequest(res);
+    const { id: itemId } = req.params;
+    const { text, kind = 'chat', paymentMethod } = req.body ?? {};
+
+    if (
+      !isValidId(itemId) ||
+      typeof text !== 'string' ||
+      !text.trim() ||
+      text.trim().length > 1300 ||
+      (kind !== 'chat' && kind !== 'buy_request')
+    ) {
+      return res.status(400).json({ error: 'Invalid chat message.' });
+    }
+
+    const safePay: MarketPaymentOption | '' =
+      typeof paymentMethod === 'string' && ALLOWED_MARKET_PAYMENT_OPTIONS.has(paymentMethod as MarketPaymentOption)
+        ? (paymentMethod as MarketPaymentOption)
+        : '';
+
+    try {
+      const callerMemberId = await resolveMemberIdForAuthUser(db, authUser);
+      let sellerId = '';
+
+      const { data: itemRow, error: itemErr } = await db
+        .from('market_items')
+        .select('id, seller_id')
+        .eq('id', itemId)
+        .maybeSingle();
+
+      if (!itemErr && itemRow) {
+        sellerId = itemRow.seller_id;
+      } else if (itemErr && !isMarketTableMissingError(itemErr)) {
+        throw itemErr;
+      } else {
+        const { data: fbItem } = await db
+          .from('forum_posts')
+          .select('id, author_id')
+          .eq('id', itemId)
+          .maybeSingle();
+        if (!fbItem) {
+          return res.status(404).json({ error: 'Market item not found.' });
+        }
+        sellerId = fbItem.author_id;
+      }
+
+      if (!sellerId) {
+        return res.status(404).json({ error: 'Market item not found.' });
+      }
+
+      const isSeller =
+        sellerId === authUser.id ||
+        sellerId === authUser.memberId ||
+        sellerId === callerMemberId;
+      const senderRole: MarketMessage['senderRole'] = isSeller
+        ? 'seller'
+        : authUser.role === 'admin'
+        ? 'admin'
+        : 'buyer';
+
+      const msgId = `mmsg-${Date.now()}-${randomInt(100, 999)}`;
+      const cleanText = text.trim();
+      const insertRow = {
+        id: msgId,
+        item_id: itemId,
+        sender_id: callerMemberId,
+        sender_name: authUser.name.slice(0, 100),
+        sender_role: senderRole,
+        avatar_key: authUser.avatarKey,
+        kind,
+        payment_method: safePay,
+        text: cleanText,
+      };
+
+      const { data: insertedMsg, error: insErr } = await db
+        .from('market_messages')
+        .insert(insertRow)
+        .select('*')
+        .limit(1);
+
+      if (!insErr) {
+        const dto =
+          Array.isArray(insertedMsg) && insertedMsg[0]
+            ? mapMarketMessageRow(insertedMsg[0])
+            : mapMarketMessageRow({ ...insertRow, created_at: new Date().toISOString() });
+        return res.status(201).json({ ok: true, message: dto });
+      }
+
+      if (!isMarketTableMissingError(insErr)) {
+        throw insErr;
+      }
+
+      const fbCommentRow = {
+        id: msgId,
+        post_id: itemId,
+        author_id: callerMemberId,
+        author_name: authUser.name.slice(0, 100),
+        avatar_key: authUser.avatarKey,
+        time_label: 'ယခုလေးတင်',
+        text: encodeFallbackMarketComment(senderRole, kind, safePay, cleanText),
+      };
+      const { data: fbCreated, error: fbInsErr } = await db
+        .from('forum_comments')
+        .insert(fbCommentRow)
+        .select('*')
+        .limit(1);
+      if (fbInsErr) throw fbInsErr;
+
+      const dto =
+        Array.isArray(fbCreated) && fbCreated[0]
+          ? mapFallbackCommentToMarketMessage(fbCreated[0])
+          : mapFallbackCommentToMarketMessage({
+              ...fbCommentRow,
+              created_at: new Date().toISOString(),
+            });
+      return res.status(201).json({ ok: true, message: dto });
+    } catch (err) {
+      console.error('Send market message error:', err);
+      return res.status(500).json({ error: 'Failed to send message.' });
     }
   });
 

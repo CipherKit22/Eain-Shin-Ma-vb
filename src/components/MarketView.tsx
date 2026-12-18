@@ -1,5 +1,6 @@
 import React from 'react';
 import { formatDigits, formatMmk, formatRelativeTime, type Language } from '../i18n/translations';
+import { api } from '../services/api';
 import type {
   AuthUser,
   FamilyMember,
@@ -7,6 +8,8 @@ import type {
   MarketItem,
   MarketItemCondition,
   MarketItemStatus,
+  MarketMessage,
+  MarketPaymentOption,
   MarketPriceType,
 } from '../types';
 import { compressImageToDataUrl } from '../utils/image';
@@ -83,6 +86,16 @@ export const MarketView: React.FC<MarketViewProps> = ({
   const [cardPhotoIndexMap, setCardPhotoIndexMap] = React.useState<Record<string, number>>({});
   const [confirmDeleteId, setConfirmDeleteId] = React.useState<string | null>(null);
 
+  // Buy & Seller Chat Modal State
+  const [chatItemId, setChatItemId] = React.useState<string | null>(null);
+  const [chatMessagesByItem, setChatMessagesByItem] = React.useState<Record<string, MarketMessage[]>>({});
+  const [chatLoading, setChatLoading] = React.useState(false);
+  const [chatSending, setChatSending] = React.useState(false);
+  const [chatDraft, setChatDraft] = React.useState('');
+  const [paymentOption, setPaymentOption] = React.useState<MarketPaymentOption>('meetup');
+  const [buyNoteDraft, setBuyNoteDraft] = React.useState('');
+  const chatScrollRef = React.useRef<HTMLDivElement | null>(null);
+
   // Form fields
   const [title, setTitle] = React.useState('');
   const [description, setDescription] = React.useState('');
@@ -130,9 +143,8 @@ export const MarketView: React.FC<MarketViewProps> = ({
     other: isMy ? 'အခြား' : 'Other',
   };
 
-  const isOwnItem = React.useCallback(
+  const isSellerOwner = React.useCallback(
     (item: MarketItem) => {
-      if (authUser?.role === 'admin') return true;
       const candidateIds = new Set(
         [currentUser?.id, authUser?.id, authUser?.memberId].filter(
           (id): id is string => Boolean(id)
@@ -140,8 +152,135 @@ export const MarketView: React.FC<MarketViewProps> = ({
       );
       return candidateIds.has(item.sellerId);
     },
-    [authUser?.id, authUser?.memberId, authUser?.role, currentUser?.id]
+    [authUser?.id, authUser?.memberId, currentUser?.id]
   );
+
+  const isOwnItem = React.useCallback(
+    (item: MarketItem) => {
+      if (authUser?.role === 'admin') return true;
+      return isSellerOwner(item);
+    },
+    [authUser?.role, isSellerOwner]
+  );
+
+  const activeChatItem = React.useMemo(
+    () => (chatItemId ? items.find((i) => i.id === chatItemId) ?? null : null),
+    [chatItemId, items]
+  );
+
+  const fetchChatMessages = React.useCallback(
+    async (itemId: string, showSpinner = false) => {
+      if (showSpinner) setChatLoading(true);
+      try {
+        const res = await api.getMarketMessages(itemId);
+        if (Array.isArray(res.messages)) {
+          setChatMessagesByItem((prev) => ({ ...prev, [itemId]: res.messages }));
+        }
+      } catch {
+        // Ignore transient poll errors
+      } finally {
+        if (showSpinner) setChatLoading(false);
+      }
+    },
+    []
+  );
+
+  const openBuyChat = React.useCallback(
+    (item: MarketItem) => {
+      setChatItemId(item.id);
+      setChatDraft('');
+      setBuyNoteDraft('');
+      setPaymentOption('meetup');
+      void fetchChatMessages(item.id, true);
+    },
+    [fetchChatMessages]
+  );
+
+  React.useEffect(() => {
+    if (!chatItemId) return;
+    const interval = window.setInterval(() => {
+      void fetchChatMessages(chatItemId, false);
+    }, 4500);
+    return () => window.clearInterval(interval);
+  }, [chatItemId, fetchChatMessages]);
+
+  React.useEffect(() => {
+    if (chatItemId && chatScrollRef.current) {
+      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+    }
+  }, [chatItemId, chatMessagesByItem]);
+
+  const paymentLabels: Record<MarketPaymentOption, { label: string; icon: string }> = {
+    meetup: {
+      label: isMy ? 'လူကိုယ်တိုင် လာယူ / ငွေရှင်း' : 'Cash on Pickup',
+      icon: 'payments',
+    },
+    mobile_pay: {
+      label: isMy ? 'KBZPay / WavePay လွှဲမည်' : 'KBZPay / WavePay',
+      icon: 'qr_code_2',
+    },
+    delivery: {
+      label: isMy ? 'အိမ်အရောက်ပို့ (COD)' : 'Delivery (COD)',
+      icon: 'local_shipping',
+    },
+  };
+
+  const quickBuyChips = isMy
+    ? [
+        'ဒီပစ္စည်း ရှိပါသေးလားရှင်?',
+        'ကျွန်မ ဝယ်ယူချင်ပါတယ်',
+        'ဒီနေ့ လာယူလို့ရမလား?',
+        'KBZPay / WavePay နံပါတ်ပို့ပေးပါဦး',
+      ]
+    : [
+        'Is this still available?',
+        'I would like to buy this!',
+        'Can I pick it up today?',
+        'Please share your KBZPay / WavePay',
+      ];
+
+  const handleSendChat = async (
+    text: string,
+    kind: 'chat' | 'buy_request' = 'chat',
+    chosenMethod?: MarketPaymentOption
+  ) => {
+    if (!activeChatItem) return;
+    const clean = text.trim();
+    if (!clean || chatSending) return;
+    setChatSending(true);
+    try {
+      const res = await api.sendMarketMessage(activeChatItem.id, {
+        text: clean,
+        kind,
+        paymentMethod: chosenMethod,
+      });
+      setChatMessagesByItem((prev) => ({
+        ...prev,
+        [activeChatItem.id]: [...(prev[activeChatItem.id] ?? []), res.message],
+      }));
+      if (kind === 'chat') setChatDraft('');
+      else setBuyNoteDraft('');
+      if (kind === 'buy_request' && onShowToast) {
+        onShowToast(
+          isMy
+            ? 'ဝယ်ယူရန် တောင်းဆိုချက်ကို ရောင်းချသူထံ ပေးပို့ပြီးပါပြီ။'
+            : 'Buy request sent to the seller.'
+        );
+      }
+    } catch (err) {
+      if (onShowToast) {
+        onShowToast(
+          err instanceof Error
+            ? err.message
+            : isMy
+            ? 'စာပို့၍ မရပါ။'
+            : 'Failed to send message.'
+        );
+      }
+    } finally {
+      setChatSending(false);
+    }
+  };
 
   const openCreateModal = () => {
     setEditingItem(null);
@@ -654,16 +793,61 @@ export const MarketView: React.FC<MarketViewProps> = ({
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDetailItem(item);
-                          setDetailPhotoIdx(activePhotoIdx);
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-light-surface-container-low hover:bg-light-surface-container border border-light-outline-variant text-[11px] font-label font-semibold text-light-on-surface cursor-pointer shrink-0"
-                      >
-                        {isMy ? 'အသေးစိတ်' : 'Details'}
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDetailItem(item);
+                            setDetailPhotoIdx(activePhotoIdx);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-light-surface-container-low hover:bg-light-surface-container border border-light-outline-variant text-[11px] font-label font-semibold text-light-on-surface cursor-pointer"
+                        >
+                          {isMy ? 'အသေးစိတ်' : 'Details'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => openBuyChat(item)}
+                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-label font-semibold cursor-pointer ${
+                            !isSellerOwner(item) && item.status !== 'shared'
+                              ? 'bg-[#265C52] hover:bg-[#1B463E] text-white'
+                              : 'bg-light-primary-container text-light-on-primary-container border border-[#D96B83]/30'
+                          }`}
+                        >
+                          <span className="material-symbols-outlined text-[14px]">
+                            {isSellerOwner(item)
+                              ? 'chat'
+                              : item.status !== 'shared'
+                              ? 'shopping_bag'
+                              : 'chat'}
+                          </span>
+                          <span>
+                            {isSellerOwner(item)
+                              ? isMy
+                                ? 'စကားပြော'
+                                : 'Chat'
+                              : item.status === 'shared'
+                              ? isMy
+                                ? 'စကားပြော'
+                                : 'Chat'
+                              : item.priceType === 'free'
+                              ? isMy
+                                ? 'ရယူ & Chat'
+                                : 'Get & Chat'
+                              : isMy
+                              ? 'ဝယ်ယူ & Chat'
+                              : 'Buy & Chat'}
+                          </span>
+                          {((chatMessagesByItem[item.id]?.length ?? item.messageCount ?? 0) > 0) && (
+                            <span className="px-1.5 py-0.2 rounded-full bg-white/25 text-[10px] tabular-nums">
+                              {formatDigits(
+                                chatMessagesByItem[item.id]?.length ?? item.messageCount ?? 0,
+                                language
+                              )}
+                            </span>
+                          )}
+                        </button>
+                      </div>
                     </div>
 
                     {owner && (
@@ -1192,22 +1376,354 @@ export const MarketView: React.FC<MarketViewProps> = ({
               </div>
             )}
 
-            <div className="pt-3 border-t border-light-outline-variant flex items-center gap-2.5">
-              <Avatar
-                avatarKey={detailItem.avatarKey}
-                alt={detailItem.sellerName}
-                className="w-9 h-9"
-              />
-              <div>
-                <div className="font-label text-label-md font-bold text-light-on-surface">
-                  {detailItem.sellerName}
-                </div>
-                <div className="text-[11px] text-light-on-surface-variant">
-                  {detailItem.sellerHandle} •{' '}
-                  {formatRelativeTime(detailItem.createdAt, 'ယခုလေးတင်', language)}
+            <div className="pt-3 border-t border-light-outline-variant flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Avatar
+                  avatarKey={detailItem.avatarKey}
+                  alt={detailItem.sellerName}
+                  className="w-9 h-9"
+                />
+                <div>
+                  <div className="font-label text-label-md font-bold text-light-on-surface">
+                    {detailItem.sellerName}
+                  </div>
+                  <div className="text-[11px] text-light-on-surface-variant">
+                    {detailItem.sellerHandle} •{' '}
+                    {formatRelativeTime(detailItem.createdAt, 'ယခုလေးတင်', language)}
+                  </div>
                 </div>
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const target = detailItem;
+                  setDetailItem(null);
+                  openBuyChat(target);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#265C52] hover:bg-[#1B463E] text-white font-label text-label-md font-semibold cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-title-md">
+                  {isSellerOwner(detailItem) || detailItem.status === 'shared'
+                    ? 'chat'
+                    : 'shopping_bag'}
+                </span>
+                <span>
+                  {isSellerOwner(detailItem)
+                    ? isMy
+                      ? 'ဝယ်သူများနှင့် စကားပြောမယ်'
+                      : 'Open Seller Chat'
+                    : detailItem.status === 'shared'
+                    ? isMy
+                      ? 'စကားပြောခန်းကြည့်မယ်'
+                      : 'Open Chat'
+                    : detailItem.priceType === 'free'
+                    ? isMy
+                      ? 'ရယူရန် စကားပြောမယ်'
+                      : 'Request & Chat'
+                    : isMy
+                    ? 'ဝယ်ယူရန် & စကားပြောမယ်'
+                    : 'Buy & Chat with Seller'}
+                </span>
+              </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Buy Options & Live Seller-Buyer Chat Modal */}
+      {activeChatItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="market-chat-title"
+          className="fixed inset-0 z-50 bg-light-on-surface/55 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 animate-fade-slide"
+          onClick={() => setChatItemId(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white border border-light-outline-variant rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]"
+          >
+            {/* Modal Header */}
+            <div className="px-4 py-3 bg-gradient-to-r from-[#265C52] to-[#1B463E] text-white flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                {activeChatItem.photos[0] ? (
+                  <img
+                    src={activeChatItem.photos[0]}
+                    alt={activeChatItem.title}
+                    className="w-11 h-11 rounded-xl object-cover border border-white/25 shrink-0"
+                  />
+                ) : (
+                  <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                    <span className="material-symbols-outlined">shopping_bag</span>
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <h2
+                    id="market-chat-title"
+                    className="font-display text-title-md font-bold truncate"
+                  >
+                    {activeChatItem.title}
+                  </h2>
+                  <p className="text-[11px] text-white/85 truncate">
+                    {formatPriceBadge(activeChatItem)} • {statusLabels[activeChatItem.status]} •{' '}
+                    {activeChatItem.sellerName}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {isOwnItem(activeChatItem) && activeChatItem.status !== 'shared' && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void onUpdateItem(activeChatItem.id, {
+                        status: activeChatItem.status === 'available' ? 'reserved' : 'shared',
+                      })
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white text-[11px] font-label font-semibold cursor-pointer"
+                  >
+                    {activeChatItem.status === 'available'
+                      ? isMy
+                        ? 'Reserved မှတ်မယ်'
+                        : 'Mark Reserved'
+                      : isMy
+                      ? 'ရောင်း/ပေးပြီး မှတ်မယ်'
+                      : 'Mark Sold / Shared'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setChatItemId(null)}
+                  aria-label="Close"
+                  className="p-1.5 rounded-lg hover:bg-white/15 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined">close</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Easy Buy Options Box (for Buyers when item is still available/reserved) */}
+            {!isSellerOwner(activeChatItem) && activeChatItem.status !== 'shared' && (
+              <div className="p-3.5 bg-light-surface-container-low border-b border-light-outline-variant flex flex-col gap-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-label text-label-md font-bold text-light-on-surface flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-title-md text-[#265C52]">
+                      bolt
+                    </span>
+                    {isMy ? 'အလွယ်တကူ ဝယ်ယူ / မှာယူနည်း' : 'Easy Ways to Buy / Get This Item'}
+                  </span>
+                  {activeChatItem.contactNote && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(activeChatItem.contactNote || '');
+                        onShowToast?.(
+                          isMy ? 'ဆက်သွယ်ရန် Copy ကူးပြီးပါပြီ။' : 'Seller contact copied.'
+                        );
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-light-outline-variant text-[11px] font-label font-semibold text-[#265C52] cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[14px]">call</span>
+                      <span>{activeChatItem.contactNote}</span>
+                      <span className="material-symbols-outlined text-[13px]">content_copy</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Payment / Pickup Method Selector */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {(['meetup', 'mobile_pay', 'delivery'] as MarketPaymentOption[]).map((opt) => {
+                    const active = paymentOption === opt;
+                    const meta = paymentLabels[opt];
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => setPaymentOption(opt)}
+                        className={`flex items-center gap-1.5 px-2.5 py-2 rounded-xl border text-[11px] font-label font-semibold cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-[#265C52] text-white border-[#265C52]'
+                            : 'bg-white text-light-on-surface border-light-outline-variant hover:bg-light-surface-container'
+                        }`}
+                      >
+                        <span className="material-symbols-outlined text-[16px] shrink-0">
+                          {meta.icon}
+                        </span>
+                        <span className="truncate">{meta.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* 1-Click Buy Request Strip */}
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={buyNoteDraft}
+                    onChange={(e) => setBuyNoteDraft(e.target.value)}
+                    placeholder={
+                      isMy
+                        ? 'လာယူမည့်အချိန် / ပို့ရမည့်မြို့နယ် မှတ်စု (Optional)'
+                        : 'Pickup time, delivery area, or offer note (Optional)'
+                    }
+                    className="min-w-0 flex-1 px-3 py-1.5 rounded-xl bg-white border border-light-outline-variant text-body-sm focus:border-light-primary focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={chatSending}
+                    onClick={() => {
+                      const chosenLabel = paymentLabels[paymentOption].label;
+                      const defaultMsg = isMy
+                        ? `"${activeChatItem.title}" ကို ${chosenLabel} ဖြင့် ${
+                            activeChatItem.priceType === 'free' ? 'ရယူ' : 'ဝယ်ယူ'
+                          }လိုပါသည်။${buyNoteDraft.trim() ? ` (${buyNoteDraft.trim()})` : ''}`
+                        : `I'd like to ${
+                            activeChatItem.priceType === 'free' ? 'request' : 'buy'
+                          } "${activeChatItem.title}" via ${chosenLabel}.${
+                            buyNoteDraft.trim() ? ` Note: ${buyNoteDraft.trim()}` : ''
+                          }`;
+                      void handleSendChat(defaultMsg, 'buy_request', paymentOption);
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#D96B83] hover:opacity-95 text-white text-label-md font-label font-semibold cursor-pointer shrink-0 disabled:opacity-60"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">shopping_cart_checkout</span>
+                    <span>
+                      {activeChatItem.priceType === 'free'
+                        ? isMy
+                          ? 'ရယူရန် တောင်းဆိုမယ်'
+                          : 'Confirm Request'
+                        : isMy
+                        ? 'အမြန်ဝယ်ယူမယ်'
+                        : 'Send Buy Request'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Live Chat Messages Viewport */}
+            <div
+              ref={chatScrollRef}
+              className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 bg-light-surface-container-low/40 min-h-[220px]"
+            >
+              {chatLoading ? (
+                <div className="text-center py-8 text-light-on-surface-variant text-body-sm">
+                  {isMy ? 'စကားပြောခန်း ဖတ်ယူနေပါသည်...' : 'Loading messages...'}
+                </div>
+              ) : (chatMessagesByItem[activeChatItem.id] ?? []).length === 0 ? (
+                <div className="text-center py-8 text-light-on-surface-variant text-body-sm flex flex-col items-center gap-2">
+                  <span className="material-symbols-outlined text-headline-md opacity-50">
+                    forum
+                  </span>
+                  <span>
+                    {isMy
+                      ? 'ရောင်းချသူနှင့် ဝယ်သူကြား တိုက်ရိုက်စကားပြောခန်း စတင်လိုက်ပါ။'
+                      : 'Start a direct conversation with the seller or send a quick buy request above.'}
+                  </span>
+                </div>
+              ) : (
+                (chatMessagesByItem[activeChatItem.id] ?? []).map((msg) => {
+                  const candidateIds = new Set(
+                    [currentUser?.id, authUser?.id, authUser?.memberId].filter(
+                      (id): id is string => Boolean(id)
+                    )
+                  );
+                  const isMine = candidateIds.has(msg.senderId);
+                  return (
+                    <div
+                      key={msg.id}
+                      className={`flex flex-col gap-1 ${isMine ? 'items-end' : 'items-start'}`}
+                    >
+                      <div className="flex items-center gap-1.5 text-[11px] font-label text-light-on-surface-variant">
+                        <span className="font-semibold text-light-on-surface">
+                          {msg.senderName}
+                        </span>
+                        {msg.senderRole === 'seller' && (
+                          <span className="px-1.5 py-0.2 rounded-full bg-[#F9DDE4] text-[#7A3045] text-[10px] font-semibold">
+                            {isMy ? 'ရောင်းသူ' : 'Seller'}
+                          </span>
+                        )}
+                        {msg.kind === 'buy_request' && (
+                          <span className="px-1.5 py-0.2 rounded-full bg-[#E6F3EC] text-[#1B463E] text-[10px] font-semibold">
+                            {isMy ? 'ဝယ်ယူရန်တောင်းဆိုချက်' : 'Buy Request'}
+                          </span>
+                        )}
+                      </div>
+
+                      <div
+                        className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-body-sm shadow-xs whitespace-pre-line ${
+                          msg.kind === 'buy_request'
+                            ? 'bg-[#FCF0D8] border border-[#E8B86B]/60 text-[#5C3D0E]'
+                            : isMine
+                            ? 'bg-[#265C52] text-white rounded-br-sm'
+                            : 'bg-white border border-light-outline-variant text-light-on-surface rounded-bl-sm'
+                        }`}
+                      >
+                        {msg.paymentMethod && (
+                          <div className="inline-flex items-center gap-1 px-2 py-0.5 mb-1.5 rounded-full bg-white/80 text-[#1E2A26] text-[10px] font-label font-semibold">
+                            <span className="material-symbols-outlined text-[12px]">
+                              {paymentLabels[msg.paymentMethod]?.icon ?? 'payments'}
+                            </span>
+                            <span>{paymentLabels[msg.paymentMethod]?.label}</span>
+                          </div>
+                        )}
+                        <div>{msg.text}</div>
+                      </div>
+                      <span className="text-[10px] text-light-on-surface-variant">
+                        {formatRelativeTime(msg.createdAt, 'ယခုလေးတင်', language)}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Quick Reply Chips */}
+            {!isSellerOwner(activeChatItem) && (
+              <div className="px-3 py-2 border-t border-light-outline-variant bg-white flex flex-wrap gap-1.5">
+                {quickBuyChips.map((chipText) => (
+                  <button
+                    key={chipText}
+                    type="button"
+                    disabled={chatSending}
+                    onClick={() => void handleSendChat(chipText, 'chat')}
+                    className="px-2.5 py-1 rounded-full bg-light-surface-container-low hover:bg-light-primary-container/60 border border-light-outline-variant text-[11px] font-label text-light-on-surface cursor-pointer"
+                  >
+                    {chipText}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Chat Input Form */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleSendChat(chatDraft, 'chat');
+              }}
+              className="p-3 border-t border-light-outline-variant bg-white flex items-center gap-2"
+            >
+              <input
+                type="text"
+                value={chatDraft}
+                onChange={(e) => setChatDraft(e.target.value)}
+                placeholder={
+                  isMy
+                    ? 'ဈေးနှုန်း၊ လာယူမည့်နေရာ သို့မဟုတ် မေးမြန်းလိုသည်များ ရေးပါ...'
+                    : 'Type a message about pickup, price, or delivery...'
+                }
+                className="min-w-0 flex-1 px-3.5 py-2 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-sm focus:border-light-primary focus:bg-white focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={chatSending || !chatDraft.trim()}
+                aria-label="Send"
+                className="w-10 h-10 rounded-xl bg-[#265C52] hover:bg-[#1B463E] text-white flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-title-md">send</span>
+              </button>
+            </form>
           </div>
         </div>
       )}

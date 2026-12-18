@@ -1353,25 +1353,42 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-light-surface text-light-on-surface font-body overflow-x-hidden">
-      {/* Whole-App Global Action & Navigation Loader */}
+      {/* Whole-App Sleek Botanical Action & Navigation Loader */}
       {isActionBusy && !authLoading && dbStatus !== 'loading' && (
         <>
           <div
             aria-hidden="true"
-            className="fixed top-0 inset-x-0 z-50 h-1 bg-light-primary/20 overflow-hidden pointer-events-none"
+            className="fixed top-0 inset-x-0 z-50 h-[3px] bg-light-primary/15 overflow-hidden pointer-events-none"
           >
-            <div className="h-full bg-saffron animate-loader-bar rounded-full" />
+            <div className="h-full bg-gradient-to-r from-[#265C52] via-[#D96B83] to-[#E8B86B] animate-loader-bar rounded-full shadow-[0_0_10px_rgba(217,107,131,0.55)]" />
           </div>
-          <div
-            role="status"
-            aria-live="polite"
-            className="fixed top-18 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4 py-2 rounded-full bg-white/95 backdrop-blur-md border border-light-outline-variant shadow-lg flex items-center gap-2.5 animate-fade-slide"
-          >
-            <span className="w-4 h-4 rounded-full border-2 border-light-primary border-t-aqua-splash animate-loader-ring" />
-            <span className="font-label text-label-sm text-light-on-surface font-semibold">
-              {t.actionLoadingText}
-            </span>
-          </div>
+          {activeActions > 0 && (
+            <div
+              role="status"
+              aria-live="polite"
+              aria-label={t.actionLoadingText}
+              className="fixed top-[72px] left-1/2 -translate-x-1/2 z-50 pointer-events-none px-3.5 py-2 rounded-full bg-white/92 backdrop-blur-md border border-light-outline-variant shadow-lg flex items-center gap-2 animate-fade-slide"
+            >
+              <span
+                aria-hidden="true"
+                className="w-4 h-4 rounded-full border-2 border-[#265C52]/25 border-t-[#265C52] border-r-[#D96B83] animate-loader-ring"
+              />
+              <div className="flex items-center gap-1" aria-hidden="true">
+                <span
+                  className="w-1.5 h-1.5 rounded-full bg-[#265C52] animate-loader-wave"
+                  style={{ animationDelay: '0ms' }}
+                />
+                <span
+                  className="w-1.5 h-1.5 rounded-full bg-[#D96B83] animate-loader-wave"
+                  style={{ animationDelay: '130ms' }}
+                />
+                <span
+                  className="w-1.5 h-1.5 rounded-full bg-[#E8B86B] animate-loader-wave"
+                  style={{ animationDelay: '260ms' }}
+                />
+              </div>
+            </div>
+          )}
         </>
       )}
 
@@ -1475,10 +1492,12 @@ export default function App() {
             onChangeTheme={setTheme}
           />
 
+          <div key={currentView} className="animate-view-enter">
           {currentView === 'admin' && authUser.role === 'admin' && (
             <AdminView
               language={language}
               onDeletePost={handleDeletePost}
+              onDeleteMarketItem={handleDeleteMarketItem}
               onShowToast={showToast}
             />
           )}
@@ -1689,6 +1708,7 @@ export default function App() {
               onLogout={() => void handleLogout()}
             />
           )}
+          </div>
 
           {authUser && canAccessFullApp && (
             <TaskAssistantBubble

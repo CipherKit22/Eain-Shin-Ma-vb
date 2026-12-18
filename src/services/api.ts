@@ -12,6 +12,8 @@ import type {
   GeneratedMemberCredentials,
   HouseholdTask,
   MarketItem,
+  MarketMessage,
+  MarketPaymentOption,
   NotificationItem,
   PublicSummary,
   TaskStatus,
@@ -461,5 +463,28 @@ export const api = {
     return requestJson<{ ok: boolean }>(`/api/market/${encodeURIComponent(itemId)}`, {
       method: 'DELETE',
     });
+  },
+
+  getMarketMessages(itemId: string) {
+    return requestJson<{ messages: MarketMessage[] }>(
+      `/api/market/${encodeURIComponent(itemId)}/messages`
+    );
+  },
+
+  sendMarketMessage(
+    itemId: string,
+    payload: {
+      text: string;
+      kind?: 'chat' | 'buy_request';
+      paymentMethod?: MarketPaymentOption;
+    }
+  ) {
+    return requestJson<{ ok: boolean; message: MarketMessage }>(
+      `/api/market/${encodeURIComponent(itemId)}/messages`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
   },
 };

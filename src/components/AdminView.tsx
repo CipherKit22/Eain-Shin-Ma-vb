@@ -2,6 +2,7 @@ import React from 'react';
 import {
   CATEGORY_LABELS,
   formatDigits,
+  formatMmk,
   formatRelativeTime,
   type Language,
 } from '../i18n/translations';
@@ -11,16 +12,18 @@ import type {
   AdminUserRecord,
   ForumCategoryId,
   ForumPost,
+  MarketItem,
 } from '../types';
 import { Avatar } from './Avatar';
 
 interface AdminViewProps {
   language: Language;
   onDeletePost: (postId: string) => Promise<boolean | void> | void;
+  onDeleteMarketItem?: (itemId: string) => Promise<boolean | void> | void;
   onShowToast?: (message: string) => void;
 }
 
-type AdminTab = 'moderation' | 'users';
+type AdminTab = 'moderation' | 'market' | 'users';
 type UserRoleFilter = 'all' | 'mother' | 'member' | 'admin';
 
 function formatShortDate(iso: string | undefined, language: Language): string {
@@ -38,12 +41,14 @@ function formatShortDate(iso: string | undefined, language: Language): string {
 export const AdminView: React.FC<AdminViewProps> = ({
   language,
   onDeletePost,
+  onDeleteMarketItem,
 }) => {
   const isMy = language === 'my';
   const [activeTab, setActiveTab] = React.useState<AdminTab>('moderation');
   const [categoryFilter, setCategoryFilter] = React.useState<ForumCategoryId>('all');
   const [roleFilter, setRoleFilter] = React.useState<UserRoleFilter>('all');
   const [postSearch, setPostSearch] = React.useState('');
+  const [marketSearch, setMarketSearch] = React.useState('');
   const [userSearch, setUserSearch] = React.useState('');
 
   const [overview, setOverview] = React.useState<AdminOverviewData | null>(null);
@@ -52,6 +57,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   const [confirmDeleteId, setConfirmDeleteId] = React.useState<string | null>(null);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
+  const [confirmDeleteMarketId, setConfirmDeleteMarketId] = React.useState<string | null>(null);
+  const [deletingMarketId, setDeletingMarketId] = React.useState<string | null>(null);
 
   const loadOverview = React.useCallback(async () => {
     setLoading(true);
@@ -104,7 +111,36 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
   };
 
+  const handleConfirmDeleteMarket = async (item: MarketItem) => {
+    setDeletingMarketId(item.id);
+    try {
+      let ok: boolean | void = true;
+      if (onDeleteMarketItem) {
+        ok = await onDeleteMarketItem(item.id);
+      } else {
+        await api.deleteMarketItem(item.id);
+      }
+      if (ok === false) return;
+      setOverview((prev) => {
+        if (!prev) return prev;
+        const nextItems = prev.marketItems.filter((m) => m.id !== item.id);
+        return {
+          ...prev,
+          marketItems: nextItems,
+          stats: {
+            ...prev.stats,
+            totalMarketItems: nextItems.length,
+          },
+        };
+      });
+      setConfirmDeleteMarketId(null);
+    } finally {
+      setDeletingMarketId(null);
+    }
+  };
+
   const posts = overview?.posts ?? [];
+  const marketItems = overview?.marketItems ?? [];
   const users = overview?.users ?? [];
 
   // Map each householdId -> Mother's name for quick family identification in Users directory
@@ -133,6 +169,19 @@ export const AdminView: React.FC<AdminViewProps> = ({
       );
     });
   }, [categoryFilter, postSearch, posts]);
+
+  const filteredMarketItems = React.useMemo(() => {
+    const q = marketSearch.trim().toLowerCase();
+    if (!q) return marketItems;
+    return marketItems.filter(
+      (item) =>
+        item.title.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q) ||
+        item.sellerName.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q) ||
+        (item.locationLabel ?? '').toLowerCase().includes(q)
+    );
+  }, [marketItems, marketSearch]);
 
   const filteredUsers = React.useMemo(() => {
     const q = userSearch.trim().toLowerCase();
@@ -284,20 +333,20 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
         <button
           type="button"
-          onClick={() => setActiveTab('moderation')}
+          onClick={() => setActiveTab('market')}
           className="text-left rounded-2xl bg-white border border-light-outline-variant p-4 shadow-card hover:border-[#265C52]/40 cursor-pointer"
         >
           <div className="flex items-center justify-between">
             <span className="text-label-md font-label text-light-on-surface-variant">
-              {isMy ? 'မှတ်ချက် စုစုပေါင်း' : 'Forum Comments'}
+              {isMy ? 'ဈေးပို့စ်များ' : 'Market Posts'}
             </span>
-            <span className="material-symbols-outlined text-[#D96B83]">chat_bubble</span>
+            <span className="material-symbols-outlined text-[#D96B83]">storefront</span>
           </div>
           <div className="font-display text-headline-sm font-bold text-light-on-surface tabular-nums mt-1">
-            {formatDigits(stats?.totalComments ?? 0, language)}
+            {formatDigits(stats?.totalMarketItems ?? marketItems.length, language)}
           </div>
           <p className="text-[11px] text-light-on-surface-variant mt-1">
-            {isMy ? 'ဆွေးနွေးမှု မှတ်ချက်များ' : 'Across all discussions'}
+            {isMy ? 'မျှဝေဈေး ပို့စ်များ စီမံရန်' : 'Manage & delete listings'}
           </p>
         </button>
 
@@ -343,6 +392,23 @@ export const AdminView: React.FC<AdminViewProps> = ({
             <span>{isMy ? 'Forum ပို့စ် စီမံခန့်ခွဲမှု' : 'Manage Forum Posts'}</span>
             <span className="px-1.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface text-[10px] font-bold tabular-nums">
               {formatDigits(posts.length, language)}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'market'}
+            onClick={() => setActiveTab('market')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl font-label text-label-md font-semibold cursor-pointer transition-colors ${
+              activeTab === 'market'
+                ? 'bg-active-nav-pill'
+                : 'text-light-on-surface-variant hover:text-light-on-surface'
+            }`}
+          >
+            <span className="material-symbols-outlined text-title-md">storefront</span>
+            <span>{isMy ? 'ဈေးပို့စ် စီမံခန့်ခွဲမှု' : 'Manage Markets'}</span>
+            <span className="px-1.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface text-[10px] font-bold tabular-nums">
+              {formatDigits(marketItems.length, language)}
             </span>
           </button>
           <button
@@ -551,7 +617,158 @@ export const AdminView: React.FC<AdminViewProps> = ({
         </section>
       )}
 
-      {/* TAB 2: ALL USERS DIRECTORY */}
+      {/* TAB 2: MANAGE MARKET POSTS */}
+      {activeTab === 'market' && (
+        <section className="flex flex-col gap-4">
+          <div className="rounded-2xl bg-white border border-light-outline-variant p-3.5 sm:p-4 shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-[#D96B83]">storefront</span>
+              <span className="font-label text-label-lg font-bold text-light-on-surface">
+                {isMy
+                  ? `မိခင်များ မျှဝေဈေး ပို့စ်များ (${formatDigits(filteredMarketItems.length, 'my')})`
+                  : `All Market Listings (${filteredMarketItems.length})`}
+              </span>
+            </div>
+
+            <div className="relative w-full sm:w-72 shrink-0">
+              <span className="material-symbols-outlined text-title-md text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2">
+                search
+              </span>
+              <input
+                type="search"
+                value={marketSearch}
+                onChange={(e) => setMarketSearch(e.target.value)}
+                placeholder={
+                  isMy ? 'ပစ္စည်းအမည်၊ ရောင်းသူ၊ မြို့နယ် ရှာမယ်...' : 'Search item, seller, area...'
+                }
+                className="w-full pl-9 pr-3 py-2 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-sm focus:border-light-primary focus:bg-white focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {loading && marketItems.length === 0 ? (
+            <div className="rounded-2xl bg-white border border-light-outline-variant p-10 text-center text-light-on-surface-variant">
+              {isMy ? 'ဈေးပို့စ်များ ဖတ်ယူနေပါသည်...' : 'Loading market listings...'}
+            </div>
+          ) : filteredMarketItems.length === 0 ? (
+            <div className="rounded-2xl bg-white border border-light-outline-variant p-10 text-center text-light-on-surface-variant">
+              {isMy ? 'ဈေးပို့စ် မတွေ့ပါ။' : 'No market listings found.'}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {filteredMarketItems.map((item) => {
+                const isConfirming = confirmDeleteMarketId === item.id;
+                const isDeleting = deletingMarketId === item.id;
+                const priceDisplay =
+                  item.priceType === 'free'
+                    ? isMy
+                      ? 'အခမဲ့ (Free)'
+                      : 'FREE'
+                    : item.priceType === 'custom' && item.priceMmk
+                    ? formatMmk(item.priceMmk, language)
+                    : item.priceNote || (isMy ? 'အခြား' : 'Other');
+
+                return (
+                  <article
+                    key={item.id}
+                    className="rounded-2xl bg-white border border-light-outline-variant p-4 shadow-card flex flex-col gap-3"
+                  >
+                    <div className="flex gap-3">
+                      {item.photos[0] ? (
+                        <img
+                          src={item.photos[0]}
+                          alt={item.title}
+                          className="w-20 h-20 rounded-xl object-cover border border-light-outline-variant shrink-0"
+                        />
+                      ) : (
+                        <div className="w-20 h-20 rounded-xl bg-light-surface-container-low border border-light-outline-variant flex items-center justify-center text-light-on-surface-variant shrink-0">
+                          <span className="material-symbols-outlined">inventory_2</span>
+                        </div>
+                      )}
+
+                      <div className="min-w-0 flex-1 flex flex-col gap-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="px-2 py-0.5 rounded-full bg-[#265C52] text-white text-[10px] font-label font-bold">
+                            {priceDisplay}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-tag-bg text-tag-text text-[10px] font-label font-semibold">
+                            {item.condition}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-light-surface-container text-[10px] font-label font-semibold">
+                            {item.status}
+                          </span>
+                        </div>
+                        <h3 className="font-display text-title-md font-bold text-light-on-surface truncate">
+                          {item.title}
+                        </h3>
+                        <p className="text-[11px] text-light-on-surface-variant">
+                          {item.sellerName} ({item.sellerHandle}) •{' '}
+                          {formatRelativeTime(item.createdAt, 'ယခုလေးတင်', language)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <p className="text-body-sm text-light-on-surface-variant line-clamp-2 whitespace-pre-line">
+                      {item.description}
+                    </p>
+
+                    <div className="pt-2.5 border-t border-light-outline-variant flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-label text-light-on-surface-variant">
+                        {formatDigits(item.photos.length, language)}{' '}
+                        {isMy ? 'ပုံ' : 'photo(s)'}
+                        {item.locationLabel ? ` • ${item.locationLabel}` : ''}
+                      </span>
+
+                      {isConfirming ? (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={isDeleting}
+                            onClick={() => void handleConfirmDeleteMarket(item)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-error text-white text-label-sm font-label font-semibold cursor-pointer disabled:opacity-60"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">
+                              delete_forever
+                            </span>
+                            <span>
+                              {isDeleting
+                                ? isMy
+                                  ? 'ဖျက်နေသည်...'
+                                  : 'Deleting...'
+                                : isMy
+                                ? 'ဖျက်မည်'
+                                : 'Confirm'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isDeleting}
+                            onClick={() => setConfirmDeleteMarketId(null)}
+                            className="px-2.5 py-1.5 rounded-xl bg-light-surface-container text-label-sm font-label cursor-pointer"
+                          >
+                            {isMy ? 'မလုပ်တော့ပါ' : 'Cancel'}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteMarketId(item.id)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-error/10 text-error border border-error/25 hover:bg-error hover:text-white text-label-sm font-label font-semibold cursor-pointer transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-[15px]">delete</span>
+                          <span>{isMy ? 'ဈေးပို့စ်ဖျက်မယ်' : 'Delete Listing'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* TAB 3: ALL USERS DIRECTORY */}
       {activeTab === 'users' && (
         <section className="flex flex-col gap-4">
           <div className="rounded-2xl bg-white border border-light-outline-variant p-3.5 sm:p-4 shadow-card flex flex-col md:flex-row md:items-center justify-between gap-3">

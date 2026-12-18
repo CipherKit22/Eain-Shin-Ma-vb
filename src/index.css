@@ -770,9 +770,29 @@ textarea:focus {
   }
 }
 
+@keyframes viewEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.996);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes gradientBeam {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
 .animate-loader-bar {
-  width: 32%;
-  animation: indeterminateBar 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  width: 38%;
+  animation: gradientBeam 1.05s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 .animate-loader-ring {
@@ -780,11 +800,15 @@ textarea:focus {
 }
 
 .animate-loader-wave {
-  animation: loaderWave 1.05s ease-in-out infinite;
+  animation: loaderWave 0.95s ease-in-out infinite;
 }
 
 .animate-fade-slide {
   animation: fadeSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-view-enter {
+  animation: viewEnter 0.26s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
