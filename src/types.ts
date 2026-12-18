@@ -40,6 +40,7 @@ export interface AuthUser {
   id: string;
   email: string;
   phone?: string;
+  nrc?: string;
   loginId?: string;
   name: string;
   role: UserRole;
@@ -288,6 +289,7 @@ export interface AdminUserRecord {
   loginId?: string;
   email?: string;
   phone?: string;
+  nrc?: string;
   avatarKey: AvatarKey;
   availability: AvailabilityStatus;
   availabilityLabel?: string;

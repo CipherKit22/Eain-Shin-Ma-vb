@@ -7,6 +7,7 @@ import { Avatar } from './Avatar';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { PasswordStrengthMeter } from './PasswordStrengthMeter';
 import { ThemeToggle, type AppTheme } from './ThemeToggle';
+import { getNrcValidationError, normalizeMyanmarNrc } from '../utils/nrc';
 import { getPasswordValidationError } from '../utils/password';
 
 interface AuthScreenProps {
@@ -59,6 +60,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [password, setPassword] = React.useState('');
   const [showPassword, setShowPassword] = React.useState(false);
   const [name, setName] = React.useState('');
+  const [nrc, setNrc] = React.useState('');
   const avatarKey: Exclude<AvatarKey, 'anon'> = 'thiri';
   const [error, setError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
@@ -89,6 +91,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         setError(
           language === 'my' ? 'မိခင်အမည်ကို ထည့်သွင်းပါ။' : 'Please enter your name.'
         );
+        return;
+      }
+      const nrcError = getNrcValidationError(nrc, language);
+      if (nrcError) {
+        setError(nrcError);
         return;
       }
     } else if (!isValidLoginInput(cleanIdentifier)) {
@@ -124,6 +131,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               identifier: cleanIdentifier,
               password,
               name: name.trim(),
+              nrc: normalizeMyanmarNrc(nrc) || nrc.trim(),
               avatarKey,
             });
       onAuthSuccess(result.user, result.token);
@@ -297,6 +305,26 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                       placeholder={language === 'my' ? 'ဥပမာ - ဒေါ်သီရိ' : 'e.g. Daw Thiri'}
                       className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none"
                     />
+                  </label>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label text-label-md text-light-on-surface">
+                      {t.authNrcLabel}
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      maxLength={40}
+                      value={nrc}
+                      onChange={(e) => setNrc(e.target.value)}
+                      placeholder={t.authNrcPlaceholder}
+                      className="px-3.5 py-2.5 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-md font-mono text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none"
+                    />
+                    <span className="text-[11px] text-light-on-surface-variant">
+                      {language === 'my'
+                        ? 'ဥပမာ - 12/YaKaNa(N)123456 သို့မဟုတ် ၁၂/ရကန(နိုင်)၁၂၃၄၅၆'
+                        : 'Example: 12/YaKaNa(N)123456 or 12/LaMaNa(Naing)123456'}
+                    </span>
                   </label>
 
                   <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-light-surface-container-low border border-light-outline-variant">

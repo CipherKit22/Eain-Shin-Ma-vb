@@ -17,6 +17,7 @@ import type {
   TimeSlot,
   UserRole,
 } from '../types';
+import { normalizeMyanmarNrc } from '../utils/nrc.ts';
 import { evaluatePasswordStrength } from '../utils/password.ts';
 
 const noStoreFetch: typeof fetch = (input, init) =>
@@ -615,10 +616,16 @@ function toAuthUserDto(sbUser: User): AuthUser {
       ? meta.memberId.trim()
       : undefined;
 
+  const nrc =
+    typeof meta.nrc === 'string' && meta.nrc.trim()
+      ? meta.nrc.trim()
+      : undefined;
+
   return {
     id: sbUser.id,
     email: displayEmail,
     phone: rawPhone || undefined,
+    nrc,
     loginId,
     name,
     role,
@@ -962,8 +969,9 @@ export function createApiApp(): Express {
   // Mother-Only Sign Up
   app.post('/api/auth/signup', async (req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
-    const { identifier, email, phone, password, name, avatarKey } = req.body ?? {};
+    const { identifier, email, phone, password, name, nrc, avatarKey } = req.body ?? {};
     const parsed = parseLoginIdentifier(identifier ?? email ?? phone);
+    const cleanNrc = normalizeMyanmarNrc(nrc);
 
     if (
       !parsed ||
@@ -982,6 +990,12 @@ export function createApiApp(): Express {
       });
     }
 
+    if (!cleanNrc) {
+      return res.status(400).json({
+        error: 'Please enter a valid NRC number (e.g., 12/YaKaNa(N)123456).',
+      });
+    }
+
     const cleanName = name.trim();
     const cleanAvatar = ALLOWED_AVATAR_KEYS.has(avatarKey) ? avatarKey : 'thiri';
     const handleBase = cleanName.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20);
@@ -995,6 +1009,7 @@ export function createApiApp(): Express {
         avatarKey: cleanAvatar,
         handle: cleanHandle,
         phone: parsed.phone,
+        nrc: cleanNrc,
         contactType: parsed.kind,
       };
 
@@ -3916,6 +3931,8 @@ export function createApiApp(): Express {
           typeof meta.phone === 'string' && meta.phone.trim()
             ? meta.phone.trim()
             : authMatch?.phone ?? undefined;
+        const nrc =
+          typeof meta.nrc === 'string' && meta.nrc.trim() ? meta.nrc.trim() : undefined;
 
         users.push({
           id: m.id,
@@ -3934,6 +3951,7 @@ export function createApiApp(): Express {
             (typeof meta.loginId === 'string' && meta.loginId.trim() ? meta.loginId.trim() : undefined),
           email: isSynthetic ? undefined : rawEmail || undefined,
           phone,
+          nrc,
           avatarKey: ALLOWED_AVATAR_KEYS.has(m.avatar_key) ? m.avatar_key : 'thiri',
           availability: ALLOWED_AVAILABILITY.has(m.availability) ? m.availability : 'available',
           availabilityLabel: m.availability_label ?? 'Available now',
@@ -3959,6 +3977,7 @@ export function createApiApp(): Express {
           loginId: dto.loginId,
           email: dto.email || undefined,
           phone: dto.phone,
+          nrc: dto.nrc,
           avatarKey: dto.avatarKey,
           availability: 'available',
           availabilityLabel: 'Active',

@@ -318,6 +318,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <p className="text-label-md text-light-on-surface-variant font-mono truncate">
                 {contactText}
               </p>
+              {authUser?.nrc && (
+                <p className="text-label-sm text-light-on-surface-variant font-mono truncate">
+                  NRC: {authUser.nrc}
+                </p>
+              )}
             </div>
           </div>
 

@@ -92,6 +92,7 @@ export const api = {
     identifier: string;
     password: string;
     name: string;
+    nrc: string;
     avatarKey: AvatarKey;
   }) {
     return requestJson<{ user: AuthUser; token: string }>('/api/auth/signup', {

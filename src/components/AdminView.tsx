@@ -266,6 +266,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         (u.loginId ?? '').toLowerCase().includes(q) ||
         (u.email ?? '').toLowerCase().includes(q) ||
         (u.phone ?? '').toLowerCase().includes(q) ||
+        (u.nrc ?? '').toLowerCase().includes(q) ||
         (u.householdId ?? '').toLowerCase().includes(q) ||
         householdMother.toLowerCase().includes(q)
       );
@@ -1064,7 +1065,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
                           </td>
                           <td className="py-3 px-4">{renderRoleBadge(u)}</td>
                           <td className="py-3 px-4 font-mono text-[12px] text-light-on-surface">
-                            {contactDisplay}
+                            <div>{contactDisplay}</div>
+                            {u.nrc && (
+                              <div className="text-[11px] text-light-on-surface-variant">
+                                NRC: {u.nrc}
+                              </div>
+                            )}
                           </td>
                           <td className="py-3 px-4 text-label-md text-light-on-surface">
                             {u.systemRole === 'admin' ? (
@@ -1144,6 +1150,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
                           <span className="font-mono text-light-on-surface break-all">
                             {contactDisplay}
                           </span>
+                          {u.nrc && (
+                            <span className="font-mono text-[11px] text-light-on-surface-variant block">
+                              NRC: {u.nrc}
+                            </span>
+                          )}
                         </div>
                         <div>
                           <span className="text-light-on-surface-variant block text-[10px]">
