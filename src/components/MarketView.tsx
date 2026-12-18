@@ -784,8 +784,18 @@ export const MarketView: React.FC<MarketViewProps> = ({
                           className="w-7 h-7 shrink-0"
                         />
                         <div className="min-w-0">
-                          <div className="text-[12px] font-label font-semibold text-light-on-surface truncate">
-                            {item.sellerName}
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[12px] font-label font-semibold text-light-on-surface truncate">
+                              {item.sellerName}
+                            </span>
+                            {item.sellerIsSeniorMom && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-gradient-to-r from-[#265C52] to-[#3F8A68] text-white text-[9px] font-label font-bold shrink-0">
+                                <span className="material-symbols-outlined text-[11px]" aria-hidden="true">
+                                  workspace_premium
+                                </span>
+                                <span>Senior Mom</span>
+                              </span>
+                            )}
                           </div>
                           <div className="text-[10px] text-light-on-surface-variant">
                             {formatRelativeTime(item.createdAt, 'ယခုလေးတင်', language)}

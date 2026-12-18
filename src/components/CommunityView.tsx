@@ -118,6 +118,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
   const [feedTab, setFeedTab] = React.useState<ForumFeedTab>('home');
   const [sortTab, setSortTab] = React.useState<ForumSortTab>('popular');
+  const [onlySeniorMoms, setOnlySeniorMoms] = React.useState(false);
   const [activeTag, setActiveTag] = React.useState<string | null>(null);
   const [expandedComments, setExpandedComments] = React.useState<Record<string, boolean>>({});
   const [commentDrafts, setCommentDrafts] = React.useState<Record<string, string>>({});
@@ -265,6 +266,10 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       list = list.filter((p) => p.category === activeCategory);
     }
 
+    if (onlySeniorMoms) {
+      list = list.filter((p) => Boolean(p.authorIsSeniorMom));
+    }
+
     if (activeTag) {
       list = list.filter((p) => p.tags.includes(activeTag));
     }
@@ -297,7 +302,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     }
 
     return list;
-  }, [posts, feedTab, activeCategory, activeTag, searchQuery, sortTab, currentUser]);
+  }, [posts, feedTab, activeCategory, onlySeniorMoms, activeTag, searchQuery, sortTab, currentUser]);
 
   const getShareDetails = (post: ForumPost) => {
     const shareUrl = `${window.location.origin}${window.location.pathname}#${post.id}`;
@@ -566,6 +571,26 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               );
             })}
           </div>
+
+          <button
+            type="button"
+            onClick={() => setOnlySeniorMoms((prev) => !prev)}
+            title={
+              language === 'my'
+                ? 'ကလေးများ တာဝန်အမှတ် ၅+ ရရှိထားသော ယုံကြည်စိတ်ချရသည့် Senior Mom များ၏ ပို့စ်များကိုသာ ကြည့်မယ်'
+                : 'Filter posts by trusted Senior Moms (child earned 5+ Task Points)'
+            }
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-label text-label-md font-semibold border cursor-pointer transition-colors self-start sm:self-auto ${
+              onlySeniorMoms
+                ? 'bg-gradient-to-r from-[#265C52] to-[#3F8A68] text-white border-[#265C52]'
+                : 'bg-white border-light-outline-variant text-light-on-surface hover:border-[#3F8A68]/50'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+              workspace_premium
+            </span>
+            <span>{language === 'my' ? 'Senior Mom များ' : 'Senior Moms'}</span>
+          </button>
         </div>
 
         {/* Mobile Category Strip */}
@@ -787,6 +812,21 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       <span className="font-label text-label-lg text-light-on-surface font-semibold truncate">
                         {post.authorName}
                       </span>
+                      {!post.isAnonymous && post.authorIsSeniorMom && (
+                        <span
+                          title={
+                            language === 'my'
+                              ? 'ကလေးများ တာဝန်အမှတ် ၅+ ရရှိထားသော စံပြ Senior Mom'
+                              : 'Verified Senior Mom — child earned 5+ Task Points'
+                          }
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-[#265C52] to-[#3F8A68] text-white text-[10px] font-label font-bold shrink-0"
+                        >
+                          <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+                            workspace_premium
+                          </span>
+                          <span>{language === 'my' ? 'Senior Mom' : 'Senior Mom'}</span>
+                        </span>
+                      )}
                       {!post.isAnonymous && (
                         <span className="text-label-md text-light-on-surface-variant truncate">
                           {post.authorHandle}
@@ -1113,9 +1153,19 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                           <Avatar avatarKey={c.avatarKey} alt={c.authorName} className="w-8 h-8" />
                           <div className="flex flex-col gap-0.5 flex-1">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-label text-label-md text-light-on-surface font-semibold">
-                                {c.authorName}
-                              </span>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-label text-label-md text-light-on-surface font-semibold">
+                                  {c.authorName}
+                                </span>
+                                {c.authorIsSeniorMom && (
+                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-gradient-to-r from-[#265C52] to-[#3F8A68] text-white text-[9px] font-label font-bold">
+                                    <span className="material-symbols-outlined text-[11px]" aria-hidden="true">
+                                      workspace_premium
+                                    </span>
+                                    <span>Senior Mom</span>
+                                  </span>
+                                )}
+                              </div>
                               <span className="text-label-sm text-light-on-surface-variant">
                                 {formatRelativeTime(c.createdAt, c.timeLabel, language)}
                               </span>

@@ -68,6 +68,7 @@ export interface ForumComment {
   id: string;
   authorId: string;
   authorName: string;
+  authorIsSeniorMom?: boolean;
   avatarKey: AvatarKey;
   timeLabel: string;
   createdAt?: string;
@@ -92,6 +93,7 @@ export interface ForumPost {
   authorId: string;
   authorName: string;
   authorHandle: string;
+  authorIsSeniorMom?: boolean;
   avatarKey: AvatarKey;
   isAnonymous?: boolean;
   timeLabel: string;
@@ -136,6 +138,8 @@ export interface FamilyMember {
   availability: AvailabilityStatus;
   availabilityLabel: string;
   weeklyHours: number;
+  taskPoints?: number;
+  isSeniorMom?: boolean;
   isRestDay?: boolean;
 }
 
@@ -258,6 +262,7 @@ export interface MarketItem {
   sellerId: string;
   sellerName: string;
   sellerHandle: string;
+  sellerIsSeniorMom?: boolean;
   avatarKey: AvatarKey;
   title: string;
   description: string;

@@ -17,6 +17,7 @@ import type {
   TimeSlot,
   UserRole,
 } from '../types';
+import { SENIOR_MOM_POINT_THRESHOLD } from '../utils/achievements.ts';
 import { normalizeMyanmarNrc } from '../utils/nrc.ts';
 import { evaluatePasswordStrength } from '../utils/password.ts';
 
@@ -1268,20 +1269,69 @@ export function createApiApp(): Express {
   app.use('/api/finance', requireRoles('admin', 'mother'));
   app.use('/api/admin', requireRoles('admin'));
 
-  function mapPostRowToDto(p: any, commentsByPost: Map<string, any[]>, authUserId: string) {
+  async function loadSeniorMomAuthorIds(fallbackClient: SupabaseClient): Promise<Set<string>> {
+    const reader = hasServiceRoleKey && supabase ? supabase : fallbackClient;
+    const seniorIds = new Set<string>();
+    try {
+      const [mRes, tRes] = await Promise.all([
+        reader.from('family_members').select('id, household_id, auth_user_id, system_role'),
+        reader
+          .from('household_tasks')
+          .select('assignee_id, completed_by_id')
+          .eq('status', 'completed'),
+      ]);
+      if (mRes.error || tRes.error || !Array.isArray(mRes.data) || !Array.isArray(tRes.data)) {
+        return seniorIds;
+      }
+      const pointsByMember = new Map<string, number>();
+      for (const t of tRes.data) {
+        const creditId = t.completed_by_id || t.assignee_id;
+        if (creditId) {
+          pointsByMember.set(creditId, (pointsByMember.get(creditId) ?? 0) + 1);
+        }
+      }
+      const qualifiedHouseholds = new Set<string>();
+      for (const m of mRes.data) {
+        if (m.system_role === 'member' && m.household_id) {
+          const pts = pointsByMember.get(m.id) ?? 0;
+          if (pts >= SENIOR_MOM_POINT_THRESHOLD) {
+            qualifiedHouseholds.add(m.household_id);
+          }
+        }
+      }
+      for (const m of mRes.data) {
+        if (m.system_role === 'mother' && m.household_id && qualifiedHouseholds.has(m.household_id)) {
+          if (m.id) seniorIds.add(m.id);
+          if (m.auth_user_id) seniorIds.add(m.auth_user_id);
+        }
+      }
+    } catch {
+      // Non-critical enrichment: return empty set on query error
+    }
+    return seniorIds;
+  }
+
+  function mapPostRowToDto(
+    p: any,
+    commentsByPost: Map<string, any[]>,
+    authUserId: string,
+    seniorMomIds?: Set<string>
+  ) {
     const createdMs = p.created_at ? new Date(p.created_at).getTime() : Date.now();
     const computedMinutes = Number.isNaN(createdMs)
       ? Number(p.minutes_ago) || 0
       : Math.max(0, Math.floor((Date.now() - createdMs) / 60000));
     const likedByList = Array.isArray(p.liked_by) ? p.liked_by : null;
     const savedByList = Array.isArray(p.saved_by) ? p.saved_by : null;
+    const isAnon = Boolean(p.is_anonymous);
     return {
       id: p.id,
       authorId: p.author_id,
       authorName: p.author_name,
       authorHandle: p.author_handle,
+      authorIsSeniorMom: !isAnon && Boolean(seniorMomIds?.has(p.author_id)),
       avatarKey: ALLOWED_AVATAR_KEYS.has(p.avatar_key) ? p.avatar_key : 'thiri',
-      isAnonymous: Boolean(p.is_anonymous),
+      isAnonymous: isAnon,
       timeLabel: p.time_label || 'ယခုလေးတင်',
       createdAt: p.created_at ?? undefined,
       minutesAgo: computedMinutes,
@@ -1300,6 +1350,7 @@ export function createApiApp(): Express {
         id: c.id,
         authorId: c.author_id,
         authorName: c.author_name,
+        authorIsSeniorMom: Boolean(seniorMomIds?.has(c.author_id)),
         avatarKey: ALLOWED_AVATAR_KEYS.has(c.avatar_key) ? c.avatar_key : 'thiri',
         timeLabel: c.time_label || 'ယခုလေးတင်',
         createdAt: c.created_at ?? undefined,
@@ -1309,9 +1360,10 @@ export function createApiApp(): Express {
   }
 
   async function loadForumPostsWithComments(db: SupabaseClient, authUserId: string) {
-    const [postsRes, commentsRes] = await Promise.all([
+    const [postsRes, commentsRes, seniorMomIds] = await Promise.all([
       db.from('forum_posts').select('*').order('created_at', { ascending: false }),
       db.from('forum_comments').select('*').order('created_at', { ascending: true }),
+      loadSeniorMomAuthorIds(db),
     ]);
     if (postsRes.error) {
       console.error('[forum] forum_posts query error:', postsRes.error);
@@ -1331,7 +1383,7 @@ export function createApiApp(): Express {
     }
     return (postsRes.data ?? [])
       .filter((p: any) => !String(p.id ?? '').startsWith('market-'))
-      .map((p: any) => mapPostRowToDto(p, commentsByPost, authUserId));
+      .map((p: any) => mapPostRowToDto(p, commentsByPost, authUserId, seniorMomIds));
   }
 
   const ALLOWED_REPORT_REASONS = new Set<PostReportReason>(['violate', 'harmful', 'other']);
@@ -1595,11 +1647,13 @@ export function createApiApp(): Express {
 
   async function loadAllMarketItems(
     db: SupabaseClient,
-    fallbackPostRows?: any[]
+    fallbackPostRows?: any[],
+    seniorMomIds?: Set<string>
   ): Promise<MarketItem[]> {
-    const [{ data, error }, msgCountRes] = await Promise.all([
+    const [{ data, error }, msgCountRes, resolvedSeniorIds] = await Promise.all([
       db.from('market_items').select('*').order('created_at', { ascending: false }),
       db.from('market_messages').select('item_id'),
+      seniorMomIds ? Promise.resolve(seniorMomIds) : loadSeniorMomAuthorIds(db),
     ]);
 
     if (!error) {
@@ -1619,6 +1673,7 @@ export function createApiApp(): Express {
       }
       return (data ?? []).map((row: any) => ({
         ...mapMarketRow(row),
+        sellerIsSeniorMom: resolvedSeniorIds.has(row.seller_id),
         messageCount: counts.get(row.id) ?? 0,
       }));
     }
@@ -1648,6 +1703,7 @@ export function createApiApp(): Express {
 
     return rawMarketPosts.map((r: any) => ({
       ...mapFallbackPostToMarketItem(r),
+      sellerIsSeniorMom: resolvedSeniorIds.has(r.author_id),
       messageCount: fbCounts.get(r.id) ?? 0,
     }));
   }
@@ -1755,9 +1811,23 @@ export function createApiApp(): Express {
 
       const allRawPostRows = !postsRes.error ? postsRes.data ?? [] : [];
       const postRows = allRawPostRows.filter((p: any) => !String(p.id ?? '').startsWith('market-'));
+      const seniorMomIds = isMotherOrAdmin ? await loadSeniorMomAuthorIds(db) : new Set<string>();
       const marketItems = isMotherOrAdmin
-        ? await loadAllMarketItems(db, allRawPostRows)
+        ? await loadAllMarketItems(db, allRawPostRows, seniorMomIds)
         : [];
+
+      const localTaskRows = !tasksRes.error ? tasksRes.data ?? [] : [];
+      const localPointsByMember = new Map<string, number>();
+      for (const tr of localTaskRows) {
+        if (tr.status === 'completed') {
+          const creditId = tr.completed_by_id || tr.assignee_id;
+          if (creditId) localPointsByMember.set(creditId, (localPointsByMember.get(creditId) ?? 0) + 1);
+        }
+      }
+      const householdHasSeniorMom = memberRows.some(
+        (m: any) =>
+          m.system_role === 'member' && (localPointsByMember.get(m.id) ?? 0) >= SENIOR_MOM_POINT_THRESHOLD
+      );
 
       return res.json({
         configured: true,
@@ -1778,9 +1848,11 @@ export function createApiApp(): Express {
             availability: m.availability,
             availabilityLabel: m.availability_label,
             weeklyHours: Number(m.weekly_hours),
+            taskPoints: localPointsByMember.get(m.id) ?? 0,
+            isSeniorMom: m.system_role === 'mother' && householdHasSeniorMom,
             isRestDay: Boolean(m.is_rest_day),
           })),
-          posts: postRows.map((p: any) => mapPostRowToDto(p, commentsByPost, authUser.id)),
+          posts: postRows.map((p: any) => mapPostRowToDto(p, commentsByPost, authUser.id, seniorMomIds)),
           tasks: (!tasksRes.error ? tasksRes.data ?? [] : []).map((t: any) => ({
             id: t.id,
             householdId: t.household_id ?? undefined,

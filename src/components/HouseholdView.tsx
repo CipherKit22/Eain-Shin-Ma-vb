@@ -17,6 +17,11 @@ import type {
   TaskStatus,
 } from '../types';
 import {
+  SENIOR_MOM_POINT_THRESHOLD,
+  computeHouseholdAchievements,
+  getChildPointTier,
+} from '../utils/achievements';
+import {
   WEEKDAYS,
   WEEKDAY_FULL_LABELS,
   WEEKDAY_SHORT_LABELS,
@@ -124,6 +129,22 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
   const effectiveRole = authUser?.role ?? currentUser?.systemRole ?? 'member';
   const canManageAllMembers = effectiveRole === 'mother' || effectiveRole === 'admin';
   const isMemberOnly = !canManageAllMembers;
+
+  const achievements = React.useMemo(
+    () => computeHouseholdAchievements(members, tasks),
+    [members, tasks]
+  );
+  const childLeaderboard = React.useMemo(
+    () =>
+      members
+        .filter((m) => m.systemRole === 'member')
+        .map((m) => ({
+          member: m,
+          points: achievements.pointsByMemberId[m.id] ?? 0,
+        }))
+        .sort((a, b) => b.points - a.points),
+    [achievements.pointsByMemberId, members]
+  );
 
   // Task Modal Form State
   const [newTitle, setNewTitle] = React.useState('');
@@ -439,6 +460,105 @@ export const HouseholdView: React.FC<HouseholdViewProps> = ({
           </span>
         </div>
       </section>
+
+      {/* Task Points & Mother Senior Mom Achievement Card */}
+      {childLeaderboard.length > 0 && (
+        <section
+          aria-label="Family task points and achievements"
+          className="rounded-2xl bg-white border border-light-outline-variant p-4 shadow-card flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-3 min-w-0 lg:max-w-md">
+            <div
+              className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-xs ${
+                achievements.hasSeniorMomBadge
+                  ? 'bg-gradient-to-br from-[#265C52] via-[#3F8A68] to-[#E8B86B] text-white'
+                  : 'bg-[#FCF0D8] text-[#6E4A10]'
+              }`}
+            >
+              <span className="material-symbols-outlined text-headline-sm" aria-hidden="true">
+                workspace_premium
+              </span>
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-title-md font-bold text-light-on-surface">
+                  {achievements.hasSeniorMomBadge
+                    ? language === 'my'
+                      ? 'Senior Mom ဂုဏ်ထူးဆောင်တံဆိပ် ရရှိပြီးပါပြီ'
+                      : 'Senior Mom Badge Unlocked!'
+                    : language === 'my'
+                    ? 'Senior Mom တံဆိပ် ရရှိရန် တာဝန်အမှတ်စုစည်းမှု'
+                    : 'Earn the Senior Mom Forum Badge'}
+                </h2>
+                {achievements.hasSeniorMomBadge && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-[#265C52] to-[#3F8A68] text-white text-[10px] font-label font-bold">
+                    <span className="material-symbols-outlined text-[12px]">verified</span>
+                    Senior Mom
+                  </span>
+                )}
+              </div>
+              <p className="text-[12px] text-light-on-surface-variant mt-0.5">
+                {achievements.hasSeniorMomBadge
+                  ? language === 'my'
+                    ? 'သင့်ကလေးများ တာဝန်အမှတ် ၅ မှတ်ပြည့်မြောက်ပြီဖြစ်၍ ဖိုရမ်တွင် ယုံကြည်စိတ်ချရသော Senior Mom အဖြစ် ပြသနေပါပြီ။'
+                    : 'Your child reached 5+ Task Points — other mothers see your trusted Senior Mom badge in the Forum.'
+                  : language === 'my'
+                  ? `ကလေးတစ်ဦး တာဝန် ၁ ခုပြီးတိုင်း +၁ မှတ်ရရှိပြီး ${formatDigits(SENIOR_MOM_POINT_THRESHOLD, 'my')} မှတ်ပြည့်လျှင် အမေက Senior Mom တံဆိပ် ရရှိပါမည်။`
+                  : `Kids earn +1 Task Point per completed task. Reach ${SENIOR_MOM_POINT_THRESHOLD} pts to unlock Mother's Senior Mom trust badge!`}
+              </p>
+
+              {!achievements.hasSeniorMomBadge && (
+                <div className="mt-2 flex items-center gap-2">
+                  <div className="flex-1 h-2 rounded-full bg-light-surface-container overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#265C52] to-[#D96B83] transition-all duration-300"
+                      style={{ width: `${achievements.progressPercent}%` }}
+                    />
+                  </div>
+                  <span className="text-[11px] font-label font-bold text-[#265C52] tabular-nums shrink-0">
+                    {formatDigits(achievements.highestChildPoints, language)} /{' '}
+                    {formatDigits(SENIOR_MOM_POINT_THRESHOLD, language)}{' '}
+                    {language === 'my' ? 'မှတ်' : 'pts'}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {childLeaderboard.map(({ member, points }) => {
+              const tier = getChildPointTier(points, language);
+              return (
+                <div
+                  key={member.id}
+                  className="px-3 py-2 rounded-xl bg-light-surface-container-low border border-light-outline-variant flex items-center gap-2.5"
+                >
+                  <Avatar avatarKey={member.avatarKey} alt={member.name} className="w-7 h-7" />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-label text-label-md font-semibold text-light-on-surface truncate">
+                        {member.name}
+                      </span>
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#FCF0D8] text-[#6E4A10] text-[10px] font-label font-bold tabular-nums">
+                        <span className="material-symbols-outlined text-[12px]">star</span>
+                        {formatDigits(points, language)} {language === 'my' ? 'မှတ်' : 'pt'}
+                      </span>
+                    </div>
+                    {tier && (
+                      <span
+                        className={`inline-flex items-center gap-0.5 mt-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-label font-semibold ${tier.tone}`}
+                      >
+                        <span className="material-symbols-outlined text-[11px]">{tier.icon}</span>
+                        {tier.label}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Toolbar: View Mode + Search + Category Filter */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">

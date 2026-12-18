@@ -10,8 +10,14 @@ import type {
   AvatarKey,
   FamilyMember,
   GeneratedMemberCredentials,
+  HouseholdTask,
   TimeSlot,
 } from '../types';
+import {
+  SENIOR_MOM_POINT_THRESHOLD,
+  computeHouseholdAchievements,
+  getChildPointTier,
+} from '../utils/achievements';
 import { Avatar } from './Avatar';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { PasswordStrengthMeter } from './PasswordStrengthMeter';
@@ -25,6 +31,7 @@ interface ProfileViewProps {
   onChangeTheme: (theme: AppTheme) => void;
   authUser: AuthUser | null;
   members: FamilyMember[];
+  tasks?: HouseholdTask[];
   currentUser: FamilyMember | null;
   myTasksCount: number;
   savedPostsCount: number;
@@ -89,6 +96,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onChangeTheme,
   authUser,
   members,
+  tasks = [],
   currentUser,
   myTasksCount,
   savedPostsCount,
@@ -104,6 +112,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 }) => {
   const t = TRANSLATIONS[language];
   const isManager = authUser?.role === 'mother' || authUser?.role === 'admin';
+  const achievements = React.useMemo(
+    () => computeHouseholdAchievements(members, tasks),
+    [members, tasks]
+  );
 
   // Add Member Form State
   const [name, setName] = React.useState('');
@@ -314,6 +326,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       : 'Mother'}
                   </span>
                 )}
+                {isManager && achievements.hasSeniorMomBadge && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#265C52] to-[#3F8A68] text-white text-[11px] font-label font-bold shadow-xs">
+                    <span className="material-symbols-outlined text-[14px]">workspace_premium</span>
+                    <span>{language === 'my' ? 'Senior Mom တံဆိပ်' : 'Senior Mom'}</span>
+                  </span>
+                )}
               </div>
               <p className="text-label-md text-light-on-surface-variant font-mono truncate">
                 {contactText}
@@ -321,6 +339,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               {authUser?.nrc && (
                 <p className="text-label-sm text-light-on-surface-variant font-mono truncate">
                   NRC: {authUser.nrc}
+                </p>
+              )}
+              {currentUser?.systemRole === 'member' && (
+                <div className="inline-flex items-center gap-1.5 mt-1 self-start px-2.5 py-0.5 rounded-full bg-[#FCF0D8] text-[#6E4A10] text-label-sm font-label font-bold">
+                  <span className="material-symbols-outlined text-[14px]">star</span>
+                  <span>
+                    {formatDigits(achievements.pointsByMemberId[currentUser.id] ?? 0, language)}{' '}
+                    {language === 'my' ? 'Task Point ရရှိထားသည်' : 'Task Points Earned'}
+                  </span>
+                </div>
+              )}
+              {isManager && !achievements.hasSeniorMomBadge && members.some((m) => m.systemRole === 'member') && (
+                <p className="text-[11px] text-[#7A3045] font-label mt-0.5">
+                  {language === 'my'
+                    ? `Senior Mom ဂုဏ်ထူးဆောင်တံဆိပ် ရရှိရန်: ${formatDigits(achievements.highestChildPoints, 'my')}/${formatDigits(SENIOR_MOM_POINT_THRESHOLD, 'my')} မှတ်`
+                    : `Senior Mom Badge Progress: ${achievements.highestChildPoints}/${SENIOR_MOM_POINT_THRESHOLD} Task Points`}
                 </p>
               )}
             </div>
@@ -605,6 +639,26 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               : ''}
                             {formatDigits(m.weeklyHours, language)} {t.hoursPerWeek}
                           </span>
+                          {m.systemRole === 'member' && (() => {
+                            const pts = achievements.pointsByMemberId[m.id] ?? 0;
+                            const tier = getChildPointTier(pts, language);
+                            return (
+                              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#FCF0D8] text-[#6E4A10] text-[10px] font-label font-bold tabular-nums">
+                                  <span className="material-symbols-outlined text-[12px]">star</span>
+                                  {formatDigits(pts, language)} {language === 'my' ? 'မှတ်' : 'Task Pts'}
+                                </span>
+                                {tier && (
+                                  <span
+                                    className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-label font-semibold ${tier.tone}`}
+                                  >
+                                    <span className="material-symbols-outlined text-[11px]">{tier.icon}</span>
+                                    {tier.label}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })()}
                           {m.loginId && (
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label-sm font-mono">
                               <span className="text-light-primary break-all">

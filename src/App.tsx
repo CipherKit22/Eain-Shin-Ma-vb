@@ -17,6 +17,10 @@ import type { AppTheme } from './components/ThemeToggle';
 import { CATEGORY_LABELS, TRANSLATIONS, type Language } from './i18n/translations';
 import { APP_LOGO } from './data/images';
 import { api } from './services/api';
+import {
+  SENIOR_MOM_POINT_THRESHOLD,
+  computeHouseholdAchievements,
+} from './utils/achievements';
 import type {
   AppView,
   AuthUser,
@@ -800,10 +804,13 @@ export default function App() {
     }
     const targetPost = posts.find((p) => p.id === postId);
     const nowIso = new Date().toISOString();
+    const householdAch = computeHouseholdAchievements(members, tasks);
     const newComment = {
       id: `c-${Date.now()}`,
       authorId: currentUser.id,
       authorName: currentUser.name,
+      authorIsSeniorMom:
+        currentUser.systemRole === 'mother' && householdAch.hasSeniorMomBadge,
       avatarKey: currentUser.avatarKey,
       timeLabel: language === 'my' ? 'ယခုလေးတင်' : 'Just now',
       createdAt: nowIso,
@@ -865,6 +872,7 @@ export default function App() {
     pollOptions?: string[];
   }): Promise<boolean> => {
     const authorId = currentUser?.id ?? authUser?.memberId ?? authUser?.id ?? 'anon';
+    const householdAch = computeHouseholdAchievements(members, tasks);
     const nowIso = new Date().toISOString();
     const newPost: ForumPost = {
       id: `post-${Date.now()}`,
@@ -877,6 +885,10 @@ export default function App() {
       authorHandle: payload.isAnonymous
         ? 'Anonymous'
         : currentUser?.handle ?? authUser?.handle ?? '@member',
+      authorIsSeniorMom:
+        !payload.isAnonymous &&
+        (authUser?.role === 'mother' || currentUser?.systemRole === 'mother') &&
+        householdAch.hasSeniorMomBadge,
       avatarKey: payload.isAnonymous
         ? 'anon'
         : currentUser?.avatarKey ?? authUser?.avatarKey ?? 'thiri',
@@ -1062,11 +1074,15 @@ export default function App() {
     locationLabel?: string;
   }): Promise<boolean> => {
     const sellerId = currentUser?.id ?? authUser?.memberId ?? authUser?.id ?? 'mother';
+    const householdAch = computeHouseholdAchievements(members, tasks);
     const newItem: MarketItem = {
       id: `market-${Date.now()}`,
       sellerId,
       sellerName: currentUser?.name ?? authUser?.name ?? 'Mother',
       sellerHandle: currentUser?.handle ?? authUser?.handle ?? '@mother',
+      sellerIsSeniorMom:
+        (authUser?.role === 'mother' || currentUser?.systemRole === 'mother') &&
+        householdAch.hasSeniorMomBadge,
       avatarKey: currentUser?.avatarKey ?? authUser?.avatarKey ?? 'thiri',
       title: payload.title,
       description: payload.description,
@@ -1172,16 +1188,45 @@ export default function App() {
   // Household & Smart Coordination Handlers
   const handleUpdateTaskStatus = (taskId: string, status: TaskStatus) => {
     const prevTasks = tasks;
-    setTasks((prev) =>
-      prev.map((task) =>
-        task.id === taskId
-          ? { ...task, status, isOverdue: status === 'completed' ? false : task.isOverdue }
-          : task
-      )
+    const prevAch = computeHouseholdAchievements(members, prevTasks);
+    const targetTask = prevTasks.find((t) => t.id === taskId);
+    const nextTasks = prevTasks.map((task) =>
+      task.id === taskId
+        ? {
+            ...task,
+            status,
+            isOverdue: status === 'completed' ? false : task.isOverdue,
+            completedById:
+              status === 'completed'
+                ? currentUser?.id ?? task.assigneeId
+                : undefined,
+          }
+        : task
     );
+    const nextAch = computeHouseholdAchievements(members, nextTasks);
+
+    setTasks(nextTasks);
     withActionLoader(() => api.updateTaskStatus(taskId, status))
       .then(() => {
         refreshHistory();
+        if (targetTask && targetTask.status !== 'completed' && status === 'completed') {
+          const creditId = currentUser?.id ?? targetTask.assigneeId;
+          const creditMember = members.find((m) => m.id === creditId);
+          const pts = nextAch.pointsByMemberId[creditId] ?? 1;
+          if (!prevAch.hasSeniorMomBadge && nextAch.hasSeniorMomBadge) {
+            showToast(
+              language === 'my'
+                ? `ဂုဏ်ယူပါတယ်! တာဝန်အမှတ် ${SENIOR_MOM_POINT_THRESHOLD} မှတ်ပြည့်ပြီး Senior Mom တံဆိပ် ရရှိပါပြီ!`
+                : `Achievement Unlocked! Mother earned the Senior Mom Forum Badge (${pts} pts)!`
+            );
+          } else if (creditMember?.systemRole === 'member') {
+            showToast(
+              language === 'my'
+                ? `${creditMember.name} +၁ Task Point ရရှိပါပြီ (စုစုပေါင်း ${pts} မှတ်)`
+                : `+1 Task Point for ${creditMember.name} (Total: ${pts} pts)!`
+            );
+          }
+        }
       })
       .catch((err) => {
         setTasks(prevTasks);
@@ -1721,6 +1766,7 @@ export default function App() {
               onChangeTheme={setTheme}
               authUser={authUser}
               members={members}
+              tasks={tasks}
               currentUser={currentUser}
               myTasksCount={
                 currentUser
