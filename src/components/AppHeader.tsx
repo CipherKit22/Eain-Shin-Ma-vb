@@ -64,7 +64,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   const displayName = currentUser?.name ?? authUser?.name ?? t.navProfile;
 
   return (
-    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-light-outline-variant">
+    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-light-outline-variant">
       <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-8 h-16 flex items-center justify-between gap-3">
         {/* Zone 1: Brand Wordmark (Press logo or text to reach Home screen) */}
         <button

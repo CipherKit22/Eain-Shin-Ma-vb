@@ -1384,7 +1384,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-light-surface text-light-on-surface font-body overflow-x-hidden">
+    <div className="min-h-screen bg-light-surface text-light-on-surface font-body overflow-x-clip">
       {/* Whole-App Sleek Botanical Action & Navigation Loader */}
       {isActionBusy && !authLoading && dbStatus !== 'loading' && (
         <>

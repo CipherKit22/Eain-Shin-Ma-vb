@@ -118,9 +118,9 @@ export const LandingView: React.FC<LandingViewProps> = ({
   ];
 
   return (
-    <div className="min-h-screen bg-light-surface text-light-on-surface flex flex-col">
+    <div className="min-h-screen bg-light-surface text-light-on-surface flex flex-col overflow-x-clip">
       {/* Sticky Top Header */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-light-outline-variant">
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-light-outline-variant">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
           <a
             href="#top"
