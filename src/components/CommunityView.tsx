@@ -14,6 +14,7 @@ import type {
   ForumFeedTab,
   ForumPost,
   ForumSortTab,
+  PostReportReason,
 } from '../types';
 import { Avatar, ResilientImage } from './Avatar';
 
@@ -42,6 +43,10 @@ interface CommunityViewProps {
     }
   ) => Promise<boolean> | boolean;
   onDeletePost: (postId: string) => void;
+  onReportPost?: (
+    postId: string,
+    payload: { reason: PostReportReason; details?: string }
+  ) => Promise<boolean> | boolean;
   isComposerOpen: boolean;
   composerPreset: 'default' | 'photo' | 'poll' | 'anonymous';
   onOpenComposer: (preset?: 'default' | 'photo' | 'poll' | 'anonymous') => void;
@@ -100,6 +105,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   onAddComment,
   onUpdatePost,
   onDeletePost,
+  onReportPost,
   isComposerOpen,
   composerPreset,
   onOpenComposer,
@@ -117,6 +123,11 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const [commentDrafts, setCommentDrafts] = React.useState<Record<string, string>>({});
   const [openMenuPostId, setOpenMenuPostId] = React.useState<string | null>(null);
   const [shareModalPost, setShareModalPost] = React.useState<ForumPost | null>(null);
+  const [reportModalPost, setReportModalPost] = React.useState<ForumPost | null>(null);
+  const [reportReason, setReportReason] = React.useState<PostReportReason>('violate');
+  const [reportDetails, setReportDetails] = React.useState('');
+  const [reportError, setReportError] = React.useState('');
+  const [reportSubmitting, setReportSubmitting] = React.useState(false);
 
   // Composer / Edit modal state
   const [editingPost, setEditingPost] = React.useState<ForumPost | null>(null);
@@ -791,6 +802,12 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 </div>
 
                 <div className="relative shrink-0 flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                  {post.reportedByMe && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FCF0D8] text-[#6E4A10] text-[10px] font-label font-semibold">
+                      <span className="material-symbols-outlined text-[12px]">flag</span>
+                      {language === 'my' ? 'တိုင်ကြားပြီး' : 'Reported'}
+                    </span>
+                  )}
                   {canModifyPost(post) && (
                     <button
                       type="button"
@@ -801,6 +818,24 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     >
                       <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                         edit
+                      </span>
+                    </button>
+                  )}
+                  {!canModifyPost(post) && onReportPost && (
+                    <button
+                      type="button"
+                      aria-label={language === 'my' ? 'ပို့စ်ကို တိုင်ကြားမယ်' : 'Report post'}
+                      title={language === 'my' ? 'ပို့စ်ကို တိုင်ကြားမယ်' : 'Report post'}
+                      onClick={() => {
+                        setReportModalPost(post);
+                        setReportReason('violate');
+                        setReportDetails('');
+                        setReportError('');
+                      }}
+                      className="p-1.5 rounded-xl text-light-on-surface-variant hover:text-error hover:bg-error/10 cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                        flag
                       </span>
                     </button>
                   )}
@@ -848,6 +883,24 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       >
                         {t.copyLink}
                       </button>
+                      {onReportPost && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReportModalPost(post);
+                            setReportReason('violate');
+                            setReportDetails('');
+                            setReportError('');
+                            setOpenMenuPostId(null);
+                          }}
+                          className="px-3.5 py-2 text-left text-label-md text-[#B77D24] font-semibold hover:bg-[#FCF0D8]/60 cursor-pointer inline-flex items-center gap-1.5"
+                        >
+                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                            flag
+                          </span>
+                          <span>{language === 'my' ? 'ပို့စ်တိုင်ကြားမယ်' : 'Report post'}</span>
+                        </button>
+                      )}
                       {canModifyPost(post) && (
                         <>
                           <button
@@ -1626,6 +1679,185 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               <span>{t.copyLink}</span>
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Report Forum Post Modal */}
+      {reportModalPost && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="report-post-title"
+          onClick={() => setReportModalPost(null)}
+          className="fixed inset-0 z-50 bg-light-on-surface/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!onReportPost) return;
+              if (reportReason === 'other' && !reportDetails.trim()) {
+                setReportError(
+                  language === 'my'
+                    ? 'အခြားတိုင်ကြားလိုသည့် အကြောင်းအရာကို ရေးသားပေးပါ။'
+                    : 'Please describe the issue for your report.'
+                );
+                return;
+              }
+              setReportError('');
+              setReportSubmitting(true);
+              const ok = await onReportPost(reportModalPost.id, {
+                reason: reportReason,
+                details: reportDetails.trim() || undefined,
+              });
+              setReportSubmitting(false);
+              if (ok) {
+                setReportModalPost(null);
+              }
+            }}
+            className="bg-white border border-light-outline-variant rounded-2xl max-w-md w-full p-5 sm:p-6 flex flex-col gap-4 shadow-2xl animate-fade-slide max-h-[90dvh] overflow-y-auto"
+          >
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-light-outline-variant">
+              <div className="min-w-0">
+                <h2
+                  id="report-post-title"
+                  className="font-display text-headline-sm text-light-on-surface font-bold flex items-center gap-2"
+                >
+                  <span className="material-symbols-outlined text-error">flag</span>
+                  <span>{language === 'my' ? 'ပို့စ်ကို တိုင်ကြားမယ်' : 'Report Forum Post'}</span>
+                </h2>
+                <p className="text-label-sm text-light-on-surface-variant truncate mt-0.5">
+                  {reportModalPost.title}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReportModalPost(null)}
+                aria-label="Close"
+                className="p-1.5 rounded-xl text-light-on-surface-variant hover:bg-light-surface-container cursor-pointer shrink-0"
+              >
+                <span className="material-symbols-outlined text-title-lg">close</span>
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <span className="font-label text-label-md font-semibold text-light-on-surface">
+                {language === 'my' ? 'တိုင်ကြားရသည့် အကြောင်းရင်း ရွေးချယ်ပါ' : 'Select reason'}
+              </span>
+              {(
+                [
+                  {
+                    id: 'violate' as const,
+                    icon: 'gavel',
+                    label: language === 'my' ? 'စည်းကမ်းချိုးဖောက်မှု' : 'Violates Guidelines',
+                    desc:
+                      language === 'my'
+                        ? 'မသင့်လျော်သော စကားလုံး၊ ရိုင်းစိုင်းမှု သို့မဟုတ် ဖိုရမ်စည်းကမ်းချိုးဖောက်ခြင်း'
+                        : 'Rude language, harassment, spam, or community rule violation',
+                  },
+                  {
+                    id: 'harmful' as const,
+                    icon: 'dangerous',
+                    label: language === 'my' ? 'အန္တရာယ်ရှိ / ထိခိုက်စေမှု' : 'Harmful or Dangerous',
+                    desc:
+                      language === 'my'
+                        ? 'တရားမဝင်လုပ်ရပ်၊ လိမ်လည်မှု၊ ခြိမ်းခြောက်မှု သို့မဟုတ် အန္တရာယ်ရှိအကြံပြုချက်'
+                        : 'Illegal activity, scam, unsafe advice, or threats',
+                  },
+                  {
+                    id: 'other' as const,
+                    icon: 'help',
+                    label: language === 'my' ? 'အခြားအကြောင်းအရာ' : 'Other',
+                    desc:
+                      language === 'my'
+                        ? 'Admin မှ စစ်ဆေးပေးစေလိုသည့် တခြားအကြောင်းအရာ'
+                        : 'Any other issue that needs Admin review',
+                  },
+                ] as const
+              ).map((opt) => {
+                const selected = reportReason === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setReportReason(opt.id)}
+                    className={`w-full text-left p-3 rounded-xl border flex items-start gap-2.5 cursor-pointer transition-colors ${
+                      selected
+                        ? 'bg-[#FFF5F7] border-error/50 ring-1 ring-error/25'
+                        : 'bg-light-surface-container-low/70 border-light-outline-variant hover:bg-light-surface-container-low'
+                    }`}
+                  >
+                    <span
+                      className={`material-symbols-outlined text-title-md mt-0.5 ${
+                        selected ? 'text-error' : 'text-light-on-surface-variant'
+                      }`}
+                    >
+                      {opt.icon}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="font-label text-label-md font-bold text-light-on-surface">
+                        {opt.label}
+                      </div>
+                      <div className="text-[11px] text-light-on-surface-variant">{opt.desc}</div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">
+                {language === 'my'
+                  ? reportReason === 'other'
+                    ? 'အသေးစိတ် ရှင်းပြချက် *'
+                    : 'အသေးစိတ် မှတ်ချက် (Optional)'
+                  : reportReason === 'other'
+                  ? 'Please describe the issue *'
+                  : 'Additional details (Optional)'}
+              </span>
+              <textarea
+                rows={3}
+                maxLength={500}
+                value={reportDetails}
+                onChange={(e) => setReportDetails(e.target.value)}
+                placeholder={
+                  language === 'my'
+                    ? 'Admin သိရှိစေလိုသော အချက်အလက်များ ထည့်သွင်းနိုင်ပါသည်...'
+                    : 'Explain why this post is violating or harmful...'
+                }
+                className="px-3.5 py-2 rounded-xl bg-light-surface-container-low border border-light-outline-variant text-body-sm focus:border-light-primary focus:bg-white focus:outline-none"
+              />
+            </label>
+
+            {reportError && (
+              <p className="text-label-md text-error" role="alert">
+                {reportError}
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-light-outline-variant">
+              <button
+                type="button"
+                onClick={() => setReportModalPost(null)}
+                className="px-4 py-2 rounded-xl bg-light-surface-container border border-light-outline-variant text-label-md font-label font-semibold text-light-on-surface cursor-pointer"
+              >
+                {language === 'my' ? 'မလုပ်တော့ပါ' : 'Cancel'}
+              </button>
+              <button
+                type="submit"
+                disabled={reportSubmitting}
+                className="px-4 py-2 rounded-xl bg-error hover:opacity-90 text-white text-label-md font-label font-semibold cursor-pointer disabled:opacity-60"
+              >
+                {reportSubmitting
+                  ? language === 'my'
+                    ? 'ပေးပို့နေသည်...'
+                    : 'Sending...'
+                  : language === 'my'
+                  ? 'တိုင်ကြားချက် ပေးပို့မယ်'
+                  : 'Submit Report'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

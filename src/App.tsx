@@ -38,6 +38,7 @@ import type {
   MarketPriceType,
   NotificationItem,
   OccupationRole,
+  PostReportReason,
   TaskStatus,
   TimeSlot,
 } from './types';
@@ -1014,6 +1015,37 @@ export default function App() {
     }
   };
 
+  const handleReportPost = async (
+    postId: string,
+    payload: { reason: PostReportReason; details?: string }
+  ): Promise<boolean> => {
+    try {
+      await withActionLoader(() => api.reportPost(postId, payload));
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId
+            ? { ...p, reportedByMe: true, reportCount: (p.reportCount ?? 0) + 1 }
+            : p
+        )
+      );
+      showToast(
+        language === 'my'
+          ? 'တိုင်ကြားချက်ကို Admin ထံ ပေးပို့ပြီးပါပြီ။'
+          : 'Report submitted for Admin review.'
+      );
+      return true;
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : language === 'my'
+          ? 'တိုင်ကြား၍ မရပါ။'
+          : 'Could not submit report.'
+      );
+      return false;
+    }
+  };
+
   // Kids Share Market Handlers
   const handleCreateMarketItem = async (payload: {
     title: string;
@@ -1518,6 +1550,7 @@ export default function App() {
               onAddComment={handleAddComment}
               onUpdatePost={handleUpdatePost}
               onDeletePost={handleDeletePost}
+              onReportPost={handleReportPost}
               isComposerOpen={isComposerOpen}
               composerPreset={composerPreset}
               onOpenComposer={handleOpenComposer}

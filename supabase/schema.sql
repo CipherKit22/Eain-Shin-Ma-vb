@@ -296,6 +296,21 @@ create table if not exists public.market_messages (
 
 create index if not exists idx_market_messages_item_created on public.market_messages (item_id, created_at asc);
 
+-- 11. Forum Post Reports
+create table if not exists public.post_reports (
+  id text primary key default ('report-' || replace(gen_random_uuid()::text, '-', '')),
+  post_id text not null references public.forum_posts(id) on delete cascade,
+  reporter_id text not null,
+  reporter_name text not null check (char_length(trim(reporter_name)) between 1 and 100),
+  reason text not null check (reason in ('violate', 'harmful', 'other')),
+  details text not null default '',
+  status text not null default 'open' check (status in ('open', 'dismissed')),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_post_reports_post_id on public.post_reports (post_id, created_at desc);
+create index if not exists idx_post_reports_status on public.post_reports (status);
+
 -- ============================================================================
 -- Row Level Security (RLS)
 -- Backend API routes enforce auth + household isolation using SUPABASE_SERVICE_ROLE_KEY,
@@ -401,6 +416,15 @@ alter table public.market_messages enable row level security;
 drop policy if exists "market_messages_authenticated_all" on public.market_messages;
 create policy "market_messages_authenticated_all"
   on public.market_messages
+  for all
+  to authenticated
+  using (true)
+  with check (true);
+
+alter table public.post_reports enable row level security;
+drop policy if exists "post_reports_authenticated_all" on public.post_reports;
+create policy "post_reports_authenticated_all"
+  on public.post_reports
   for all
   to authenticated
   using (true)

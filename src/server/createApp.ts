@@ -12,6 +12,8 @@ import type {
   MarketMessage,
   MarketPaymentOption,
   MarketPriceType,
+  PostReport,
+  PostReportReason,
   TimeSlot,
   UserRole,
 } from '../types';
@@ -1305,6 +1307,9 @@ export function createApiApp(): Express {
     }
     const commentsByPost = new Map<string, any[]>();
     for (const c of commentsRes.data ?? []) {
+      const idStr = String(c?.id ?? '');
+      const textStr = String(c?.text ?? '');
+      if (idStr.startsWith('report-') || textStr.startsWith('__RPT__|')) continue;
       const list = commentsByPost.get(c.post_id) ?? [];
       list.push(c);
       commentsByPost.set(c.post_id, list);
@@ -1312,6 +1317,88 @@ export function createApiApp(): Express {
     return (postsRes.data ?? [])
       .filter((p: any) => !String(p.id ?? '').startsWith('market-'))
       .map((p: any) => mapPostRowToDto(p, commentsByPost, authUserId));
+  }
+
+  const ALLOWED_REPORT_REASONS = new Set<PostReportReason>(['violate', 'harmful', 'other']);
+
+  function isPostReportsTableMissingError(err: unknown): boolean {
+    const { code, message } = extractErrorDetails(err);
+    return (
+      code === '42P01' ||
+      code === 'PGRST205' ||
+      (/post_reports/i.test(message) &&
+        /(does not exist|could not find|schema cache)/i.test(message))
+    );
+  }
+
+  function mapPostReportRow(row: any): PostReport {
+    const reason: PostReportReason = ALLOWED_REPORT_REASONS.has(row.reason) ? row.reason : 'other';
+    return {
+      id: row.id,
+      postId: row.post_id,
+      reporterId: row.reporter_id,
+      reporterName: row.reporter_name,
+      reason,
+      details: row.details || undefined,
+      status: row.status === 'dismissed' ? 'dismissed' : 'open',
+      createdAt: row.created_at ?? undefined,
+    };
+  }
+
+  function mapFallbackCommentToReport(row: any): PostReport {
+    const raw = String(row.text ?? '');
+    if (raw.startsWith('__RPT__|')) {
+      const parts = raw.split('|');
+      const rawReason = parts[1];
+      const rawStatus = parts[2];
+      const details = parts.slice(3).join('|');
+      return {
+        id: row.id,
+        postId: row.post_id,
+        reporterId: row.author_id,
+        reporterName: row.author_name,
+        reason: ALLOWED_REPORT_REASONS.has(rawReason as PostReportReason)
+          ? (rawReason as PostReportReason)
+          : 'other',
+        details: details || undefined,
+        status: rawStatus === 'dismissed' ? 'dismissed' : 'open',
+        createdAt: row.created_at ?? undefined,
+      };
+    }
+    return {
+      id: row.id,
+      postId: row.post_id,
+      reporterId: row.author_id,
+      reporterName: row.author_name,
+      reason: 'other',
+      details: raw || undefined,
+      status: 'open',
+      createdAt: row.created_at ?? undefined,
+    };
+  }
+
+  async function loadAllPostReports(db: SupabaseClient): Promise<PostReport[]> {
+    const { data, error } = await db
+      .from('post_reports')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (!error) {
+      return (data ?? []).map(mapPostReportRow);
+    }
+    if (!isPostReportsTableMissingError(error)) {
+      console.warn('[reports] post_reports query warning:', error);
+      return [];
+    }
+    const { data: fbRows, error: fbErr } = await db
+      .from('forum_comments')
+      .select('*')
+      .like('id', 'report-%')
+      .order('created_at', { ascending: false });
+    if (fbErr) {
+      console.warn('[reports] fallback forum_comments query warning:', fbErr);
+      return [];
+    }
+    return (fbRows ?? []).map(mapFallbackCommentToReport);
   }
 
   const ALLOWED_MARKET_CATEGORIES = new Set<MarketCategory>([
@@ -1622,6 +1709,9 @@ export function createApiApp(): Express {
 
       const commentsByPost = new Map<string, any[]>();
       for (const c of !commentsRes.error ? commentsRes.data ?? [] : []) {
+        const idStr = String(c?.id ?? '');
+        const textStr = String(c?.text ?? '');
+        if (idStr.startsWith('report-') || textStr.startsWith('__RPT__|')) continue;
         const list = commentsByPost.get(c.post_id) ?? [];
         list.push(c);
         commentsByPost.set(c.post_id, list);
@@ -2697,6 +2787,110 @@ export function createApiApp(): Express {
     }
   });
 
+  // User Report Forum Post (Violate / Harmful / Other)
+  app.post('/api/posts/:id/report', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const authUser = res.locals.authUser as AuthUser;
+    const db = getDbForRequest(res);
+    const { id: postId } = req.params;
+    const { reason, details = '' } = req.body ?? {};
+
+    if (!isValidId(postId) || !ALLOWED_REPORT_REASONS.has(reason)) {
+      return res.status(400).json({ error: 'Please select a valid report reason (violate, harmful, or other).' });
+    }
+    const cleanDetails = typeof details === 'string' ? details.trim().slice(0, 500) : '';
+
+    try {
+      const { data: postRow, error: postErr } = await db
+        .from('forum_posts')
+        .select('id, title')
+        .eq('id', postId)
+        .maybeSingle();
+      if (postErr) throw postErr;
+      if (!postRow) return res.status(404).json({ error: 'Post not found.' });
+
+      const reporterId = await resolveMemberIdForAuthUser(db, authUser);
+      const reporterName = authUser.name.slice(0, 100);
+      const reportId = `report-${Date.now()}-${randomInt(100, 999)}`;
+
+      const { data: existingReport, error: checkErr } = await db
+        .from('post_reports')
+        .select('*')
+        .eq('post_id', postId)
+        .eq('reporter_id', reporterId)
+        .eq('status', 'open')
+        .maybeSingle();
+
+      if (!checkErr) {
+        if (existingReport) {
+          const { data: updated, error: updErr } = await db
+            .from('post_reports')
+            .update({ reason, details: cleanDetails })
+            .eq('id', existingReport.id)
+            .select('*')
+            .limit(1);
+          if (updErr) throw updErr;
+          const dto =
+            Array.isArray(updated) && updated[0]
+              ? mapPostReportRow(updated[0])
+              : mapPostReportRow({ ...existingReport, reason, details: cleanDetails });
+          return res.json({ ok: true, report: dto });
+        }
+
+        const insertPayload = {
+          id: reportId,
+          post_id: postId,
+          reporter_id: reporterId,
+          reporter_name: reporterName,
+          reason,
+          details: cleanDetails,
+          status: 'open',
+        };
+        const { data: inserted, error: insErr } = await db
+          .from('post_reports')
+          .insert(insertPayload)
+          .select('*')
+          .limit(1);
+        if (insErr) throw insErr;
+        const dto =
+          Array.isArray(inserted) && inserted[0]
+            ? mapPostReportRow(inserted[0])
+            : mapPostReportRow({ ...insertPayload, created_at: new Date().toISOString() });
+        return res.status(201).json({ ok: true, report: dto });
+      }
+
+      if (!isPostReportsTableMissingError(checkErr)) {
+        throw checkErr;
+      }
+
+      // Fallback storage in forum_comments if post_reports table has not been migrated yet
+      const encodedText = `__RPT__|${reason}|open|${cleanDetails}`.slice(0, 1500);
+      const fbRow = {
+        id: reportId,
+        post_id: postId,
+        author_id: reporterId,
+        author_name: reporterName,
+        avatar_key: authUser.avatarKey,
+        time_label: 'ယခုလေးတင်',
+        text: encodedText,
+      };
+      const { data: fbCreated, error: fbErr } = await db
+        .from('forum_comments')
+        .insert(fbRow)
+        .select('*')
+        .limit(1);
+      if (fbErr) throw fbErr;
+      const dto =
+        Array.isArray(fbCreated) && fbCreated[0]
+          ? mapFallbackCommentToReport(fbCreated[0])
+          : mapFallbackCommentToReport({ ...fbRow, created_at: new Date().toISOString() });
+      return res.status(201).json({ ok: true, report: dto });
+    } catch (err) {
+      console.error('Report post error:', err);
+      return res.status(500).json({ error: 'Failed to submit report.' });
+    }
+  });
+
   // Household Tasks (Create: Mother & Admin; Update own tasks: All Family Roles)
   app.post('/api/tasks', requireRoles('admin', 'mother'), async (req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
@@ -3687,10 +3881,11 @@ export function createApiApp(): Express {
     const db = hasServiceRoleKey ? supabase : getDbForRequest(res);
 
     try {
-      const [membersRes, posts, marketItems, authListRes] = await Promise.all([
+      const [membersRes, posts, marketItems, reports, authListRes] = await Promise.all([
         db.from('family_members').select('*').order('created_at', { ascending: false }),
         loadForumPostsWithComments(db, authUser.id),
         loadAllMarketItems(db),
+        loadAllPostReports(db),
         hasServiceRoleKey
           ? supabase.auth.admin.listUsers({ page: 1, perPage: 1000 })
           : Promise.resolve({ data: { users: [] as User[] }, error: null }),
@@ -3780,10 +3975,14 @@ export function createApiApp(): Express {
         0
       );
 
+      const openReports = reports.filter((r) => r.status === 'open');
+      const reportedPostIds = new Set(openReports.map((r) => r.postId));
+
       return res.json({
         users,
         posts,
         marketItems,
+        reports,
         stats: {
           totalUsers: users.length,
           mothers: users.filter((u) => u.systemRole === 'mother').length,
@@ -3793,11 +3992,54 @@ export function createApiApp(): Express {
           totalPosts: posts.length,
           totalComments,
           totalMarketItems: marketItems.length,
+          openReportsCount: openReports.length,
+          reportedPostsCount: reportedPostIds.size,
         },
       });
     } catch (err) {
       console.error('Admin overview error:', err);
       return res.status(500).json({ error: 'Failed to load admin overview.' });
+    }
+  });
+
+  app.post('/api/admin/posts/:id/dismiss-reports', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Database not configured.' });
+    const db = hasServiceRoleKey ? supabase : getDbForRequest(res);
+    const { id: postId } = req.params;
+    if (!isValidId(postId)) return res.status(400).json({ error: 'Invalid post id.' });
+
+    try {
+      const { error } = await db
+        .from('post_reports')
+        .update({ status: 'dismissed' })
+        .eq('post_id', postId)
+        .eq('status', 'open');
+
+      if (!error) {
+        return res.json({ ok: true });
+      }
+      if (!isPostReportsTableMissingError(error)) {
+        throw error;
+      }
+
+      const { data: fbRows, error: fbFetchErr } = await db
+        .from('forum_comments')
+        .select('*')
+        .eq('post_id', postId)
+        .like('id', 'report-%');
+      if (fbFetchErr) throw fbFetchErr;
+
+      for (const row of fbRows ?? []) {
+        const parsed = mapFallbackCommentToReport(row);
+        if (parsed.status === 'open') {
+          const nextText = `__RPT__|${parsed.reason}|dismissed|${parsed.details ?? ''}`.slice(0, 1500);
+          await db.from('forum_comments').update({ text: nextText }).eq('id', row.id);
+        }
+      }
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('Dismiss reports error:', err);
+      return res.status(500).json({ error: 'Failed to dismiss reports.' });
     }
   });
 

@@ -15,6 +15,8 @@ import type {
   MarketMessage,
   MarketPaymentOption,
   NotificationItem,
+  PostReport,
+  PostReportReason,
   PublicSummary,
   TaskStatus,
   TimeSlot,
@@ -284,6 +286,25 @@ export const api = {
     return requestJson(`/api/posts/${encodeURIComponent(postId)}`, {
       method: 'DELETE',
     });
+  },
+
+  reportPost(postId: string, payload: { reason: PostReportReason; details?: string }) {
+    return requestJson<{ ok: boolean; report: PostReport }>(
+      `/api/posts/${encodeURIComponent(postId)}/report`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  dismissPostReports(postId: string) {
+    return requestJson<{ ok: boolean }>(
+      `/api/admin/posts/${encodeURIComponent(postId)}/dismiss-reports`,
+      {
+        method: 'POST',
+      }
+    );
   },
 
   createTask(task: HouseholdTask) {

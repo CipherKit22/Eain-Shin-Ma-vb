@@ -13,6 +13,8 @@ import type {
   ForumCategoryId,
   ForumPost,
   MarketItem,
+  PostReport,
+  PostReportReason,
 } from '../types';
 import { Avatar } from './Avatar';
 
@@ -42,10 +44,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
   language,
   onDeletePost,
   onDeleteMarketItem,
+  onShowToast,
 }) => {
   const isMy = language === 'my';
   const [activeTab, setActiveTab] = React.useState<AdminTab>('moderation');
   const [categoryFilter, setCategoryFilter] = React.useState<ForumCategoryId>('all');
+  const [onlyReported, setOnlyReported] = React.useState(false);
   const [roleFilter, setRoleFilter] = React.useState<UserRoleFilter>('all');
   const [postSearch, setPostSearch] = React.useState('');
   const [marketSearch, setMarketSearch] = React.useState('');
@@ -57,6 +61,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   const [confirmDeleteId, setConfirmDeleteId] = React.useState<string | null>(null);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
+  const [dismissingPostId, setDismissingPostId] = React.useState<string | null>(null);
   const [confirmDeleteMarketId, setConfirmDeleteMarketId] = React.useState<string | null>(null);
   const [deletingMarketId, setDeletingMarketId] = React.useState<string | null>(null);
 
@@ -91,6 +96,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
       setOverview((prev) => {
         if (!prev) return prev;
         const nextPosts = prev.posts.filter((p) => p.id !== post.id);
+        const nextReports = prev.reports.filter((r) => r.postId !== post.id);
+        const openReports = nextReports.filter((r) => r.status === 'open');
         const totalComments = nextPosts.reduce(
           (sum, p) => sum + (p.comments?.length ?? 0),
           0
@@ -98,16 +105,51 @@ export const AdminView: React.FC<AdminViewProps> = ({
         return {
           ...prev,
           posts: nextPosts,
+          reports: nextReports,
           stats: {
             ...prev.stats,
             totalPosts: nextPosts.length,
             totalComments,
+            openReportsCount: openReports.length,
+            reportedPostsCount: new Set(openReports.map((r) => r.postId)).size,
           },
         };
       });
       setConfirmDeleteId(null);
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const handleDismissReports = async (postId: string) => {
+    setDismissingPostId(postId);
+    try {
+      await api.dismissPostReports(postId);
+      setOverview((prev) => {
+        if (!prev) return prev;
+        const nextReports = prev.reports.map((r) =>
+          r.postId === postId && r.status === 'open' ? { ...r, status: 'dismissed' as const } : r
+        );
+        const openReports = nextReports.filter((r) => r.status === 'open');
+        return {
+          ...prev,
+          reports: nextReports,
+          stats: {
+            ...prev.stats,
+            openReportsCount: openReports.length,
+            reportedPostsCount: new Set(openReports.map((r) => r.postId)).size,
+          },
+        };
+      });
+      onShowToast?.(
+        isMy ? 'တိုင်ကြားချက်များကို ပိတ်သိမ်းပြီးပါပြီ။' : 'Post reports dismissed.'
+      );
+    } catch {
+      onShowToast?.(
+        isMy ? 'တိုင်ကြားချက် ပိတ်သိမ်း၍ မရပါ။' : 'Could not dismiss reports.'
+      );
+    } finally {
+      setDismissingPostId(null);
     }
   };
 
@@ -141,7 +183,25 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   const posts = overview?.posts ?? [];
   const marketItems = overview?.marketItems ?? [];
+  const reports = overview?.reports ?? [];
   const users = overview?.users ?? [];
+
+  const openReportsByPostId = React.useMemo(() => {
+    const map = new Map<string, PostReport[]>();
+    for (const r of reports) {
+      if (r.status !== 'open') continue;
+      const list = map.get(r.postId) ?? [];
+      list.push(r);
+      map.set(r.postId, list);
+    }
+    return map;
+  }, [reports]);
+
+  const reasonLabels: Record<PostReportReason, string> = {
+    violate: isMy ? 'စည်းကမ်းချိုးဖောက်မှု' : 'Rule Violation',
+    harmful: isMy ? 'အန္တရာယ်ရှိ / ထိခိုက်စေမှု' : 'Harmful Content',
+    other: isMy ? 'အခြားအကြောင်းအရာ' : 'Other',
+  };
 
   // Map each householdId -> Mother's name for quick family identification in Users directory
   const householdOwnerById = React.useMemo(() => {
@@ -156,19 +216,29 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   const filteredPosts = React.useMemo(() => {
     const q = postSearch.trim().toLowerCase();
-    return posts.filter((p) => {
-      if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
-      if (!q) return true;
-      return (
-        p.title.toLowerCase().includes(q) ||
-        p.body.toLowerCase().includes(q) ||
-        p.authorName.toLowerCase().includes(q) ||
-        p.authorHandle.toLowerCase().includes(q) ||
-        p.categoryLabel.toLowerCase().includes(q) ||
-        p.tags.some((tag) => tag.toLowerCase().includes(q))
-      );
-    });
-  }, [categoryFilter, postSearch, posts]);
+    return posts
+      .filter((p) => {
+        if (onlyReported && (openReportsByPostId.get(p.id)?.length ?? 0) === 0) return false;
+        if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
+        if (!q) return true;
+        return (
+          p.title.toLowerCase().includes(q) ||
+          p.body.toLowerCase().includes(q) ||
+          p.authorName.toLowerCase().includes(q) ||
+          p.authorHandle.toLowerCase().includes(q) ||
+          p.categoryLabel.toLowerCase().includes(q) ||
+          p.tags.some((tag) => tag.toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => {
+        const ra = openReportsByPostId.get(a.id)?.length ?? 0;
+        const rb = openReportsByPostId.get(b.id)?.length ?? 0;
+        if (rb !== ra) return rb - ra;
+        const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return tb - ta;
+      });
+  }, [categoryFilter, onlyReported, openReportsByPostId, postSearch, posts]);
 
   const filteredMarketItems = React.useMemo(() => {
     const q = marketSearch.trim().toLowerCase();
@@ -314,20 +384,39 @@ export const AdminView: React.FC<AdminViewProps> = ({
           onClick={() => {
             setActiveTab('moderation');
             setCategoryFilter('all');
+            setOnlyReported((stats?.reportedPostsCount ?? openReportsByPostId.size) > 0);
           }}
-          className="text-left rounded-2xl bg-white border border-light-outline-variant p-4 shadow-card hover:border-[#265C52]/40 cursor-pointer"
+          className={`text-left rounded-2xl border p-4 shadow-card cursor-pointer ${
+            (stats?.reportedPostsCount ?? openReportsByPostId.size) > 0
+              ? 'bg-error/10 border-error/45'
+              : 'bg-white border-light-outline-variant hover:border-[#265C52]/40'
+          }`}
         >
           <div className="flex items-center justify-between">
             <span className="text-label-md font-label text-light-on-surface-variant">
-              {isMy ? 'Forum ပို့စ်များ' : 'Forum Posts'}
+              {isMy ? 'Forum ပို့စ် & တိုင်ကြားချက်' : 'Forum Posts & Reports'}
             </span>
-            <span className="material-symbols-outlined text-[#3F8A68]">forum</span>
+            <span className="material-symbols-outlined text-[#3F8A68]">
+              {(stats?.reportedPostsCount ?? openReportsByPostId.size) > 0 ? 'flag' : 'forum'}
+            </span>
           </div>
           <div className="font-display text-headline-sm font-bold text-light-on-surface tabular-nums mt-1">
             {formatDigits(stats?.totalPosts ?? posts.length, language)}
           </div>
-          <p className="text-[11px] text-light-on-surface-variant mt-1">
-            {isMy ? 'ပို့စ်အားလုံး စီမံခန့်ခွဲရန်' : 'Manage & remove posts'}
+          <p
+            className={`text-[11px] mt-1 font-semibold ${
+              (stats?.reportedPostsCount ?? openReportsByPostId.size) > 0
+                ? 'text-error'
+                : 'text-light-on-surface-variant font-normal'
+            }`}
+          >
+            {(stats?.reportedPostsCount ?? openReportsByPostId.size) > 0
+              ? isMy
+                ? `တိုင်ကြားခံပို့စ် ${formatDigits(stats?.reportedPostsCount ?? openReportsByPostId.size, 'my')} ခု`
+                : `${stats?.reportedPostsCount ?? openReportsByPostId.size} reported post(s)`
+              : isMy
+              ? 'တိုင်ကြားချက် မရှိပါ'
+              : 'No open reports'}
           </p>
         </button>
 
@@ -390,9 +479,15 @@ export const AdminView: React.FC<AdminViewProps> = ({
           >
             <span className="material-symbols-outlined text-title-md">policy</span>
             <span>{isMy ? 'Forum ပို့စ် စီမံခန့်ခွဲမှု' : 'Manage Forum Posts'}</span>
-            <span className="px-1.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface text-[10px] font-bold tabular-nums">
-              {formatDigits(posts.length, language)}
-            </span>
+            {openReportsByPostId.size > 0 ? (
+              <span className="px-1.5 py-0.5 rounded-full bg-error text-white text-[10px] font-bold tabular-nums">
+                {formatDigits(openReportsByPostId.size, language)}
+              </span>
+            ) : (
+              <span className="px-1.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface text-[10px] font-bold tabular-nums">
+                {formatDigits(posts.length, language)}
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -436,6 +531,27 @@ export const AdminView: React.FC<AdminViewProps> = ({
         <section className="flex flex-col gap-4">
           <div className="rounded-2xl bg-white border border-light-outline-variant p-3.5 sm:p-4 shadow-card flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setOnlyReported((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-label-md font-label font-semibold cursor-pointer border transition-colors ${
+                  onlyReported
+                    ? 'bg-error text-white border-error'
+                    : openReportsByPostId.size > 0
+                    ? 'bg-error/10 text-error border-error/35 hover:bg-error/15'
+                    : 'bg-light-surface-container-low text-light-on-surface-variant border-light-outline-variant'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[15px]">flag</span>
+                <span>{isMy ? 'တိုင်ကြားခံပို့စ်များ' : 'Reported'}</span>
+                <span
+                  className={`px-1.5 py-0.2 rounded-full text-[10px] tabular-nums ${
+                    onlyReported ? 'bg-white/25 text-white' : 'bg-white text-error'
+                  }`}
+                >
+                  {formatDigits(openReportsByPostId.size, language)}
+                </span>
+              </button>
               {categoryChips.map((chip) => {
                 const active = categoryFilter === chip.id;
                 return (
@@ -491,13 +607,19 @@ export const AdminView: React.FC<AdminViewProps> = ({
           ) : (
             <div className="flex flex-col gap-3.5">
               {filteredPosts.map((post) => {
+                const postReports = openReportsByPostId.get(post.id) ?? [];
                 const isConfirming = confirmDeleteId === post.id;
                 const isDeleting = deletingId === post.id;
+                const isDismissing = dismissingPostId === post.id;
 
                 return (
                   <article
                     key={post.id}
-                    className="rounded-2xl bg-white border border-light-outline-variant p-4 sm:p-5 shadow-card flex flex-col gap-3"
+                    className={`rounded-2xl bg-white border p-4 sm:p-5 shadow-card flex flex-col gap-3 ${
+                      postReports.length > 0
+                        ? 'border-error/55 ring-1 ring-error/20'
+                        : 'border-light-outline-variant'
+                    }`}
                   >
                     {/* Header Row */}
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -532,7 +654,47 @@ export const AdminView: React.FC<AdminViewProps> = ({
                           </p>
                         </div>
                       </div>
+                      {postReports.length > 0 && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-error/15 border border-error/30 text-error text-[11px] font-label font-bold shrink-0">
+                          <span className="material-symbols-outlined text-[14px]">flag</span>
+                          <span>
+                            {formatDigits(postReports.length, language)}{' '}
+                            {isMy ? 'ခု တိုင်ကြားထား' : 'Report(s)'}
+                          </span>
+                        </span>
+                      )}
                     </div>
+
+                    {postReports.length > 0 && (
+                      <div className="rounded-xl bg-error/10 border border-error/25 p-3 flex flex-col gap-2">
+                        <div className="text-label-sm font-label font-bold text-error flex items-center gap-1.5">
+                          <span className="material-symbols-outlined text-[16px]">report</span>
+                          <span>
+                            {isMy ? 'အသုံးပြုသူများ၏ တိုင်ကြားချက်များ' : 'User Reports'}
+                          </span>
+                        </div>
+                        <div className="flex flex-col gap-1.5">
+                          {postReports.map((rep) => (
+                            <div
+                              key={rep.id}
+                              className="text-[12px] bg-white/85 rounded-lg px-2.5 py-1.5 border border-error/20 flex flex-wrap items-center gap-2"
+                            >
+                              <span className="px-2 py-0.5 rounded-full bg-error text-white text-[10px] font-label font-bold">
+                                {reasonLabels[rep.reason]}
+                              </span>
+                              <span className="font-semibold text-light-on-surface">
+                                {rep.reporterName}
+                              </span>
+                              {rep.details && (
+                                <span className="text-light-on-surface-variant">
+                                  — {rep.details}
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     {/* Post Body */}
                     <div className="flex flex-col gap-1.5">
@@ -563,8 +725,29 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       )}
                     </div>
 
-                    {/* Delete Action Bar */}
-                    <div className="pt-2.5 border-t border-light-outline-variant flex flex-wrap items-center justify-end gap-2">
+                    {/* Moderation Action Bar */}
+                    <div className="pt-2.5 border-t border-light-outline-variant flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        {postReports.length > 0 && (
+                          <button
+                            type="button"
+                            disabled={isDismissing}
+                            onClick={() => void handleDismissReports(post.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-light-surface-container-low hover:bg-light-surface-container border border-light-outline-variant text-label-md font-label font-semibold text-light-on-surface cursor-pointer disabled:opacity-60"
+                          >
+                            <span className="material-symbols-outlined text-[16px]">check_circle</span>
+                            <span>
+                              {isDismissing
+                                ? isMy
+                                  ? 'ပိတ်သိမ်းနေသည်...'
+                                  : 'Dismissing...'
+                                : isMy
+                                ? 'တိုင်ကြားချက် ပိတ်သိမ်းမယ်'
+                                : 'Dismiss Reports'}
+                            </span>
+                          </button>
+                        )}
+                      </div>
                       {isConfirming ? (
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-label-sm font-semibold text-error">

@@ -73,6 +73,19 @@ export interface ForumComment {
   text: string;
 }
 
+export type PostReportReason = 'violate' | 'harmful' | 'other';
+
+export interface PostReport {
+  id: string;
+  postId: string;
+  reporterId: string;
+  reporterName: string;
+  reason: PostReportReason;
+  details?: string;
+  status: 'open' | 'dismissed';
+  createdAt?: string;
+}
+
 export interface ForumPost {
   id: string;
   authorId: string;
@@ -93,6 +106,8 @@ export interface ForumPost {
   likes: number;
   likedByMe?: boolean;
   savedByMe?: boolean;
+  reportedByMe?: boolean;
+  reportCount?: number;
   comments: ForumComment[];
   poll?: {
     totalVotes: number;
@@ -286,6 +301,7 @@ export interface AdminOverviewData {
   users: AdminUserRecord[];
   posts: ForumPost[];
   marketItems: MarketItem[];
+  reports: PostReport[];
   stats: {
     totalUsers: number;
     mothers: number;
@@ -295,5 +311,7 @@ export interface AdminOverviewData {
     totalPosts: number;
     totalComments: number;
     totalMarketItems: number;
+    openReportsCount: number;
+    reportedPostsCount: number;
   };
 }

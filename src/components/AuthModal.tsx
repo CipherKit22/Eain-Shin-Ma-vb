@@ -175,7 +175,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 {t.brandName}
               </span>
               <span className="font-label text-[10px] font-semibold text-[#7A3045] truncate leading-tight">
-                {language === 'my' ? "Mother's Forum • မိခင်များဖိုရမ်" : "Mother's Forum"}
+                A Community for Mothers
               </span>
             </div>
           </button>
